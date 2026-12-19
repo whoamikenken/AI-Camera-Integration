@@ -140,25 +140,28 @@
               </td>
               <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                 <button
+                  type="button"
                   @click="syncZone(group)"
                   :disabled="syncingId === group.id"
                   class="px-2.5 py-1 text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 rounded transition-colors shadow-xs cursor-pointer disabled:opacity-50"
-                  aria-label="Synchronize personnel roster to group cameras"
+                  :aria-label="`Synchronize personnel roster for zone ${group.name} (${group.code})`"
                 >
                   <span v-if="syncingId === group.id">Syncing...</span>
                   <span v-else>🔄 Sync Zone</span>
                 </button>
                 <button
+                  type="button"
                   @click="openModal(group)"
                   class="px-2.5 py-1 text-[11px] bg-white hover:bg-slate-50 text-slate-700 font-medium border border-slate-200 rounded transition-colors shadow-xs cursor-pointer"
-                  aria-label="Edit access group"
+                  :aria-label="`Edit access group ${group.name} (${group.code})`"
                 >
                   Edit
                 </button>
                 <button
+                  type="button"
                   @click="deleteGroup(group)"
                   class="px-2.5 py-1 text-[11px] bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 rounded transition-colors shadow-xs cursor-pointer"
-                  aria-label="Delete access group"
+                  :aria-label="`Delete access group ${group.name} (${group.code})`"
                 >
                   Delete
                 </button>
@@ -186,6 +189,7 @@
             <span>{{ editingGroupId ? 'Edit Access Control Group' : 'Create Access Control Group' }}</span>
           </h3>
           <button
+            type="button"
             @click="showModal = false"
             class="text-slate-400 hover:text-slate-600 text-lg p-1 cursor-pointer"
             aria-label="Close dialog"
@@ -194,28 +198,50 @@
           </button>
         </div>
 
-        <div class="space-y-4">
+        <form @submit.prevent="saveGroup" novalidate class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="group-name" class="block text-xs font-semibold text-slate-700">Group / Zone Name *</label>
+              <label for="group-name" class="block text-xs font-semibold text-slate-700">Group / Zone Name <span class="text-rose-500">*</span></label>
               <input
                 id="group-name"
                 v-model="form.name"
                 type="text"
+                required
+                aria-required="true"
+                :aria-invalid="errors.name ? 'true' : 'false'"
+                :aria-describedby="errors.name ? 'group-name-error' : undefined"
                 placeholder="e.g. Data Center Secure Zone"
-                class="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                class="w-full mt-1 bg-white border rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2"
+                :class="errors.name ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/20'"
+                @input="errors.name = ''"
+                @blur="validateField('name')"
               />
+              <p v-if="errors.name" id="group-name-error" class="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium" role="alert">
+                <span aria-hidden="true">⚠️</span>
+                <span>{{ errors.name }}</span>
+              </p>
             </div>
 
             <div>
-              <label for="group-code" class="block text-xs font-semibold text-slate-700">Zone Code *</label>
+              <label for="group-code" class="block text-xs font-semibold text-slate-700">Zone Code <span class="text-rose-500">*</span></label>
               <input
                 id="group-code"
                 v-model="form.code"
                 type="text"
+                required
+                aria-required="true"
+                :aria-invalid="errors.code ? 'true' : 'false'"
+                :aria-describedby="errors.code ? 'group-code-error' : undefined"
                 placeholder="e.g. ZONE-DC-01"
-                class="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                class="w-full mt-1 bg-white border rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2"
+                :class="errors.code ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/20'"
+                @input="errors.code = ''"
+                @blur="validateField('code')"
               />
+              <p v-if="errors.code" id="group-code-error" class="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium" role="alert">
+                <span aria-hidden="true">⚠️</span>
+                <span>{{ errors.code }}</span>
+              </p>
             </div>
           </div>
 
@@ -243,16 +269,37 @@
           </div>
 
           <!-- Section: Camera Hardware Assignment -->
-          <div class="space-y-1.5 pt-2 border-t border-slate-100">
-            <label class="block text-xs font-semibold text-slate-700 flex items-center justify-between">
-              <span>Attached Hardware Cameras ({{ form.device_ids.length }} selected)</span>
-              <span class="text-[11px] text-slate-400 font-normal">Check cameras in this zone</span>
-            </label>
-            <div class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50">
-              <div v-if="availableDevices.length === 0" class="text-xs text-slate-400 p-2 text-center">
+          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100">
+            <legend class="block text-xs font-semibold text-slate-700 w-full">
+              <div class="flex items-center justify-between">
+                <span>Attached Hardware Cameras ({{ form.device_ids.length }} selected)</span>
+                <span class="text-[11px] text-slate-400 font-normal">Check cameras in this zone</span>
+              </div>
+            </legend>
+            <div
+              class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50"
+              role="group"
+              aria-label="Available camera hardware"
+              :aria-busy="loadingOptions ? 'true' : 'false'"
+            >
+              <!-- Animated Skeleton Cards during initial fetchOptions loading -->
+              <template v-if="loadingOptions">
+                <div
+                  v-for="i in 3"
+                  :key="`skel-device-${i}`"
+                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 border border-slate-200/60 shadow-xs animate-pulse motion-reduce:animate-none"
+                  aria-hidden="true"
+                >
+                  <div class="w-3.5 h-3.5 rounded bg-slate-200 shrink-0"></div>
+                  <div class="h-3.5 bg-slate-200 rounded" :class="i === 1 ? 'w-28' : i === 2 ? 'w-36' : 'w-24'"></div>
+                  <div class="h-2.5 bg-slate-200 rounded w-16"></div>
+                </div>
+              </template>
+              <div v-else-if="availableDevices.length === 0" class="text-xs text-slate-400 p-2 text-center">
                 No active devices available
               </div>
               <label
+                v-else
                 v-for="device in availableDevices"
                 :key="device.id"
                 class="flex items-center gap-2 p-1 rounded hover:bg-white text-xs cursor-pointer"
@@ -267,19 +314,40 @@
                 <span class="font-mono text-[10px] text-slate-500">({{ device.device_id }})</span>
               </label>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Section: Department Assignment -->
-          <div class="space-y-1.5 pt-2 border-t border-slate-100">
-            <label class="block text-xs font-semibold text-slate-700 flex items-center justify-between">
-              <span>Authorized Departments ({{ form.department_ids.length }} selected)</span>
-              <span class="text-[11px] text-slate-400 font-normal">All members auto-granted access</span>
-            </label>
-            <div class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50">
-              <div v-if="availableDepartments.length === 0" class="text-xs text-slate-400 p-2 text-center">
+          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100">
+            <legend class="block text-xs font-semibold text-slate-700 w-full">
+              <div class="flex items-center justify-between">
+                <span>Authorized Departments ({{ form.department_ids.length }} selected)</span>
+                <span class="text-[11px] text-slate-400 font-normal">All members auto-granted access</span>
+              </div>
+            </legend>
+            <div
+              class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50"
+              role="group"
+              aria-label="Available departments"
+              :aria-busy="loadingOptions ? 'true' : 'false'"
+            >
+              <!-- Animated Skeleton Cards during initial fetchOptions loading -->
+              <template v-if="loadingOptions">
+                <div
+                  v-for="i in 3"
+                  :key="`skel-dept-${i}`"
+                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 border border-slate-200/60 shadow-xs animate-pulse motion-reduce:animate-none"
+                  aria-hidden="true"
+                >
+                  <div class="w-3.5 h-3.5 rounded bg-slate-200 shrink-0"></div>
+                  <div class="h-3.5 bg-slate-200 rounded" :class="i === 1 ? 'w-32' : i === 2 ? 'w-24' : 'w-28'"></div>
+                  <div class="h-2.5 bg-slate-200 rounded w-12"></div>
+                </div>
+              </template>
+              <div v-else-if="availableDepartments.length === 0" class="text-xs text-slate-400 p-2 text-center">
                 No departments available
               </div>
               <label
+                v-else
                 v-for="dept in availableDepartments"
                 :key="dept.id"
                 class="flex items-center gap-2 p-1 rounded hover:bg-white text-xs cursor-pointer"
@@ -294,19 +362,40 @@
                 <span class="font-mono text-[10px] text-slate-500">({{ dept.code }})</span>
               </label>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Section: Direct Personnel Assignment -->
-          <div class="space-y-1.5 pt-2 border-t border-slate-100">
-            <label class="block text-xs font-semibold text-slate-700 flex items-center justify-between">
-              <span>Direct Individual Personnel ({{ form.personnel_ids.length }} selected)</span>
-              <span class="text-[11px] text-slate-400 font-normal">Specific personnel grants</span>
-            </label>
-            <div class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50">
-              <div v-if="availablePersonnel.length === 0" class="text-xs text-slate-400 p-2 text-center">
+          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100">
+            <legend class="block text-xs font-semibold text-slate-700 w-full">
+              <div class="flex items-center justify-between">
+                <span>Direct Individual Personnel ({{ form.personnel_ids.length }} selected)</span>
+                <span class="text-[11px] text-slate-400 font-normal">Specific personnel grants</span>
+              </div>
+            </legend>
+            <div
+              class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50"
+              role="group"
+              aria-label="Available personnel"
+              :aria-busy="loadingOptions ? 'true' : 'false'"
+            >
+              <!-- Animated Skeleton Cards during initial fetchOptions loading -->
+              <template v-if="loadingOptions">
+                <div
+                  v-for="i in 3"
+                  :key="`skel-person-${i}`"
+                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 border border-slate-200/60 shadow-xs animate-pulse motion-reduce:animate-none"
+                  aria-hidden="true"
+                >
+                  <div class="w-3.5 h-3.5 rounded bg-slate-200 shrink-0"></div>
+                  <div class="h-3.5 bg-slate-200 rounded" :class="i === 1 ? 'w-28' : i === 2 ? 'w-36' : 'w-24'"></div>
+                  <div class="h-2.5 bg-slate-200 rounded w-16"></div>
+                </div>
+              </template>
+              <div v-else-if="availablePersonnel.length === 0" class="text-xs text-slate-400 p-2 text-center">
                 No personnel records available
               </div>
               <label
+                v-else
                 v-for="person in availablePersonnel"
                 :key="person.id"
                 class="flex items-center gap-2 p-1 rounded hover:bg-white text-xs cursor-pointer"
@@ -321,24 +410,25 @@
                 <span class="font-mono text-[10px] text-slate-500">(#{{ person.customize_id }})</span>
               </label>
             </div>
-          </div>
-        </div>
+          </fieldset>
 
-        <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
-          <button
-            @click="showModal = false"
-            class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            @click="saveGroup"
-            :disabled="saving"
-            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-50"
-          >
-            {{ saving ? 'Saving...' : (editingGroupId ? 'Update Group' : 'Create Group') }}
-          </button>
-        </div>
+          <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              @click="showModal = false"
+              class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              :disabled="saving"
+              class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-50"
+            >
+              {{ saving ? 'Saving...' : (editingGroupId ? 'Update Group' : 'Create Group') }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
@@ -356,6 +446,8 @@ const availableDepartments = ref([]);
 const availablePersonnel = ref([]);
 
 const loading = ref(false);
+const loadingOptions = ref(false);
+const optionsLoaded = ref(false);
 const saving = ref(false);
 const syncingId = ref(null);
 
@@ -365,6 +457,10 @@ const statusFilter = ref('all');
 // Modal State
 const showModal = ref(false);
 const editingGroupId = ref(null);
+const errors = ref({
+  name: '',
+  code: '',
+});
 const form = ref({
   name: '',
   code: '',
@@ -406,26 +502,40 @@ const fetchGroups = async () => {
   }
 };
 
-const fetchOptions = async () => {
-  try {
-    const [devRes, deptRes, perRes] = await Promise.allSettled([
-      apiClient.get('/devices?all=true'),
-      apiClient.get('/departments?all=true'),
-      apiClient.get('/personnel?all=true'),
-    ]);
+let fetchOptionsPromise = null;
 
-    if (devRes.status === 'fulfilled') {
-      availableDevices.value = devRes.value.data.data || devRes.value.data || [];
+const fetchOptions = async (force = false) => {
+  if (optionsLoaded.value && !force) return;
+  if (fetchOptionsPromise && !force) return fetchOptionsPromise;
+
+  loadingOptions.value = true;
+  fetchOptionsPromise = (async () => {
+    try {
+      const [devRes, deptRes, perRes] = await Promise.allSettled([
+        apiClient.get('/devices?all=true'),
+        apiClient.get('/departments?all=true'),
+        apiClient.get('/personnel?all=true'),
+      ]);
+
+      if (devRes.status === 'fulfilled') {
+        availableDevices.value = devRes.value.data.data || devRes.value.data || [];
+      }
+      if (deptRes.status === 'fulfilled') {
+        availableDepartments.value = deptRes.value.data.data || deptRes.value.data || [];
+      }
+      if (perRes.status === 'fulfilled') {
+        availablePersonnel.value = perRes.value.data.data || perRes.value.data || [];
+      }
+      optionsLoaded.value = true;
+    } catch (e) {
+      console.error('Failed to load related options', e);
+    } finally {
+      loadingOptions.value = false;
+      fetchOptionsPromise = null;
     }
-    if (deptRes.status === 'fulfilled') {
-      availableDepartments.value = deptRes.value.data.data || deptRes.value.data || [];
-    }
-    if (perRes.status === 'fulfilled') {
-      availablePersonnel.value = perRes.value.data.data || perRes.value.data || [];
-    }
-  } catch (e) {
-    console.error('Failed to load related options', e);
-  }
+  })();
+
+  return fetchOptionsPromise;
 };
 
 const filterGroups = () => {
@@ -433,9 +543,35 @@ const filterGroups = () => {
 };
 
 const openModal = async (group) => {
-  await fetchOptions();
   if (group) {
     editingGroupId.value = group.id;
+    form.value = {
+      name: group.name,
+      code: group.code,
+      description: group.description || '',
+      is_active: Boolean(group.is_active),
+      device_ids: (group.devices || []).map((d) => d.id),
+      department_ids: (group.departments || []).map((d) => d.id),
+      personnel_ids: (group.personnel || []).map((p) => p.id),
+    };
+  } else {
+    editingGroupId.value = null;
+    form.value = {
+      name: '',
+      code: '',
+      description: '',
+      is_active: true,
+      device_ids: [],
+      department_ids: [],
+      personnel_ids: [],
+    };
+  }
+  errors.value = { name: '', code: '' };
+  showModal.value = true;
+
+  const optionsPromise = fetchOptions();
+
+  if (group) {
     try {
       const res = await apiClient.get(`/access-groups/${group.id}`);
       const data = res.data.data || res.data;
@@ -449,33 +585,29 @@ const openModal = async (group) => {
         personnel_ids: (data.personnel || []).map((p) => p.id),
       };
     } catch {
-      form.value = {
-        name: group.name,
-        code: group.code,
-        description: group.description || '',
-        is_active: Boolean(group.is_active),
-        device_ids: (group.devices || []).map((d) => d.id),
-        department_ids: (group.departments || []).map((d) => d.id),
-        personnel_ids: (group.personnel || []).map((p) => p.id),
-      };
+      // Fallback values already set from group parameter
     }
-  } else {
-    editingGroupId.value = null;
-    form.value = {
-      name: '',
-      code: '',
-      description: '',
-      is_active: true,
-      device_ids: [],
-      department_ids: [],
-      personnel_ids: [],
-    };
   }
-  showModal.value = true;
+
+  if (optionsPromise) {
+    await optionsPromise;
+  }
+};
+
+const validateField = (field) => {
+  if (field === 'name') {
+    errors.value.name = !form.value.name || !form.value.name.trim() ? 'Group / Zone name is required.' : '';
+  } else if (field === 'code') {
+    errors.value.code = !form.value.code || !form.value.code.trim() ? 'Zone code is required.' : '';
+  }
 };
 
 const saveGroup = async () => {
-  if (!form.value.name.trim() || !form.value.code.trim()) {
+  validateField('name');
+  validateField('code');
+  const hasError = Boolean(errors.value.name || errors.value.code);
+
+  if (hasError) {
     notify.warning('Validation Warning', 'Both Group Name and Zone Code are required fields.');
     return;
   }
@@ -492,6 +624,11 @@ const saveGroup = async () => {
     showModal.value = false;
     await fetchGroups();
   } catch (e) {
+    if (e.response?.data?.errors) {
+      const beErrors = e.response.data.errors;
+      if (beErrors.name) errors.value.name = Array.isArray(beErrors.name) ? beErrors.name[0] : beErrors.name;
+      if (beErrors.code) errors.value.code = Array.isArray(beErrors.code) ? beErrors.code[0] : beErrors.code;
+    }
     console.error('Failed to save access group', e);
   } finally {
     saving.value = false;
@@ -539,5 +676,6 @@ const syncZone = async (group) => {
 
 onMounted(() => {
   fetchGroups();
+  fetchOptions();
 });
 </script>

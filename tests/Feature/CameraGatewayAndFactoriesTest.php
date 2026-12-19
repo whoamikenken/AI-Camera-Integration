@@ -412,4 +412,64 @@ class CameraGatewayAndFactoriesTest extends TestCase
         $mqttService->deletePerson($device, [9901]);
         CameraGateway::assertDispatched('DelPerson');
     }
+
+    public function test_mqtt_camera_gateway_returns_failure_when_broker_unreachable(): void
+    {
+        config(['mqtt.host' => '127.0.0.1', 'mqtt.port' => 1]);
+        $gateway = new MqttCameraGateway();
+        $device = Device::factory()->create(['device_id' => '1299995']);
+
+        $res = $gateway->publishCommand($device, 'EditPerson', ['customId' => '1001']);
+        $this->assertFalse($res['success']);
+        $this->assertEquals(500, $res['code']);
+        $this->assertNotEmpty($res['error']);
+    }
+
+    public function test_fresh_device_audit_marks_user_missing_when_edge_confirms_empty_roster(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake([\App\Jobs\SyncPersonnelJob::class]);
+
+        $user = \App\Models\User::factory()->create(['is_active' => true]);
+        $role = \App\Models\Role::firstOrCreate(['slug' => 'admin'], ['name' => 'Admin', 'is_system' => true]);
+        $perm = \App\Models\Permission::firstOrCreate(['slug' => 'devices.view'], ['name' => 'View Devices', 'group' => 'devices']);
+        $role->permissions()->syncWithoutDetaching([$perm->id]);
+        $user->roles()->sync([$role->id]);
+        \Laravel\Sanctum\Sanctum::actingAs($user);
+
+        $device = Device::factory()->create(['device_id' => '1299996', 'is_active' => true]);
+        $person = Personnel::factory()->whitelist()->create(['customize_id' => 9101, 'name' => 'Missing On Edge']);
+
+        \App\Models\SyncTask::create([
+            'device_id' => $device->device_id,
+            'personnel_id' => $person->id,
+            'action' => 'ADD',
+            'status' => 'COMPLETED',
+        ]);
+
+        CameraGateway::fake([
+            'SearchPersonList' => [
+                'success' => true,
+                'code' => 200,
+                'data' => [
+                    'operator' => 'SearchPersonList-Ack',
+                    'code' => 200,
+                    'info' => [
+                        'facesluiceId' => $device->device_id,
+                        'result' => 'ok',
+                        'PersonNum' => 0,
+                    ],
+                ],
+                'error' => null,
+            ],
+        ]);
+
+        $response = $this->getJson("/api/devices/{$device->id}/audit?fresh=1");
+        $response->assertOk();
+
+        $row = collect($response->json('face_audit.user_roster'))->firstWhere('customize_id', 9101);
+        $this->assertNotNull($row);
+        $this->assertEquals('MISSING', $row['status']);
+        $this->assertEquals('Missing on Camera', $row['status_label']);
+        $this->assertFalse($row['on_camera']);
+    }
 }

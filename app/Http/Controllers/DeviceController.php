@@ -460,7 +460,17 @@ class DeviceController extends Controller
             }
         }
 
-        if (empty($cameraPersons)) {
+        $hasAuthoritativeEdgeList = $isFresh
+            && !empty($listResult['success'])
+            && (($info['verified_by'] ?? null) !== 'heartbeat')
+            && (isset($info['PersonNum']) || isset($info['totalPersonNum']) || !empty($cameraPersons));
+
+        if ($hasAuthoritativeEdgeList) {
+            \Illuminate\Support\Facades\Cache::put("camera_face_list:{$device->device_id}", $listData, 300);
+            \Illuminate\Support\Facades\Cache::put("camera_edge_roster:{$device->device_id}", array_map('strval', array_keys($cameraPersons)), 300);
+        }
+
+        if (empty($cameraPersons) && !$hasAuthoritativeEdgeList) {
             $cachedFaceList = \Illuminate\Support\Facades\Cache::get("camera_face_list:{$device->device_id}");
             $cachedEdgeRoster = \Illuminate\Support\Facades\Cache::get("camera_edge_roster:{$device->device_id}");
 
@@ -525,7 +535,7 @@ class DeviceController extends Controller
                 $status = 'SYNCED';
                 $statusLabel = 'Verified on Camera';
                 $syncedCount++;
-            } elseif ($taskStatus === 'COMPLETED') {
+            } elseif (!$hasAuthoritativeEdgeList && $taskStatus === 'COMPLETED') {
                 $status = 'SYNCED';
                 $statusLabel = 'Synced (Outbox Confirmed)';
                 $syncedCount++;

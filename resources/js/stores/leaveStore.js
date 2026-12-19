@@ -130,6 +130,21 @@ export const useLeaveStore = defineStore('leave', {
             }
         },
 
+        async createRegularization(payload) {
+            this.saving = true;
+            try {
+                const res = await apiClient.post('/regularization-requests', payload);
+                notify.success('Regularization Submitted', 'Your attendance regularization request has been submitted for approval.');
+                await this.fetchRegularizations(1);
+                return res.data;
+            } catch (err) {
+                notify.error('Submission Failed', err.response?.data?.message || 'Could not submit regularization request.');
+                throw err;
+            } finally {
+                this.saving = false;
+            }
+        },
+
         async approveRegularization(id, remarks = '') {
             try {
                 const res = await apiClient.put(`/regularization-requests/${id}/approve`, { remarks });

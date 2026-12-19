@@ -34,7 +34,7 @@
     </div>
 
     <!-- Segmented Navigation Bar -->
-    <div role="tablist" class="flex items-center gap-2 border-b border-slate-200 pb-1">
+    <div role="tablist" class="flex items-center gap-2 border-b border-slate-200 pb-1 overflow-x-auto flex-wrap sm:flex-nowrap">
       <button
         v-for="tab in subTabs"
         :key="tab.id"
@@ -61,18 +61,25 @@
           <table class="w-full text-left text-xs text-slate-700">
             <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
               <tr>
-                <th class="py-3 px-4">Code</th>
-                <th class="py-3 px-4">Department Name</th>
-                <th class="py-3 px-4">Parent Department</th>
-                <th class="py-3 px-4">Department Head</th>
-                <th class="py-3 px-4 text-center">Sub-Depts</th>
-                <th class="py-3 px-4 text-right">Actions</th>
+                <th scope="col" class="py-3 px-4">Code</th>
+                <th scope="col" class="py-3 px-4">Department Name</th>
+                <th scope="col" class="py-3 px-4">Parent Department</th>
+                <th scope="col" class="py-3 px-4">Department Head</th>
+                <th scope="col" class="py-3 px-4 text-center">Sub-Depts</th>
+                <th scope="col" class="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-if="loadingDepartments">
-                <td colspan="6" class="py-12 text-center text-slate-500">Loading departments...</td>
-              </tr>
+              <template v-if="loadingDepartments">
+                <tr v-for="i in 5" :key="`skel-dept-${i}`" class="animate-pulse motion-reduce:animate-none">
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-16"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-36"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-24"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-28"></div></td>
+                  <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 rounded w-8 mx-auto"></div></td>
+                  <td class="py-3.5 px-4 text-right"><div class="h-4 bg-slate-200 rounded w-24 ml-auto"></div></td>
+                </tr>
+              </template>
               <tr v-else-if="departments.length === 0">
                 <td colspan="6" class="py-12 text-center text-slate-500">No departments configured yet. Click "Add Department" to start.</td>
               </tr>
@@ -109,16 +116,21 @@
           <table class="w-full text-left text-xs text-slate-700">
             <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
               <tr>
-                <th class="py-3 px-4">Designation / Title</th>
-                <th class="py-3 px-4">Hierarchy Level</th>
-                <th class="py-3 px-4">Description</th>
-                <th class="py-3 px-4 text-right">Actions</th>
+                <th scope="col" class="py-3 px-4">Designation / Title</th>
+                <th scope="col" class="py-3 px-4">Hierarchy Level</th>
+                <th scope="col" class="py-3 px-4">Description</th>
+                <th scope="col" class="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-if="loadingDesignations">
-                <td colspan="4" class="py-12 text-center text-slate-500">Loading designations...</td>
-              </tr>
+              <template v-if="loadingDesignations">
+                <tr v-for="i in 5" :key="`skel-desig-${i}`" class="animate-pulse motion-reduce:animate-none">
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-40"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-16"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-48"></div></td>
+                  <td class="py-3.5 px-4 text-right"><div class="h-4 bg-slate-200 rounded w-24 ml-auto"></div></td>
+                </tr>
+              </template>
               <tr v-else-if="designations.length === 0">
                 <td colspan="4" class="py-12 text-center text-slate-500">No job designations found. Click "Add Designation" to create one.</td>
               </tr>
@@ -152,17 +164,23 @@
           <table class="w-full text-left text-xs text-slate-700">
             <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
               <tr>
-                <th class="py-3 px-4">Location / Site Name</th>
-                <th class="py-3 px-4">Address</th>
-                <th class="py-3 px-4">Timezone</th>
-                <th class="py-3 px-4">Geo Coordinates</th>
-                <th class="py-3 px-4 text-right">Actions</th>
+                <th scope="col" class="py-3 px-4">Location / Site Name</th>
+                <th scope="col" class="py-3 px-4">Address</th>
+                <th scope="col" class="py-3 px-4">Timezone</th>
+                <th scope="col" class="py-3 px-4">Geo Coordinates</th>
+                <th scope="col" class="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-if="loadingLocations">
-                <td colspan="5" class="py-12 text-center text-slate-500">Loading locations...</td>
-              </tr>
+              <template v-if="loadingLocations">
+                <tr v-for="i in 5" :key="`skel-loc-${i}`" class="animate-pulse motion-reduce:animate-none">
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-36"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-48"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-24"></div></td>
+                  <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-28"></div></td>
+                  <td class="py-3.5 px-4 text-right"><div class="h-4 bg-slate-200 rounded w-24 ml-auto"></div></td>
+                </tr>
+              </template>
               <tr v-else-if="locations.length === 0">
                 <td colspan="5" class="py-12 text-center text-slate-500">No physical locations configured. Click "Add Site / Location" to add one.</td>
               </tr>

@@ -158,7 +158,7 @@
               </td>
               <td class="py-3 px-4">
                 <div class="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
-                  <img v-if="person.photo_path || person.photo_base64" :src="person.photo_path ? `/storage/${person.photo_path}` : person.photo_base64" class="w-full h-full object-cover" />
+                  <img v-if="person.photo_url || person.photo_base64" :src="person.photo_url || person.photo_base64" class="w-full h-full object-cover" />
                   <div v-else class="w-full h-full flex items-center justify-center text-slate-400 text-[10px]">No Pic</div>
                 </div>
               </td>
@@ -545,7 +545,7 @@ function openCreateModal() {
 
 function openEditModal(person) {
   modal.value = { show: true, isEdit: true, id: person.id };
-  previewPhoto.value = person.photo_path ? `/storage/${person.photo_path}` : person.photo_base64;
+  previewPhoto.value = person.photo_url || person.photo_base64;
   selectedFile.value = null;
   form.value = {
     name: person.name,

@@ -18,10 +18,12 @@ echo -e "${CYAN} Starting Intelligent AI Camera Hub Dev ${NC}"
 echo -e "${CYAN}=====================================================${NC}"
 
 # 1. Ensure required system services are running
-echo -e "${YELLOW}[1/4] Checking core system services (PostgreSQL, Redis, Mosquitto)...${NC}"
-if ! pg_isready -q; then
-    echo -e "Starting PostgreSQL..."
-    sudo systemctl start postgresql
+echo -e "${YELLOW}[1/4] Checking core system services (Database, Redis, Mosquitto)...${NC}"
+if [ "${DB_CONNECTION:-}" = "pgsql" ]; then
+    if command -v pg_isready >/dev/null 2>&1 && ! pg_isready -q; then
+        echo -e "Starting PostgreSQL..."
+        sudo systemctl start postgresql 2>/dev/null || true
+    fi
 fi
 
 if ! redis-cli ping > /dev/null 2>&1; then
@@ -71,10 +73,13 @@ if [ -f .env ]; then
     set +a
 fi
 
-# A. Start Cloudflare Tunnel
-echo -e "${CYAN}→ Starting Cloudflare Tunnel (camera-hub-tunnel)...${NC}"
-cloudflared --config /home/wsk-devops2/.cloudflared/config.yml tunnel run camera-hub-tunnel > /tmp/cloudflared.log 2>&1 &
-TUNNEL_PID=$!
+# A. Ensure Cloudflare Tunnel service is active
+if command -v cloudflared >/dev/null 2>&1; then
+    if ! systemctl is-active --quiet cloudflared; then
+        echo -e "${CYAN}→ Starting Cloudflare Tunnel (cloudflared.service)...${NC}"
+        sudo systemctl start cloudflared 2>/dev/null || true
+    fi
+fi
 
 # B. Start MQTT Telemetry Daemon
 echo -e "${CYAN}→ Starting MQTT Ingestion Daemon (php artisan mqtt:listen)...${NC}"

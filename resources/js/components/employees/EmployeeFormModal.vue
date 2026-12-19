@@ -83,7 +83,7 @@
           <!-- Webcam Live Capture Interface -->
           <div v-if="webcamActive" class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 flex flex-col items-center gap-3">
             <div class="relative w-64 h-48 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-md">
-              <video ref="videoRef" autoplay playsinline class="w-full h-full object-cover"></video>
+              <video ref="videoRef" autoplay playsinline muted class="w-full h-full object-cover"></video>
               <div class="absolute inset-0 border-2 border-indigo-400/60 rounded-full w-36 h-44 m-auto pointer-events-none"></div>
             </div>
             <div class="flex gap-2">

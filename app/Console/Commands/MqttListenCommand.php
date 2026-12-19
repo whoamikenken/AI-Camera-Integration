@@ -94,14 +94,16 @@ class MqttListenCommand extends Command
         }
         if ($deviceId) {
             $deviceId = trim((string) $deviceId);
-            $throttleKey = "device_hb_throttle:{$deviceId}";
-            if (!Cache::has($throttleKey)) {
-                if ($this->isDeviceRegisteredAndActive($deviceId)) {
-                    Device::where('device_id', $deviceId)->update([
-                        'last_heartbeat_at' => now(),
-                    ]);
+            if (!in_array($operator, ['Online', 'Offline', 'HeartBeat', 'Heartbeat'], true)) {
+                $throttleKey = "device_hb_throttle:{$deviceId}";
+                if (!Cache::has($throttleKey)) {
+                    if ($this->isDeviceRegisteredAndActive($deviceId)) {
+                        Device::where('device_id', $deviceId)->update([
+                            'last_heartbeat_at' => now(),
+                        ]);
+                    }
+                    Cache::put($throttleKey, true, 60);
                 }
-                Cache::put($throttleKey, true, 60);
             }
         }
 
@@ -367,11 +369,19 @@ class MqttListenCommand extends Command
                 [
                     'name' => $info['facesname'] ?? $info['Name'] ?? "Camera {$deviceId}",
                     'ip_address' => $info['ip'] ?? '192.168.1.100',
-                    'is_active' => false,
+                    'mqtt_topic' => "mqtt/face/{$deviceId}",
+                    'is_active' => true,
                 ]
             );
 
-            $device->update(['last_heartbeat_at' => now()]);
+            $updates = ['last_heartbeat_at' => now()];
+            if (!empty($info['ip']) && $device->ip_address === '192.168.1.100') {
+                $updates['ip_address'] = $info['ip'];
+            }
+            if (empty($device->mqtt_topic)) {
+                $updates['mqtt_topic'] = "mqtt/face/{$deviceId}";
+            }
+            $device->update($updates);
             Cache::put($throttleKey, true, 60);
 
             if ($device->is_active) {
@@ -386,19 +396,31 @@ class MqttListenCommand extends Command
             return;
         }
 
+        $ip = $info['ip'] ?? '192.168.1.100';
+
         $device = Device::firstOrCreate(
             ['device_id' => $deviceId],
             [
                 'name' => $info['facesname'] ?? $info['Name'] ?? "Camera {$deviceId}",
-                'ip_address' => $info['ip'] ?? '192.168.1.100',
-                'is_active' => false,
+                'ip_address' => $ip,
+                'mqtt_topic' => "mqtt/face/{$deviceId}",
+                'is_active' => true,
             ]
         );
 
         if ($operator === 'Online') {
-            $device->update(['last_heartbeat_at' => now()]);
+            $updates = ['last_heartbeat_at' => now()];
+            if (!empty($info['ip']) && $device->ip_address !== $info['ip']) {
+                $updates['ip_address'] = $info['ip'];
+            }
+            if (empty($device->mqtt_topic)) {
+                $updates['mqtt_topic'] = "mqtt/face/{$deviceId}";
+            }
+            $device->update($updates);
+            Cache::put("device_hb_throttle:{$deviceId}", true, 60);
+
             if ($this->output) {
-                $this->info("Device {$deviceId} came ONLINE at {$info['ip']}");
+                $this->info("Device {$deviceId} came ONLINE at {$ip}");
             }
 
             // Reply Online-Ack

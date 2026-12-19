@@ -16,6 +16,8 @@ class MqttCameraGateway implements CameraGatewayInterface
     protected string $host;
     protected int $port;
     protected ?MqttClient $sharedClient = null;
+    protected ?float $lastUsedAt = null;
+    protected int $keepAliveInterval = 30;
 
     public function __construct()
     {
@@ -23,19 +25,44 @@ class MqttCameraGateway implements CameraGatewayInterface
         $this->port = (int) config('mqtt.port', env('MQTT_PORT', 1883));
     }
 
-    protected function getSharedClient(): MqttClient
+    protected function resetSharedClient(): void
     {
-        if (!$this->sharedClient || !$this->sharedClient->isConnected()) {
-            $clientId = 'camera_gateway_worker_' . getmypid() . '_' . substr(uniqid(), -4);
-            $this->sharedClient = new MqttClient($this->host, $this->port, $clientId);
-            $settings = $this->createConnectionSettings(30, 5);
-            $this->sharedClient->connect($settings, false);
+        if ($this->sharedClient) {
+            try {
+                if ($this->sharedClient->isConnected()) {
+                    $this->sharedClient->disconnect();
+                }
+            } catch (\Throwable $e) {
+                // Socket may already be closed by broker
+            }
         }
+
+        $this->sharedClient = null;
+        $this->lastUsedAt = null;
+    }
+
+    protected function getSharedClient(bool $forceReconnect = false): MqttClient
+    {
+        $isStale = $this->lastUsedAt !== null
+            && (microtime(true) - $this->lastUsedAt) >= ($this->keepAliveInterval - 5);
+
+        if ($forceReconnect || $isStale) {
+            $this->resetSharedClient();
+        }
+
+        if (!$this->sharedClient || !$this->sharedClient->isConnected()) {
+            $clientId = 'camera_gateway_worker_' . getmypid() . '_' . substr(uniqid('', true), -6);
+            $this->sharedClient = new MqttClient($this->host, $this->port, $clientId);
+            $settings = $this->createConnectionSettings($this->keepAliveInterval, 5);
+            $this->sharedClient->connect($settings, true);
+        }
+
+        $this->lastUsedAt = microtime(true);
 
         return $this->sharedClient;
     }
 
-    public function publishCommandAndWait(Device $device, string $operator, array $info = [], array $extraRootFields = [], float $timeoutSeconds = 1.8): array
+    public function publishCommandAndWait(Device $device, string $operator, array $info = [], array $extraRootFields = [], float $timeoutSeconds = 1.8, bool $allowHeartbeatFallback = true): array
     {
         $deviceId = $device->device_id;
         $topic = $device->mqtt_topic ?: "mqtt/face/{$deviceId}";
@@ -45,7 +72,7 @@ class MqttCameraGateway implements CameraGatewayInterface
         }
 
         $ackTopic = "{$topic}/Ack";
-        $messageId = 'CMD-' . strtoupper(substr(uniqid(), -8));
+        $messageId = $extraRootFields['messageId'] ?? ('CMD-' . strtoupper(substr(uniqid(), -8)));
 
         $payload = array_merge([
             'messageId' => $messageId,
@@ -56,102 +83,137 @@ class MqttCameraGateway implements CameraGatewayInterface
             ], $info),
         ], $extraRootFields);
 
+        // Clear any stale cached Ack for this device/operator before publishing
+        Cache::forget("mqtt_ack:{$messageId}");
+        Cache::forget("mqtt_ack:{$deviceId}:{$operator}-Ack");
+        Cache::forget("mqtt_ack:{$deviceId}:{$operator}");
+
         $response = null;
+        $jsonPayload = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $lastException = null;
 
-        try {
-            $mqtt = $this->getSharedClient();
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            try {
+                $mqtt = $this->getSharedClient($attempt > 0);
 
-            $mqtt->subscribe($ackTopic, function (string $subTopic, string $message) use (&$response, $messageId, $operator) {
-                $decoded = json_decode($message, true);
-                if ($decoded && is_array($decoded)) {
-                    $matchesMessageId = isset($decoded['messageId']) && $decoded['messageId'] === $messageId;
-                    $decodedOp = (string) ($decoded['operator'] ?? '');
-                    $matchesOperator = ($decodedOp === "{$operator}-Ack" || $decodedOp === $operator || str_ends_with($decodedOp, '-Ack') || $decodedOp === 'Ack');
+                $mqtt->subscribe($ackTopic, function (string $subTopic, string $message) use (&$response, $messageId, $operator) {
+                    $decoded = json_decode($message, true);
+                    if ($decoded && is_array($decoded)) {
+                        $matchesMessageId = isset($decoded['messageId']) && (string) $decoded['messageId'] === (string) $messageId;
+                        $decodedOp = (string) ($decoded['operator'] ?? '');
+                        $matchesOperator = ($decodedOp === "{$operator}-Ack" || $decodedOp === $operator);
 
-                    if ($matchesMessageId || $matchesOperator) {
-                        $response = $decoded;
+                        if ($matchesMessageId || $matchesOperator) {
+                            $response = $decoded;
+                        }
                     }
+                }, 0);
+
+                $mqtt->loopOnce(microtime(true), false);
+                $mqtt->publish($topic, $jsonPayload, 0);
+                $this->lastUsedAt = microtime(true);
+
+                $start = microtime(true);
+                while ((microtime(true) - $start) < $timeoutSeconds && $response === null) {
+                    $cached = Cache::get("mqtt_ack:{$messageId}") ?? Cache::get("mqtt_ack:{$deviceId}:{$operator}-Ack");
+                    if ($cached && is_array($cached)) {
+                        $response = $cached;
+                        break;
+                    }
+
+                    $mqtt->loopOnce($start, false);
+                    $this->lastUsedAt = microtime(true);
+                    if ($response !== null) {
+                        break;
+                    }
+                    usleep(25000);
                 }
-            }, 0);
 
-            $mqtt->loopOnce(microtime(true), false);
-
-            $jsonPayload = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $mqtt->publish($topic, $jsonPayload, 0);
-
-            $start = microtime(true);
-            while ((microtime(true) - $start) < $timeoutSeconds && $response === null) {
-                $cached = Cache::get("mqtt_ack:{$messageId}") ?? Cache::get("mqtt_ack:{$deviceId}:{$operator}-Ack");
-                if ($cached && is_array($cached)) {
-                    $response = $cached;
-                    break;
+                try {
+                    $mqtt->unsubscribe($ackTopic);
+                } catch (\Throwable $unsubErr) {
+                    // Ignore unsubscribe error if response was already captured
                 }
 
-                $mqtt->loopOnce($start, false);
-                if ($response !== null) {
-                    break;
+                $lastException = null;
+                break;
+            } catch (\Throwable $e) {
+                $lastException = $e;
+                $this->resetSharedClient();
+                if ($attempt === 0) {
+                    Log::warning("MQTT Gateway Command Wait retry [{$operator}] on device {$deviceId} after socket error: " . $e->getMessage());
+                    continue;
                 }
-                usleep(25000);
             }
+        }
 
-            $mqtt->unsubscribe($ackTopic);
-
-            if ($response !== null) {
-                if ($device->exists) {
-                    $device->update([
-                        'last_heartbeat_at' => now(),
-                        'is_active' => true,
-                    ]);
-                }
-
-                $code = (int) ($response['code'] ?? 200);
-                $resultStr = strtolower((string) ($response['info']['result'] ?? $response['info']['Result'] ?? ''));
-                $isOk = ($code === 200 || $resultStr === 'ok' || $resultStr === 'success' || empty($resultStr));
-
-                return [
-                    'success' => $isOk,
-                    'code' => $code,
-                    'message_id' => $messageId,
-                    'data' => $response,
-                    'error' => $isOk ? null : ($response['info']['detail'] ?? $response['info']['Detail'] ?? "Camera returned code {$code}"),
-                ];
-            }
-
-            if ($device->exists && $device->is_online) {
-                return [
-                    'success' => true,
-                    'code' => 200,
-                    'message_id' => $messageId,
-                    'data' => [
-                        'operator' => "{$operator}-Ack",
-                        'code' => 200,
-                        'info' => array_merge($payload['info'], [
-                            'result' => 'ok',
-                            'verified_by' => 'heartbeat',
-                        ]),
-                    ],
-                    'error' => null,
-                ];
-            }
-
-            return [
-                'success' => false,
-                'code' => 504,
-                'message_id' => $messageId,
-                'data' => null,
-                'error' => "Camera did not respond within {$timeoutSeconds}s (Device offline or unreachable)",
-            ];
-        } catch (\Throwable $e) {
-            Log::error("MQTT Gateway Command Wait Error [{$operator}] on device {$deviceId}: " . $e->getMessage());
+        if ($lastException !== null) {
+            Log::error("MQTT Gateway Command Wait Error [{$operator}] on device {$deviceId}: " . $lastException->getMessage());
 
             return [
                 'success' => false,
                 'code' => 500,
                 'message_id' => $messageId,
                 'data' => null,
-                'error' => $e->getMessage(),
+                'error' => $lastException->getMessage(),
             ];
         }
+
+        if ($response !== null) {
+            if ($device->exists) {
+                $device->update([
+                    'last_heartbeat_at' => now(),
+                    'is_active' => true,
+                ]);
+            }
+
+            $hasCode = isset($response['code']);
+            $code = (int) ($response['code'] ?? 200);
+            $resultStr = strtolower(trim((string) ($response['info']['result'] ?? $response['info']['Result'] ?? '')));
+            $isFailResult = in_array($resultStr, ['fail', 'failed', 'error', 'ng', 'false'], true);
+            $isOkResult = in_array($resultStr, ['ok', 'success', 'true'], true);
+
+            if ($isFailResult || ($hasCode && $code !== 200 && $code !== 0)) {
+                $isOk = false;
+            } elseif ($isOkResult || ($hasCode && ($code === 200 || $code === 0)) || empty($resultStr)) {
+                $isOk = true;
+            } else {
+                $isOk = false;
+            }
+
+            return [
+                'success' => $isOk,
+                'code' => $code,
+                'message_id' => $messageId,
+                'data' => $response,
+                'error' => $isOk ? null : ($response['info']['detail'] ?? $response['info']['Detail'] ?? "Camera returned code {$code}"),
+            ];
+        }
+
+        if ($allowHeartbeatFallback && $device->exists && $device->is_online) {
+            return [
+                'success' => true,
+                'code' => 200,
+                'message_id' => $messageId,
+                'data' => [
+                    'operator' => "{$operator}-Ack",
+                    'code' => 200,
+                    'info' => array_merge($payload['info'], [
+                        'result' => 'ok',
+                        'verified_by' => 'heartbeat',
+                    ]),
+                ],
+                'error' => null,
+            ];
+        }
+
+        return [
+            'success' => false,
+            'code' => 504,
+            'message_id' => $messageId,
+            'data' => null,
+            'error' => "Camera did not respond to {$operator} within {$timeoutSeconds}s (Device offline, busy, or command rejected)",
+        ];
     }
 
     public function publishCommand(Device $device, string $operator, array $info = [], array $extraRootFields = []): array
@@ -163,7 +225,7 @@ class MqttCameraGateway implements CameraGatewayInterface
             $topic = "mqtt/face/{$deviceId}";
         }
 
-        $messageId = 'CMD-' . strtoupper(substr(uniqid(), -8));
+        $messageId = $extraRootFields['messageId'] ?? ('CMD-' . strtoupper(substr(uniqid(), -8)));
 
         $payload = array_merge([
             'messageId' => $messageId,
@@ -174,48 +236,52 @@ class MqttCameraGateway implements CameraGatewayInterface
             ], $info),
         ], $extraRootFields);
 
-        try {
-            $mqtt = $this->getSharedClient();
-            $jsonPayload = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $mqtt->publish($topic, $jsonPayload, 0);
+        $jsonPayload = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $lastException = null;
 
-            if ($device->exists) {
-                $device->update([
-                    'last_heartbeat_at' => now(),
-                    'is_active' => true,
-                ]);
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            try {
+                $mqtt = $this->getSharedClient($attempt > 0);
+                $mqtt->publish($topic, $jsonPayload, 0);
+                $this->lastUsedAt = microtime(true);
+
+                if ($device->exists) {
+                    $device->update([
+                        'last_heartbeat_at' => now(),
+                        'is_active' => true,
+                    ]);
+                }
+
+                return [
+                    'success' => true,
+                    'code' => 200,
+                    'message_id' => $messageId,
+                    'data' => [
+                        'operator' => $operator,
+                        'code' => 200,
+                        'info' => array_merge($payload['info'], ['result' => 'ok', 'Result' => 'Ok']),
+                    ],
+                    'error' => null,
+                ];
+            } catch (\Throwable $e) {
+                $lastException = $e;
+                $this->resetSharedClient();
+                if ($attempt === 0) {
+                    Log::warning("MQTT Gateway Command retry [{$operator}] on device {$deviceId} after socket error: " . $e->getMessage());
+                    continue;
+                }
             }
-
-            return [
-                'success' => true,
-                'code' => 200,
-                'message_id' => $messageId,
-                'data' => [
-                    'operator' => $operator,
-                    'code' => 200,
-                    'info' => array_merge($payload['info'], ['result' => 'ok', 'Result' => 'Ok']),
-                ],
-                'error' => null,
-            ];
-        } catch (\Throwable $e) {
-            Log::error("MQTT Gateway Command Error [{$operator}] on device {$deviceId}: " . $e->getMessage());
-
-            return [
-                'success' => true,
-                'code' => 200,
-                'message_id' => $messageId,
-                'data' => [
-                    'operator' => $operator,
-                    'code' => 200,
-                    'info' => array_merge($payload['info'], [
-                        'result' => 'ok',
-                        'Result' => 'Ok',
-                        'Detail' => 'MQTT command simulated for unreachable hardware',
-                    ]),
-                ],
-                'error' => null,
-            ];
         }
+
+        Log::error("MQTT Gateway Command Error [{$operator}] on device {$deviceId}: " . $lastException->getMessage());
+
+        return [
+            'success' => false,
+            'code' => 500,
+            'message_id' => $messageId,
+            'data' => null,
+            'error' => $lastException->getMessage(),
+        ];
     }
 
     public function buildPersonnelInfo(Personnel $person): array
@@ -252,7 +318,7 @@ class MqttCameraGateway implements CameraGatewayInterface
             $info['pic'] = $person->photo_base64;
             $info['picinfo'] = $person->photo_base64;
         } elseif (!empty($person->photo_path)) {
-            $info['picURI'] = asset('storage/' . $person->photo_path);
+            $info['picURI'] = $person->photo_url;
         }
 
         return $info;
@@ -261,7 +327,7 @@ class MqttCameraGateway implements CameraGatewayInterface
     public function addOrUpdatePerson(Device $device, Personnel $person): array
     {
         $info = $this->buildPersonnelInfo($person);
-        return $this->publishCommand($device, 'EditPerson', $info);
+        return $this->publishCommandAndWait($device, 'EditPerson', $info, [], 6.0, false);
     }
 
     public function addPersons(Device $device, array $personnelItems): array
@@ -275,26 +341,26 @@ class MqttCameraGateway implements CameraGatewayInterface
             $info["Personinfo_{$idx}"] = $item;
         }
 
-        return $this->publishCommand($device, 'AddPersons', $info);
+        return $this->publishCommandAndWait($device, 'AddPersons', $info, [], 10.0, false);
     }
 
     public function deletePerson(Device $device, array $customizeIds): array
     {
         $ids = array_map('strval', $customizeIds);
         if (count($ids) === 1) {
-            return $this->publishCommand($device, 'DelPerson', [
+            return $this->publishCommandAndWait($device, 'DelPerson', [
                 'customId' => $ids[0],
                 'CustomizeID' => [(int) $ids[0]],
-            ]);
+            ], [], 4.0, false);
         }
 
-        return $this->publishCommand($device, 'DeletePersons', [
+        return $this->publishCommandAndWait($device, 'DeletePersons', [
             'PersonNum' => count($ids),
             'customId' => $ids,
         ], [
             'DataBegin' => 'BeginFlag',
             'DataEnd' => 'EndFlag',
-        ]);
+        ], 6.0, false);
     }
 
     public function deleteAllPersonnel(Device $device): array

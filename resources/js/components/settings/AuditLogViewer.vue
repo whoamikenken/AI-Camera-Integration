@@ -36,6 +36,7 @@
 
       <button
         @click="fetchLogs(1)"
+        aria-label="Refresh audit logs"
         class="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 rounded-lg shadow-xs transition-colors cursor-pointer"
         title="Refresh logs"
       >
@@ -49,18 +50,44 @@
         <table class="w-full text-left text-xs text-slate-700">
           <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
             <tr>
-              <th class="py-3 px-4">Timestamp (PHT)</th>
-              <th class="py-3 px-4">Actor</th>
-              <th class="py-3 px-4">Action</th>
-              <th class="py-3 px-4">Target Entity</th>
-              <th class="py-3 px-4">IP Address</th>
-              <th class="py-3 px-4 text-right">Details</th>
+              <th scope="col" class="py-3 px-4">Timestamp (PHT)</th>
+              <th scope="col" class="py-3 px-4">Actor</th>
+              <th scope="col" class="py-3 px-4">Action</th>
+              <th scope="col" class="py-3 px-4">Target Entity</th>
+              <th scope="col" class="py-3 px-4">IP Address</th>
+              <th scope="col" class="py-3 px-4 text-right">Details</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-if="loading">
-              <td colspan="6" class="py-12 text-center text-slate-500">Loading audit trail records...</td>
-            </tr>
+          <tbody class="divide-y divide-slate-100" :aria-busy="loading ? 'true' : 'false'">
+            <!-- 5-Row Skeleton Loader (AUD-08) -->
+            <template v-if="loading">
+              <tr v-for="i in 5" :key="`skel-audit-${i}`" class="animate-pulse motion-reduce:animate-none">
+                <td class="py-3 px-4">
+                  <div class="h-4 bg-slate-200 rounded w-28"></div>
+                </td>
+                <td class="py-3 px-4">
+                  <div class="space-y-1.5">
+                    <div class="h-4 bg-slate-200 rounded w-28"></div>
+                    <div class="h-3 bg-slate-100 rounded w-36"></div>
+                  </div>
+                </td>
+                <td class="py-3 px-4">
+                  <div class="h-5 bg-slate-200 rounded-full w-16"></div>
+                </td>
+                <td class="py-3 px-4">
+                  <div class="space-y-1.5">
+                    <div class="h-4 bg-slate-200 rounded w-24"></div>
+                    <div class="h-3 bg-slate-100 rounded w-16"></div>
+                  </div>
+                </td>
+                <td class="py-3 px-4">
+                  <div class="h-4 bg-slate-200 rounded w-20"></div>
+                </td>
+                <td class="py-3 px-4 text-right">
+                  <div class="h-6 bg-slate-200 rounded w-20 ml-auto"></div>
+                </td>
+              </tr>
+            </template>
             <tr v-else-if="logs.length === 0">
               <td colspan="6" class="py-12 text-center text-slate-500">No audit records match the selected criteria.</td>
             </tr>
@@ -85,7 +112,9 @@
               <td class="py-3 px-4 font-mono text-[11px] text-slate-500">{{ log.ip_address || '127.0.0.1' }}</td>
               <td class="py-3 px-4 text-right">
                 <button
+                  type="button"
                   @click="inspectDiff(log)"
+                  :aria-label="`Inspect diff for ${log.action} ${cleanEntityName(log.auditable_type)} #${log.auditable_id || log.id}`"
                   class="px-2.5 py-1 text-[11px] bg-white hover:bg-slate-50 text-indigo-600 font-semibold border border-slate-200 rounded transition-colors shadow-xs cursor-pointer"
                 >
                   Inspect Diff
@@ -119,14 +148,32 @@
     </div>
 
     <!-- DIFF MODAL -->
-    <div v-if="selectedLog" role="dialog" aria-modal="true" aria-labelledby="diff-modal-title" tabindex="-1" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" @keydown.escape="selectedLog = null">
+    <div
+      v-if="selectedLog"
+      ref="modalRef"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="diff-modal-title"
+      tabindex="-1"
+      class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 focus:outline-none"
+      @click.self="closeDiffModal"
+      @keydown.escape="closeDiffModal"
+      @keydown="handleModalKeydown"
+    >
       <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[85vh] flex flex-col space-y-4">
         <div class="flex items-start justify-between border-b border-slate-100 pb-3">
           <div>
             <h3 id="diff-modal-title" class="text-base font-bold text-slate-900">Audit Log Details &amp; Change Diff</h3>
             <p class="text-xs text-slate-500 font-mono">{{ formatTimestamp(selectedLog.created_at) }} &bull; {{ selectedLog.user?.name || 'System' }}</p>
           </div>
-          <button aria-label="Close diff modal" @click="selectedLog = null" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">&times;</button>
+          <button
+            type="button"
+            aria-label="Close diff modal"
+            @click="closeDiffModal"
+            class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            &times;
+          </button>
         </div>
 
         <div class="flex-1 overflow-y-auto space-y-4 pr-1 text-xs">
@@ -169,7 +216,11 @@
         </div>
 
         <div class="pt-3 border-t border-slate-100 flex justify-end">
-          <button @click="selectedLog = null" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer">
+          <button
+            type="button"
+            @click="closeDiffModal"
+            class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
             Close
           </button>
         </div>
@@ -179,7 +230,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import apiClient from '../../api/client';
 
 const search = ref('');
@@ -188,6 +239,133 @@ const entityFilter = ref('');
 const loading = ref(false);
 const logs = ref([]);
 const selectedLog = ref(null);
+const modalRef = ref(null);
+let previousActiveElement = null;
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]:not([tabindex="-1"])',
+  'area[href]:not([tabindex="-1"])',
+  'input:not([disabled]):not([type="hidden"]):not([tabindex="-1"])',
+  'select:not([disabled]):not([tabindex="-1"])',
+  'textarea:not([disabled]):not([tabindex="-1"])',
+  'button:not([disabled]):not([tabindex="-1"])',
+  'iframe:not([tabindex="-1"])',
+  'object:not([tabindex="-1"])',
+  'embed:not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"]):not([disabled])',
+  '[contenteditable="true"]:not([tabindex="-1"])',
+].join(', ');
+
+function getFocusableElements() {
+  if (!modalRef.value) return [];
+  const elements = Array.from(modalRef.value.querySelectorAll(FOCUSABLE_SELECTOR));
+  return elements.filter((el) => {
+    if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') {
+      return false;
+    }
+    const style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+      return false;
+    }
+    const hasSize = el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0;
+    const isVisibleInTest = style && style.display !== 'none' && style.visibility !== 'hidden';
+    return hasSize || isVisibleInTest;
+  });
+}
+
+function trapFocus(e) {
+  if (!modalRef.value) return;
+
+  const focusable = getFocusableElements();
+  if (focusable.length === 0) {
+    e.preventDefault();
+    modalRef.value.focus();
+    return;
+  }
+
+  const firstElement = focusable[0];
+  const lastElement = focusable[focusable.length - 1];
+  const isInside = modalRef.value.contains(document.activeElement) && document.activeElement !== modalRef.value;
+
+  if (e.shiftKey) {
+    if (!isInside || document.activeElement === firstElement) {
+      e.preventDefault();
+      lastElement.focus();
+    }
+  } else {
+    if (!isInside || document.activeElement === lastElement) {
+      e.preventDefault();
+      firstElement.focus();
+    }
+  }
+}
+
+function focusInitialElement() {
+  nextTick(() => {
+    if (!modalRef.value) return;
+    const focusable = getFocusableElements();
+    if (focusable.length > 0) {
+      focusable[0].focus();
+    } else {
+      modalRef.value.focus();
+    }
+  });
+}
+
+function restoreFocus() {
+  nextTick(() => {
+    if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+      if (document.contains(previousActiveElement)) {
+        previousActiveElement.focus();
+      }
+    }
+    previousActiveElement = null;
+  });
+}
+
+function handleModalKeydown(e) {
+  if (e.key === 'Tab') {
+    trapFocus(e);
+  }
+}
+
+function handleGlobalKeydown(e) {
+  if (!selectedLog.value) return;
+
+  if (e.defaultPrevented) return;
+
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeDiffModal();
+    return;
+  }
+
+  if (e.key === 'Tab') {
+    trapFocus(e);
+  }
+}
+
+watch(
+  () => Boolean(selectedLog.value),
+  (isOpen, wasOpen) => {
+    if (isOpen && !wasOpen) {
+      if (!previousActiveElement) {
+        previousActiveElement = document.activeElement;
+      }
+      focusInitialElement();
+    } else if (!isOpen && wasOpen) {
+      restoreFocus();
+    }
+  }
+);
+const inspectDiff = (log) => {
+  previousActiveElement = document.activeElement;
+  selectedLog.value = log;
+};
+
+const closeDiffModal = () => {
+  selectedLog.value = null;
+};
 
 const pagination = ref({
   current_page: 1,
@@ -226,10 +404,6 @@ const fetchLogs = async (page = 1) => {
   } finally {
     loading.value = false;
   }
-};
-
-const inspectDiff = (log) => {
-  selectedLog.value = log;
 };
 
 const formatTimestamp = (ts) => {
@@ -276,6 +450,16 @@ const actionBadgeClass = (action) => {
 };
 
 onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+  if (selectedLog.value) {
+    previousActiveElement = document.activeElement;
+    focusInitialElement();
+  }
   fetchLogs();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
+  restoreFocus();
 });
 </script>

@@ -1,10 +1,17 @@
 <template>
-  <div v-if="isOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" @click.self="close" @keydown.escape="close">
+  <div 
+    v-if="isOpen" 
+    ref="modalRef"
+    tabindex="-1"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="backfill-modal-title"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm focus:outline-none" 
+    @click.self="close" 
+    @keydown.escape="close"
+  >
     <div 
       class="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="backfill-modal-title"
     >
       <!-- Modal Header -->
       <div class="flex items-center justify-between border-b border-slate-200 pb-3.5">
@@ -16,7 +23,14 @@
             Retrieve missing camera verification logs or stranger captures from onboard flash storage for selected date ranges
           </p>
         </div>
-        <button @click="close" aria-label="Close modal" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
+        <button 
+          type="button" 
+          @click="close" 
+          aria-label="Close modal" 
+          class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >
+          &times;
+        </button>
       </div>
 
       <!-- Form Content -->
@@ -45,8 +59,8 @@
         </div>
 
         <!-- Log Type Selection -->
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1.5">Log Type to Backfill *</label>
+        <fieldset class="border-0 p-0 m-0">
+          <legend class="block font-semibold text-slate-700 mb-1.5">Log Type to Backfill *</legend>
           <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Log Type">
             <button 
               type="button" 
@@ -79,7 +93,7 @@
               <span>🎭 Strangers</span>
             </button>
           </div>
-        </div>
+        </fieldset>
 
         <!-- Quick Date Range Presets -->
         <div>
@@ -87,7 +101,7 @@
             <label class="font-semibold text-slate-700">Quick Date Presets</label>
             <span class="text-[10px] text-slate-400 font-mono">Asia/Manila (UTC+8)</span>
           </div>
-          <div class="grid grid-cols-4 gap-2">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button 
               type="button" 
               @click="applyPreset('today')"
@@ -165,7 +179,7 @@
         <button 
           type="button" 
           @click="close" 
-          class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 transition-colors cursor-pointer"
+          class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400"
         >
           Cancel
         </button>
@@ -174,9 +188,13 @@
           type="button" 
           @click="submitBackfill" 
           :disabled="loading"
-          class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm disabled:opacity-50 transition-all flex items-center gap-2 cursor-pointer"
+          class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm disabled:opacity-50 transition-all flex items-center gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
-          <span v-if="loading" class="animate-spin text-sm">⏳</span>
+          <svg v-if="loading" class="animate-spin h-3.5 w-3.5 text-white motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span v-if="loading" class="sr-only" role="status" aria-live="polite">Requesting historical backfill...</span>
           <span>{{ loading ? 'Requesting Backfill...' : '🚀 Start Historical Backfill' }}</span>
         </button>
       </div>
@@ -185,7 +203,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useCameraStore } from '../stores/cameraStore';
 import notify from '../utils/notify';
 import apiClient from '../api/client';
@@ -203,6 +221,97 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'success']);
 
+const modalRef = ref(null);
+let previousActiveElement = null;
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'button:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  '[tabindex]:not([tabindex="-1"]):not([disabled])',
+  '[contenteditable="true"]',
+].join(', ');
+
+function getFocusableElements() {
+  if (!modalRef.value) return [];
+  const elements = Array.from(modalRef.value.querySelectorAll(FOCUSABLE_SELECTOR));
+  return elements.filter((el) => {
+    return (
+      el.offsetWidth > 0 ||
+      el.offsetHeight > 0 ||
+      el.getClientRects().length > 0
+    ) && window.getComputedStyle(el).visibility !== 'hidden';
+  });
+}
+
+function trapFocus(e) {
+  if (!modalRef.value) return;
+
+  const focusable = getFocusableElements();
+  if (focusable.length === 0) {
+    e.preventDefault();
+    modalRef.value.focus();
+    return;
+  }
+
+  const firstElement = focusable[0];
+  const lastElement = focusable[focusable.length - 1];
+
+  if (e.shiftKey) {
+    if (document.activeElement === firstElement || document.activeElement === modalRef.value || !modalRef.value.contains(document.activeElement)) {
+      e.preventDefault();
+      lastElement.focus();
+    }
+  } else {
+    if (document.activeElement === lastElement || document.activeElement === modalRef.value || !modalRef.value.contains(document.activeElement)) {
+      e.preventDefault();
+      firstElement.focus();
+    }
+  }
+}
+
+function focusInitialElement() {
+  nextTick(() => {
+    if (!modalRef.value) return;
+    const focusable = getFocusableElements();
+    if (focusable.length > 0) {
+      focusable[0].focus();
+    } else {
+      modalRef.value.focus();
+    }
+  });
+}
+
+function restoreFocus() {
+  nextTick(() => {
+    if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+      if (document.contains(previousActiveElement)) {
+        previousActiveElement.focus();
+      }
+    }
+    previousActiveElement = null;
+  });
+}
+
+function handleGlobalKeydown(e) {
+  if (!props.isOpen) return;
+
+  if (e.key === 'Escape') {
+    close();
+    return;
+  }
+
+  if (e.key === 'Tab') {
+    trapFocus(e);
+  }
+}
+
 const store = useCameraStore();
 const loading = ref(false);
 const statusMessage = ref('');
@@ -218,8 +327,8 @@ const form = ref({
 
 const activeDevicesCount = computed(() => store.devices.length);
 
-watch(() => props.isOpen, (newVal) => {
-  if (newVal) {
+watch(() => props.isOpen, (isOpen, wasOpen) => {
+  if (isOpen) {
     statusMessage.value = '';
     if (props.initialDevice) {
       if (typeof props.initialDevice === 'object' && props.initialDevice.id) {
@@ -233,8 +342,27 @@ watch(() => props.isOpen, (newVal) => {
     if (!form.value.timeS || !form.value.timeE) {
       applyPreset('today');
     }
+    if (!wasOpen) {
+      previousActiveElement = document.activeElement;
+      focusInitialElement();
+    }
+  } else if (!isOpen && wasOpen) {
+    restoreFocus();
   }
 }, { immediate: true });
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+  if (props.isOpen) {
+    previousActiveElement = document.activeElement;
+    focusInitialElement();
+  }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
+  restoreFocus();
+});
 
 function close() {
   emit('close');

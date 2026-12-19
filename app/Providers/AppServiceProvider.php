@@ -33,6 +33,19 @@ class AppServiceProvider extends ServiceProvider
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
         });
 
+        \Illuminate\Support\Facades\RateLimiter::for('media', function (\Illuminate\Http\Request $request) {
+            if ($request->hasValidSignature()) {
+                return \Illuminate\Cache\RateLimiting\Limit::perMinute(1000)->by('media-signed:' . $request->ip());
+            }
+
+            $userId = $request->user()?->id ?? auth('sanctum')->id();
+            if ($userId) {
+                return \Illuminate\Cache\RateLimiting\Limit::perMinute(600)->by('media-user:' . $userId);
+            }
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('media-guest:' . $request->ip());
+        });
+
         \App\Models\Employee::observe(\App\Observers\EmployeeObserver::class);
         \App\Models\Personnel::observe(\App\Observers\PersonnelObserver::class);
         \App\Models\SyncTask::observe(\App\Observers\SyncTaskObserver::class);

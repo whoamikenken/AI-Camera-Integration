@@ -1,11 +1,13 @@
 <template>
   <div 
     v-if="show && employee" 
+    ref="modalRef"
+    tabindex="-1"
     role="dialog"
     aria-modal="true"
     aria-labelledby="employee-profile-title"
     @keydown.escape="$emit('close')"
-    class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+    class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 focus:outline-none"
   >
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
       <!-- Profile Header Banner -->
@@ -25,7 +27,7 @@
             <img
               v-if="employee.avatar || employee.personnel?.photo_base64"
               :src="employee.avatar || employee.personnel?.photo_base64"
-              alt="Employee Profile"
+              :alt="`Profile photo of ${employee.first_name} ${employee.last_name}`"
               class="w-full h-full object-cover"
             />
             <span v-else class="text-3xl text-white/50" aria-hidden="true">👤</span>
@@ -87,7 +89,7 @@
           role="tabpanel"
           id="profile-panel-personal"
           aria-labelledby="profile-tab-personal"
-          class="grid grid-cols-2 gap-4"
+          class="grid grid-cols-1 sm:grid-cols-2 gap-4"
         >
           <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
             <div class="text-[11px] text-slate-500 font-medium">Work Email</div>
@@ -109,7 +111,7 @@
             <div class="font-semibold text-slate-900 mt-0.5">{{ employee.date_of_joining ? employee.date_of_joining.slice(0, 10) : '—' }}</div>
           </div>
 
-          <div class="col-span-2 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+          <div class="col-span-1 sm:col-span-2 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
             <div class="text-[11px] text-slate-500 font-medium">Emergency Contact</div>
             <div class="font-semibold text-slate-900 mt-0.5">
               {{ employee.emergency_contact_name || 'No contact listed' }}
@@ -124,7 +126,7 @@
           role="tabpanel"
           id="profile-panel-employment"
           aria-labelledby="profile-tab-employment"
-          class="grid grid-cols-2 gap-4"
+          class="grid grid-cols-1 sm:grid-cols-2 gap-4"
         >
           <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
             <div class="text-[11px] text-slate-500 font-medium">Department</div>
@@ -180,7 +182,7 @@
             </button>
           </div>
 
-          <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
               <div class="text-[10px] text-slate-500 uppercase font-semibold">Grace Period</div>
               <div class="text-base font-bold text-slate-800 mt-1">{{ employee.shift?.grace_period_minutes || 15 }} min</div>
@@ -204,12 +206,12 @@
           aria-labelledby="profile-tab-biometrics"
           class="space-y-4"
         >
-          <div class="flex items-center gap-5 p-4 rounded-xl bg-slate-50 border border-slate-100">
+          <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5 p-4 rounded-xl bg-slate-50 border border-slate-100">
             <div class="w-24 h-24 rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs flex items-center justify-center shrink-0">
               <img
                 v-if="employee.personnel?.photo_base64 || employee.avatar"
                 :src="employee.personnel?.photo_base64 || employee.avatar"
-                alt="Enrolled Facial Template"
+                :alt="`Facial biometric enrollment template for ${employee.first_name} ${employee.last_name}`"
                 class="w-full h-full object-cover"
               />
               <span v-else class="text-4xl text-slate-300">👤</span>
@@ -280,7 +282,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import apiClient from '../../api/client';
 import notify from '../../utils/notify';
 
@@ -291,21 +293,122 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'edit', 'assign-shift']);
 
+const modalRef = ref(null);
 const activeTab = ref('personal');
 const syncing = ref(false);
+let previousActiveElement = null;
 
-function handleGlobalKeydown(e) {
-  if (e.key === 'Escape' && props.show) {
-    emit('close');
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'button:not([disabled])',
+  'iframe',
+  'object',
+  'embed',
+  '[tabindex]:not([tabindex="-1"]):not([disabled])',
+  '[contenteditable="true"]',
+].join(', ');
+
+function getFocusableElements() {
+  if (!modalRef.value) return [];
+  const elements = Array.from(modalRef.value.querySelectorAll(FOCUSABLE_SELECTOR));
+  return elements.filter((el) => {
+    return (
+      el.offsetWidth > 0 ||
+      el.offsetHeight > 0 ||
+      el.getClientRects().length > 0
+    ) && window.getComputedStyle(el).visibility !== 'hidden';
+  });
+}
+
+function trapFocus(e) {
+  if (!modalRef.value) return;
+
+  const focusable = getFocusableElements();
+  if (focusable.length === 0) {
+    e.preventDefault();
+    modalRef.value.focus();
+    return;
+  }
+
+  const firstElement = focusable[0];
+  const lastElement = focusable[focusable.length - 1];
+
+  if (e.shiftKey) {
+    if (document.activeElement === firstElement || !modalRef.value.contains(document.activeElement)) {
+      e.preventDefault();
+      lastElement.focus();
+    }
+  } else {
+    if (document.activeElement === lastElement || !modalRef.value.contains(document.activeElement)) {
+      e.preventDefault();
+      firstElement.focus();
+    }
   }
 }
 
+function focusInitialElement() {
+  nextTick(() => {
+    if (!modalRef.value) return;
+    const focusable = getFocusableElements();
+    if (focusable.length > 0) {
+      focusable[0].focus();
+    } else {
+      modalRef.value.focus();
+    }
+  });
+}
+
+function restoreFocus() {
+  nextTick(() => {
+    if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+      if (document.contains(previousActiveElement)) {
+        previousActiveElement.focus();
+      }
+    }
+    previousActiveElement = null;
+  });
+}
+
+function handleGlobalKeydown(e) {
+  if (!props.show || !props.employee) return;
+
+  if (e.key === 'Escape') {
+    emit('close');
+    return;
+  }
+
+  if (e.key === 'Tab') {
+    trapFocus(e);
+  }
+}
+
+watch(
+  () => Boolean(props.show && props.employee),
+  (isOpen, wasOpen) => {
+    if (isOpen && !wasOpen) {
+      previousActiveElement = document.activeElement;
+      focusInitialElement();
+    } else if (!isOpen && wasOpen) {
+      restoreFocus();
+    }
+  }
+);
+
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown);
+  if (props.show && props.employee) {
+    previousActiveElement = document.activeElement;
+    focusInitialElement();
+  }
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
+  restoreFocus();
 });
 
 const tabs = [

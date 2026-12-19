@@ -1,4 +1,4 @@
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onUnmounted } from 'vue';
 
 export function useBiometricCapture(options = {}) {
     const {
@@ -27,6 +27,7 @@ export function useBiometricCapture(options = {}) {
     });
 
     let currentStream = null;
+    let attachedVideoEl = null;
 
     async function startCamera(videoElement, userConstraints = {}) {
         error.value = null;
@@ -48,15 +49,19 @@ export function useBiometricCapture(options = {}) {
             stopCamera();
             currentStream = await navigator.mediaDevices.getUserMedia(constraints);
 
+            // Flip streaming state first so conditional <video v-if="isStreaming"> mounts in the DOM
+            isStreaming.value = true;
+            await nextTick();
+
             if (videoElement) {
                 const el = videoElement.value !== undefined ? videoElement.value : videoElement;
                 if (el) {
+                    attachedVideoEl = el;
                     el.srcObject = currentStream;
                     await el.play().catch(() => {});
                 }
             }
 
-            isStreaming.value = true;
             return true;
         } catch (err) {
             console.warn('startCamera failed:', err);
@@ -72,6 +77,10 @@ export function useBiometricCapture(options = {}) {
         if (currentStream) {
             currentStream.getTracks().forEach(track => track.stop());
             currentStream = null;
+        }
+        if (attachedVideoEl) {
+            attachedVideoEl.srcObject = null;
+            attachedVideoEl = null;
         }
         isStreaming.value = false;
     }

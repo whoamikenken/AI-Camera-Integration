@@ -106,7 +106,7 @@ class CameraMqttService
             $info['pic'] = $person->photo_base64;
             $info['picinfo'] = $person->photo_base64;
         } elseif (!empty($person->photo_path)) {
-            $info['picURI'] = asset('storage/' . $person->photo_path);
+            $info['picURI'] = $person->photo_url;
         }
 
         return $info;

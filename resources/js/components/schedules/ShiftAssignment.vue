@@ -9,7 +9,7 @@
     </div>
 
     <!-- Assignment Form Card -->
-    <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+    <form @submit.prevent="submitAssignment" class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
       <div class="border-b border-slate-100 pb-4">
         <h4 class="text-sm font-bold text-slate-900">Configure Shift Assignment</h4>
         <p class="text-xs text-slate-500 mt-0.5">Select assignment scope, target shift, and schedule parameters.</p>
@@ -28,7 +28,7 @@
               tabindex="0"
               :aria-label="`Shift ${s.name}, from ${s.shift_start?.slice(0, 5)} to ${s.shift_end?.slice(0, 5)}`"
               @click="form.shift_id = s.id"
-              @keydown.enter="form.shift_id = s.id"
+              @keydown.enter.prevent="form.shift_id = s.id"
               @keydown.space.prevent="form.shift_id = s.id"
               class="p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between"
               :class="form.shift_id === s.id ? 'border-indigo-600 bg-indigo-50/50 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'"
@@ -74,7 +74,7 @@
 
           <!-- Department Multi-select -->
           <div v-if="scopeMode === 'department'">
-            <label class="block font-semibold text-slate-700 mb-1">Select Department(s)</label>
+            <h5 class="block font-semibold text-slate-700 mb-1">Select Department(s)</h5>
             <div class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2 space-y-1 bg-white">
               <label
                 v-for="dept in employeeStore.departments"
@@ -95,7 +95,7 @@
 
           <!-- Employee Multi-select -->
           <div v-else>
-            <label class="block font-semibold text-slate-700 mb-1">Select Employee(s)</label>
+            <h5 class="block font-semibold text-slate-700 mb-1">Select Employee(s)</h5>
             <div class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2 space-y-1 bg-white">
               <label
                 v-for="emp in employeeStore.employees"
@@ -122,18 +122,21 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Effective From <span class="text-rose-500">*</span></label>
+            <label for="shift_effective_from" class="block font-semibold text-slate-700 mb-1">Effective From <span class="text-rose-500">*</span></label>
             <input
+              id="shift_effective_from"
               v-model="form.effective_from"
               type="date"
               class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               required
+              aria-required="true"
             />
           </div>
 
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Effective To (Leave empty for indefinite)</label>
+            <label for="shift_effective_to" class="block font-semibold text-slate-700 mb-1">Effective To (Leave empty for indefinite)</label>
             <input
+              id="shift_effective_to"
               v-model="form.effective_to"
               type="date"
               placeholder="Indefinite"
@@ -175,16 +178,20 @@
       <!-- Submit Row -->
       <div class="border-t border-slate-100 pt-4 flex items-center justify-end gap-3">
         <button
-          type="button"
+          type="submit"
           :disabled="scheduleStore.saving"
-          @click="submitAssignment"
-          class="px-6 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer"
+          class="px-6 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-2"
         >
+          <svg v-if="scheduleStore.saving" class="animate-spin h-3.5 w-3.5 text-white motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span v-if="scheduleStore.saving" class="sr-only" role="status" aria-live="polite">Assigning shift schedules...</span>
           <span v-if="scheduleStore.saving">Assigning Schedules...</span>
           <span v-else>Apply Shift Assignment</span>
         </button>
       </div>
-    </div>
+    </form>
   </div>
 </template>
 

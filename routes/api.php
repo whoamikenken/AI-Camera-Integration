@@ -357,5 +357,5 @@ Route::get('media/{path}', function (\Illuminate\Http\Request $request, string $
         'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
         'X-Content-Type-Options' => 'nosniff',
     ]);
-})->where('path', '.*')->name('media.show')->middleware('throttle:api');
+})->where('path', '.*')->name('media.show')->middleware('throttle:media');
 

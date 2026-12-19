@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 class Personnel extends Model
@@ -99,7 +100,22 @@ class Personnel extends Model
     public function getPhotoUrlAttribute(): ?string
     {
         if (!empty($this->photo_path)) {
-            return asset('storage/' . ltrim($this->photo_path, '/'));
+            $value = $this->photo_path;
+            if (str_starts_with($value, 'data:') || str_starts_with($value, 'blob:') || str_contains($value, 'signature=')) {
+                return $value;
+            }
+            if (filter_var($value, FILTER_VALIDATE_URL) && !str_contains($value, '/api/media/') && !str_contains($value, '/storage/')) {
+                return $value;
+            }
+
+            $path = ltrim(preg_replace('#^.*?/api/media/#', '', preg_replace('#^.*?/storage/#', '', $value)), '/');
+            $path = explode('?', $path)[0];
+
+            try {
+                return URL::temporarySignedRoute('media.show', now()->addHours(2), ['path' => $path]);
+            } catch (\Throwable $e) {
+                return asset('storage/' . $path);
+            }
         }
         if (!empty($this->photo_base64)) {
             if (str_starts_with($this->photo_base64, 'data:image')) {

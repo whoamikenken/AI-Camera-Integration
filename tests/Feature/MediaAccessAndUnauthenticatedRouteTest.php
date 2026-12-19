@@ -149,6 +149,59 @@ class MediaAccessAndUnauthenticatedRouteTest extends TestCase
         $this->assertEquals('stranger-snap-bytes', $snapResponse->getContent());
     }
 
+    public function test_personnel_photo_url_and_employee_avatar_generate_working_signed_media_urls(): void
+    {
+        Storage::fake('biometrics');
+        Storage::disk('biometrics')->put('personnel/2026/12/test_face.jpg', 'personnel-face-bytes');
+
+        $person = new Personnel([
+            'name' => 'Kennedy Hipolito',
+            'photo_path' => 'personnel/2026/12/test_face.jpg',
+        ]);
+
+        $this->assertStringContainsString('/api/media/personnel/2026/12/test_face.jpg', $person->photo_url);
+        $this->assertStringContainsString('signature=', $person->photo_url);
+        $this->assertStringContainsString('expires=', $person->photo_url);
+
+        $this->app['auth']->forgetGuards();
+        $response = $this->get($person->photo_url);
+        $response->assertStatus(200);
+        $this->assertEquals('personnel-face-bytes', $response->getContent());
+
+        $employee = new Employee([
+            'first_name' => 'Kennedy',
+            'last_name' => 'Hipolito',
+            'avatar' => 'personnel/2026/12/test_face.jpg',
+        ]);
+
+        $this->assertStringContainsString('/api/media/personnel/2026/12/test_face.jpg', $employee->avatar);
+        $this->assertStringContainsString('signature=', $employee->avatar);
+
+        $this->app['auth']->forgetGuards();
+        $empResponse = $this->get($employee->avatar);
+        $empResponse->assertStatus(200);
+        $this->assertEquals('personnel-face-bytes', $empResponse->getContent());
+    }
+
+    public function test_signed_media_uses_dedicated_high_burst_media_rate_limiter(): void
+    {
+        Storage::fake('biometrics');
+        Storage::disk('biometrics')->put('snaps/2026/12/19/burst_test.jpg', 'snap-bytes');
+
+        $storage = app(ImageStorageService::class);
+        $signedUrl = $storage->signedMediaUrl('snaps/2026/12/19/burst_test.jpg', 60);
+
+        $this->app['auth']->forgetGuards();
+        $signedResponse = $this->get($signedUrl);
+        $signedResponse->assertStatus(200);
+        $signedResponse->assertHeader('X-RateLimit-Limit', '1000');
+
+        $this->app['auth']->forgetGuards();
+        $unsignedResponse = $this->get('/api/media/snaps/2026/12/19/burst_test.jpg');
+        $unsignedResponse->assertStatus(401);
+        $unsignedResponse->assertHeader('X-RateLimit-Limit', '120');
+    }
+
     public function test_stranger_snap_and_scene_subfolders_are_allowed_in_get_media(): void
     {
         $storage = new ImageStorageService();

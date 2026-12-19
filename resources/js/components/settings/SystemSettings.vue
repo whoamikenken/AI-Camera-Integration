@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6 max-w-5xl">
     <!-- Header with Action -->
-    <div class="flex items-center justify-between bg-white border border-slate-200/80 p-4 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white border border-slate-200/80 p-4 rounded-xl shadow-xs">
       <div>
         <h3 class="text-base font-bold text-slate-900">Global System Parameters &amp; Policies</h3>
         <p class="text-xs text-slate-500">Fine-tune attendance calculation engines, visitor security rules, and alert channels</p>
@@ -46,7 +46,7 @@
             type="button"
             role="switch"
             :aria-checked="settings['attendance.auto_process']"
-            aria-label="attendance auto process"
+            aria-label="Toggle automatic processing of real-time camera telemetry"
             @click="settings['attendance.auto_process'] = !settings['attendance.auto_process']"
             class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
             :class="settings['attendance.auto_process'] ? 'bg-indigo-600' : 'bg-slate-300'"
@@ -98,9 +98,9 @@
         </div>
 
         <!-- Weekend Days Checkbox Group -->
-        <div class="pt-3">
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Standard Weekend / Rest Days</label>
-          <div class="flex items-center gap-3 text-xs">
+        <fieldset class="pt-3 border-0 p-0 m-0">
+          <legend class="block text-xs font-semibold text-slate-700 mb-1.5">Standard Weekend / Rest Days</legend>
+          <div class="flex flex-wrap items-center gap-3 text-xs">
             <label v-for="day in daysOfWeek" :key="day.val" class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -111,7 +111,7 @@
               <span>{{ day.name }}</span>
             </label>
           </div>
-        </div>
+        </fieldset>
       </div>
     </div>
 

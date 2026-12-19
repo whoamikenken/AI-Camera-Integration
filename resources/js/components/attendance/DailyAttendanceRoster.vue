@@ -109,7 +109,7 @@
                             <td class="px-4 py-3">
                                 <div class="flex items-center space-x-3">
                                     <div class="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-2xs">
-                                        <img v-if="item.employee?.personnel?.photo_path" :src="item.employee?.personnel?.photo_path" alt="" class="w-full h-full object-cover" />
+                                        <img v-if="item.employee?.personnel?.photo_url || item.employee?.avatar" :src="item.employee?.personnel?.photo_url || item.employee?.avatar" alt="" class="w-full h-full object-cover" />
                                         <span v-else class="text-xs font-bold text-slate-500">{{ (item.employee?.first_name || 'E')[0] }}</span>
                                     </div>
                                     <div>
