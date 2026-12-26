@@ -216,48 +216,58 @@
         </button>
 
         <!-- Secondary Actions -->
-        <div class="flex flex-wrap sm:grid sm:grid-cols-5 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button 
-            @click="testConnection(device)" 
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            @click="testConnection(device)"
             :disabled="testingId === device.id"
             :aria-label="`Check status for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             title="Check camera status via MQTT Protocol"
           >
-            {{ testingId === device.id ? '...' : '🔍 Check' }}
+            <span v-if="testingId !== device.id" aria-hidden="true">🔍</span>
+            <span>{{ testingId === device.id ? '...' : 'Check' }}</span>
           </button>
-          <button 
+          <button
+            type="button"
             @click="importPersonnelFromCamera(device)"
             :disabled="importingId === device.id"
             :aria-label="`Import personnel library from ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-500/30 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-500/30 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             title="Import Personnel & Face Library from Camera"
           >
-            {{ importingId === device.id ? 'Importing...' : '📥 Import' }}
+            <span v-if="importingId !== device.id" aria-hidden="true">📥</span>
+            <span>{{ importingId === device.id ? 'Importing...' : 'Import' }}</span>
           </button>
-          <button 
+          <button
+            type="button"
             @click="auditCameraFaces(device)"
             :aria-label="`Audit face synchronization for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             title="Audit Face Synchronization"
           >
-            👥 Audit
+            <span aria-hidden="true">👥</span>
+            <span>Audit</span>
           </button>
-          <button 
+          <button
+            type="button"
             @click="openBackfillModal(device)"
             :aria-label="`Backfill historical logs for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-500/30 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+            class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-500/30 transition-colors cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             title="Backfill Historical Logs"
           >
-            📥 Backfill
+            <span aria-hidden="true">📥</span>
+            <span>Backfill</span>
           </button>
-          <button 
+          <button
+            type="button"
             @click="openEditModal(device)"
             :aria-label="`Configure settings for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="min-h-[44px] min-w-[44px] w-full col-span-2 sm:col-span-1 py-2 px-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             title="Configure Device"
           >
-            ⚙️ Config
+            <span aria-hidden="true">⚙️</span>
+            <span>Config</span>
           </button>
         </div>
       </div>

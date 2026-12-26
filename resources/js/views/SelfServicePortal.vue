@@ -321,25 +321,53 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                            <tr v-if="payrollStore.loadingOvertime" class="animate-pulse motion-reduce:animate-none">
-                                <td colspan="5" class="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">Loading overtime requests...</td>
-                            </tr>
-                            <tr v-else-if="payrollStore.overtimeRequests.length === 0">
-                                <td colspan="5" class="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                                    No overtime requests submitted yet.
+                            <!-- 5-Row Skeleton Loader for Overtime -->
+                            <template v-if="payrollStore.loadingOvertime">
+                                <tr v-for="i in 5" :key="`skel-ot-${i}`" class="animate-pulse motion-reduce:animate-none" aria-hidden="true">
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24"></div></td>
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-16"></div></td>
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-16"></div></td>
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-48"></div></td>
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20"></div></td>
+                                </tr>
+                            </template>
+                            <!-- Structured Empty-State Card for Overtime -->
+                            <tr v-else-if="payrollStore.overtimeRequests.length === 0" class="text-center">
+                                <td colspan="5" class="py-12 px-4 text-center">
+                                    <div class="flex flex-col items-center justify-center max-w-sm mx-auto text-center space-y-3 py-4">
+                                        <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center text-3xl shadow-xs" aria-hidden="true">
+                                            🕒
+                                        </div>
+                                        <div>
+                                            <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200">No Overtime Requests Found</h3>
+                                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                                You haven't submitted any overtime requests yet. Log extra hours worked so your manager can review and approve them for payroll.
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="openOvertimeModal"
+                                            class="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+                                        >
+                                            <span aria-hidden="true">➕</span>
+                                            <span>Request Overtime</span>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
-                            <tr v-for="ot in payrollStore.overtimeRequests" :key="ot.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
-                                <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{{ ot.work_date }}</td>
-                                <td class="px-4 py-3 font-mono text-xs">{{ ot.requested_minutes }}m</td>
-                                <td class="px-4 py-3 font-mono text-xs">{{ ot.approved_minutes !== null ? `${ot.approved_minutes}m` : '—' }}</td>
-                                <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-xs truncate">{{ ot.reason }}</td>
-                                <td class="px-4 py-3">
-                                    <span :class="getStatusBadgeClass(ot.status)" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                                        {{ ot.status }}
-                                    </span>
-                                </td>
-                            </tr>
+                            <template v-else>
+                                <tr v-for="ot in payrollStore.overtimeRequests" :key="ot.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
+                                    <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{{ ot.work_date }}</td>
+                                    <td class="px-4 py-3 font-mono text-xs">{{ ot.requested_minutes }}m</td>
+                                    <td class="px-4 py-3 font-mono text-xs">{{ ot.approved_minutes !== null ? `${ot.approved_minutes}m` : '—' }}</td>
+                                    <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-xs truncate">{{ ot.reason }}</td>
+                                    <td class="px-4 py-3">
+                                        <span :class="getStatusBadgeClass(ot.status)" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                                            {{ ot.status }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            </template>
                         </tbody>
                     </table>
                 </div>
@@ -369,25 +397,54 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                            <tr v-if="payrollStore.loadingPayslips" class="animate-pulse motion-reduce:animate-none">
-                                <td colspan="6" class="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">Loading payslips...</td>
-                            </tr>
-                            <tr v-else-if="payrollStore.payslips.length === 0">
-                                <td colspan="6" class="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                                    No published payslips found yet.
+                            <!-- 5-Row Skeleton Loader for Payslips -->
+                            <template v-if="payrollStore.loadingPayslips">
+                                <tr v-for="i in 5" :key="`skel-ps-${i}`" class="animate-pulse motion-reduce:animate-none" aria-hidden="true">
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div></td>
+                                    <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36"></div></td>
+                                    <td class="px-4 py-3.5 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20 ml-auto"></div></td>
+                                    <td class="px-4 py-3.5 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20 ml-auto"></div></td>
+                                    <td class="px-4 py-3.5 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20 ml-auto"></div></td>
+                                    <td class="px-4 py-3.5 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto"></div></td>
+                                </tr>
+                            </template>
+                            <!-- Structured Empty-State Card for Payslips -->
+                            <tr v-else-if="payrollStore.payslips.length === 0" class="text-center">
+                                <td colspan="6" class="py-12 px-4 text-center">
+                                    <div class="flex flex-col items-center justify-center max-w-sm mx-auto text-center space-y-3 py-4">
+                                        <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center text-3xl shadow-xs" aria-hidden="true">
+                                            🧾
+                                        </div>
+                                        <div>
+                                            <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200">No Published Payslips Yet</h3>
+                                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                                Published payslips will appear here once payroll cycles are finalized. Check back after your next payday.
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="payrollStore.fetchPayslips()"
+                                            class="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+                                        >
+                                            <span aria-hidden="true">🔄</span>
+                                            <span>Refresh Payslips</span>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
-                            <tr v-for="ps in payrollStore.payslips" :key="ps.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
-                                <td class="px-4 py-3 font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">{{ ps.payslip_number }}</td>
-                                <td class="px-4 py-3 font-mono text-xs">{{ ps.period_start }} → {{ ps.period_end }}</td>
-                                <td class="px-4 py-3 text-right font-mono text-xs">{{ formatMoney(ps.snapshot_payload?.totals?.gross_pay) }}</td>
-                                <td class="px-4 py-3 text-right font-mono text-xs text-rose-600 dark:text-rose-400">{{ formatMoney(ps.snapshot_payload?.totals?.total_deductions) }}</td>
-                                <td class="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">{{ formatMoney(ps.snapshot_payload?.totals?.net_pay) }}</td>
-                                <td class="px-4 py-3 text-right space-x-2">
-                                    <button type="button" @click="previewPayslip = ps" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer">View</button>
-                                    <button type="button" @click="payrollStore.downloadPayslip(ps)" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer">PDF</button>
-                                </td>
-                            </tr>
+                            <template v-else>
+                                <tr v-for="ps in payrollStore.payslips" :key="ps.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80">
+                                    <td class="px-4 py-3 font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">{{ ps.payslip_number }}</td>
+                                    <td class="px-4 py-3 font-mono text-xs">{{ ps.period_start }} → {{ ps.period_end }}</td>
+                                    <td class="px-4 py-3 text-right font-mono text-xs">{{ formatMoney(ps.snapshot_payload?.totals?.gross_pay) }}</td>
+                                    <td class="px-4 py-3 text-right font-mono text-xs text-rose-600 dark:text-rose-400">{{ formatMoney(ps.snapshot_payload?.totals?.total_deductions) }}</td>
+                                    <td class="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">{{ formatMoney(ps.snapshot_payload?.totals?.net_pay) }}</td>
+                                    <td class="px-4 py-3 text-right space-x-2">
+                                        <button type="button" :aria-label="`View payslip ${ps.payslip_number}`" @click="previewPayslip = ps" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer">View</button>
+                                        <button type="button" :aria-label="`Download PDF for payslip ${ps.payslip_number}`" @click="payrollStore.downloadPayslip(ps)" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer">PDF</button>
+                                    </td>
+                                </tr>
+                            </template>
                         </tbody>
                     </table>
                 </div>
@@ -593,7 +650,7 @@
                         />
                     </div>
 
-                    <div class="grid grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label for="reg-in-time" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Requested Clock-In</label>
                             <input
@@ -692,8 +749,27 @@
                         <textarea id="ot-reason" v-model="otForm.reason" rows="3" required placeholder="Describe overtime tasks..." class="w-full text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-lg p-2.5"></textarea>
                     </div>
                     <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <button type="button" @click="showOvertimeModal = false" class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-lg cursor-pointer">Cancel</button>
-                        <button type="submit" :disabled="payrollStore.saving" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer">Submit Overtime</button>
+                        <button type="button" :disabled="payrollStore.saving" @click="showOvertimeModal = false" class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 text-xs font-medium rounded-lg cursor-pointer">Cancel</button>
+                        <button
+                            type="submit"
+                            :disabled="payrollStore.saving"
+                            :aria-busy="payrollStore.saving ? 'true' : 'false'"
+                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer inline-flex items-center gap-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                            <svg
+                                v-if="payrollStore.saving"
+                                class="animate-spin h-3.5 w-3.5 text-white motion-reduce:animate-none"
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                            >
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>{{ payrollStore.saving ? 'Submitting...' : 'Submit Overtime' }}</span>
+                            <span v-if="payrollStore.saving" class="sr-only" role="status" aria-live="polite">Submitting overtime request...</span>
+                        </button>
                     </div>
                 </form>
             </div>
@@ -705,6 +781,9 @@
             role="dialog"
             aria-modal="true"
             aria-labelledby="self-payslip-title"
+            tabindex="-1"
+            @keydown.escape="previewPayslip = null"
+            @click.self="previewPayslip = null"
             class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
         >
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
@@ -717,7 +796,7 @@
                         <span class="font-bold">{{ previewPayslip.snapshot_payload?.company?.name }}</span>
                         <span class="font-mono">{{ previewPayslip.period_start }} → {{ previewPayslip.period_end }}</span>
                     </div>
-                    <div class="grid grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <div class="font-bold uppercase text-[11px] mb-1">Earnings</div>
                             <div v-for="(e, idx) in (previewPayslip.snapshot_payload?.earnings || [])" :key="idx" class="flex justify-between py-0.5">
@@ -796,10 +875,12 @@ const cancelling = ref(false);
 
 const handleKeyDown = (e) => {
     if (e.key === 'Escape') {
-        if (cancelling.value || submittingReg.value) return;
+        if (cancelling.value || submittingReg.value || payrollStore.saving) return;
         if (showCancelLeaveModal.value) showCancelLeaveModal.value = false;
         if (showCancelRegModal.value) showCancelRegModal.value = false;
         if (showRegularizationModal.value) showRegularizationModal.value = false;
+        if (showOvertimeModal.value) showOvertimeModal.value = false;
+        if (previewPayslip.value) previewPayslip.value = null;
     }
 };
 

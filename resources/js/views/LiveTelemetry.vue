@@ -117,7 +117,7 @@
               :aria-label="`Inspect snapshot for ${log.person_name || 'Unregistered Person'}`"
               class="relative w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" :alt="`Snapshot of ${log.person_name || 'person'}`" class="w-full h-full object-cover hover:scale-105 transition-transform" />
+              <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" :alt="`Snapshot of ${log.person_name || 'person'}`" width="64" height="64" loading="lazy" decoding="async" class="w-full h-full object-cover hover:scale-105 transition-transform" />
               <div v-else class="w-full h-full flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 font-mono">NO PIC</div>
               <div v-if="log.is_no_mask === 1" class="absolute bottom-0 right-0 bg-amber-500 text-black text-[9px] px-1 font-bold rounded-tl">NO MASK</div>
             </button>
@@ -288,11 +288,22 @@ const modal = ref({
   title: ''
 });
 
-// Always order logs with recent logs on top (captured_at descending)
+function normalizeLogItem(log) {
+  if (!log || typeof log !== 'object') return log;
+  const rawTimestamp = log.captured_at || log.created_at;
+  const parsed = rawTimestamp ? Date.parse(rawTimestamp) : 0;
+  const _timestampMs = Number.isNaN(parsed) ? 0 : parsed;
+  if (log._timestampMs === _timestampMs) {
+    return log;
+  }
+  return { ...log, _timestampMs };
+}
+
+// Always order logs with recent logs on top (pre-parsed epoch descending)
 const sortedLogs = computed(() => {
   return [...logs.value].sort((a, b) => {
-    const timeA = new Date(a.captured_at || a.created_at || 0).getTime();
-    const timeB = new Date(b.captured_at || b.created_at || 0).getTime();
+    const timeA = a._timestampMs ?? 0;
+    const timeB = b._timestampMs ?? 0;
     if (timeB !== timeA) {
       return timeB - timeA;
     }
@@ -314,7 +325,7 @@ async function fetchLogs(page = 1, silent = false) {
     }
 
     const res = await apiClient.get('/api/access-logs', { params });
-    const fetchedLogs = res.data.data || [];
+    const fetchedLogs = (res.data.data || []).map(normalizeLogItem);
 
     if (page === 1) {
       const mergedMap = new Map();
@@ -328,12 +339,12 @@ async function fetchLogs(page = 1, silent = false) {
         if (l && (l.id || l.captured_at) && (statusFilter.value === 'all' || String(l.verify_status) === String(statusFilter.value))) {
           const key = l.id ? String(l.id) : `${l.captured_at}_${l.device_id}`;
           const existing = mergedMap.get(key);
-          mergedMap.set(key, existing ? { ...existing, ...l } : l);
+          mergedMap.set(key, normalizeLogItem(existing ? { ...existing, ...l } : l));
         }
       });
       const merged = Array.from(mergedMap.values()).sort((a, b) => {
-        const timeA = new Date(a.captured_at || a.created_at || 0).getTime();
-        const timeB = new Date(b.captured_at || b.created_at || 0).getTime();
+        const timeA = a._timestampMs ?? 0;
+        const timeB = b._timestampMs ?? 0;
         if (timeB !== timeA) return timeB - timeA;
         return (Number(b.id) || 0) - (Number(a.id) || 0);
       });
@@ -375,23 +386,23 @@ function onPerPageChange() {
   fetchLogs(1);
 }
 
-// Watch for real-time incoming websocket logs in cameraStore
+// Watch shallow reference for real-time incoming websocket logs in cameraStore
 watch(
   () => store.liveLogs,
   (newLiveLogs) => {
     if (!newLiveLogs || newLiveLogs.length === 0) return;
     if (currentPage.value !== 1) return;
 
-    const latestLog = newLiveLogs[0];
+    const latestLog = normalizeLogItem(newLiveLogs[0]);
     if (!latestLog) return;
 
     if (statusFilter.value === 'all' || String(latestLog.verify_status) === String(statusFilter.value)) {
       const index = logs.value.findIndex(
-        l => (l.id && String(l.id) === String(latestLog.id)) || 
-             (l.captured_at && latestLog.captured_at && new Date(l.captured_at).getTime() === new Date(latestLog.captured_at).getTime() && String(l.device_id) === String(latestLog.device_id))
+        l => (l.id && String(l.id) === String(latestLog.id)) ||
+             (l._timestampMs > 0 && l._timestampMs === latestLog._timestampMs && String(l.device_id) === String(latestLog.device_id))
       );
       if (index !== -1) {
-        logs.value[index] = { ...logs.value[index], ...latestLog };
+        logs.value[index] = normalizeLogItem({ ...logs.value[index], ...latestLog });
       } else {
         logs.value = [latestLog, ...logs.value];
         totalLogs.value++;
@@ -403,7 +414,7 @@ watch(
       }
     }
   },
-  { deep: true, immediate: true }
+  { immediate: true }
 );
 
 function getStatusText(status) {

@@ -24,7 +24,7 @@ class WanReversePollingController extends Controller
     public static function enqueueCommand(Device $device, string $operator, array $operatorInfo = [], array $meta = []): DeviceCommand
     {
         return DB::transaction(function () use ($device, $operator, $operatorInfo, $meta) {
-            $nextTaskId = ((int) DeviceCommand::max('task_id')) + 1;
+            $nextTaskId = DeviceCommand::nextTaskId();
 
             $mergedOperatorInfo = array_merge([
                 'DeviceID' => (string) $device->device_id,
@@ -110,7 +110,8 @@ class WanReversePollingController extends Controller
         $info = is_array($payload['info'] ?? null) ? $payload['info'] : [];
         $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
 
-        $device = Device::where('device_id', $deviceId)->first();
+        // Perf Task 8.6: Read active device auth/metadata from Redis cache (invalidated via DeviceObserver)
+        $device = Device::findCachedByDeviceId($deviceId);
         $configuredSecret = config('services.camera.webhook_secret');
         $hasAuthHeader = $request->hasHeader('X-Camera-Secret') || $request->hasHeader('Authorization');
 
@@ -154,7 +155,9 @@ class WanReversePollingController extends Controller
         // Update heartbeat timestamp (60s throttle)
         $throttleKey = "device_hb_throttle:{$deviceId}";
         if (!Cache::has($throttleKey)) {
-            $device->update(['last_heartbeat_at' => now()]);
+            $now = now();
+            Device::where('id', $device->id)->update(['last_heartbeat_at' => $now]);
+            $device->last_heartbeat_at = $now;
             Cache::put($throttleKey, true, 60);
             if ($device->is_active) {
                 try {
@@ -196,7 +199,7 @@ class WanReversePollingController extends Controller
                 return null;
             }
 
-            $assignedTaskId = $cmd->task_id ?: (((int) DeviceCommand::max('task_id')) + 1);
+            $assignedTaskId = $cmd->task_id ?: DeviceCommand::nextTaskId();
             $cmd->update([
                 'task_id' => $assignedTaskId,
                 'status' => 'dispatched',

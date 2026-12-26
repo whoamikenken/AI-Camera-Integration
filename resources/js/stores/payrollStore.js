@@ -35,9 +35,23 @@ export const usePayrollStore = defineStore('payroll', {
         payslips: [],
         overtimeRequests: [],
         echoSubscribed: false,
+        _refreshingKey: null,
     }),
 
     actions: {
+        _syncRunInState(run) {
+            if (!run || !run.id) return;
+            if (this.activeRun?.id === run.id) {
+                this.activeRun = { ...this.activeRun, ...run };
+            }
+            const idx = this.runs.findIndex((r) => r.id === run.id);
+            if (idx !== -1) {
+                this.runs[idx] = { ...this.runs[idx], ...run };
+            } else {
+                this.runs = [run, ...this.runs];
+            }
+        },
+
         subscribePayrollChannel() {
             if (this.echoSubscribed || !echo?.private) return;
             try {
@@ -51,15 +65,38 @@ export const usePayrollStore = defineStore('payroll', {
                             blocking_anomalies_count: payload.blocking_anomalies_count ?? this.runs[idx].blocking_anomalies_count,
                         };
                     }
+                    const isTerminal =
+                        payload.status === 'COMPUTED' ||
+                        payload.status === 'FAILED' ||
+                        payload.status === 'FINALIZED';
+
                     if (this.activeRun?.id === payload.run_id) {
                         this.activeRun = {
                             ...this.activeRun,
                             status: payload.status,
                             blocking_anomalies_count: payload.blocking_anomalies_count ?? this.activeRun.blocking_anomalies_count,
                         };
-                        if (payload.status === 'COMPUTED' || payload.status === 'FAILED') {
-                            this.fetchRun(payload.run_id);
-                            this.fetchRunItems(payload.run_id);
+                    }
+
+                    if (isTerminal) {
+                        const refreshKey = `${payload.run_id}:${payload.status}`;
+                        if (this._refreshingKey !== refreshKey) {
+                            this._refreshingKey = refreshKey;
+                            const tasks = [];
+                            if (this.activeRun?.id === payload.run_id) {
+                                tasks.push(this.fetchRun(payload.run_id));
+                                tasks.push(this.fetchRunItems(payload.run_id));
+                            } else {
+                                tasks.push(this.fetchRuns());
+                            }
+                            if (payload.status === 'FINALIZED') {
+                                tasks.push(this.fetchPayslips());
+                            }
+                            Promise.all(tasks).finally(() => {
+                                if (this._refreshingKey === refreshKey) {
+                                    this._refreshingKey = null;
+                                }
+                            });
                         }
                     }
                 });
@@ -226,10 +263,12 @@ export const usePayrollStore = defineStore('payroll', {
                 const res = await apiClient.post('/payroll/runs', payload);
                 const run = res.data?.data;
                 notify.success('Payroll Run Created', `Draft run ${run?.run_code || ''} initialized.`);
-                await this.fetchRuns();
                 if (run) {
+                    this._syncRunInState(run);
                     this.activeRun = run;
                     this.runItems = [];
+                } else {
+                    await this.fetchRuns();
                 }
                 return run;
             } catch (err) {
@@ -275,10 +314,21 @@ export const usePayrollStore = defineStore('payroll', {
             try {
                 const res = await apiClient.post(`/payroll/runs/${id}/compute`);
                 notify.toast('Payroll calculation started.', 'info');
-                await this.fetchRun(id);
-                await this.fetchRunItems(id);
-                await this.fetchRuns();
-                return res.data?.data;
+                const updated = res.data?.data;
+                if (updated) {
+                    this._syncRunInState(updated);
+                }
+                // When Echo is subscribed and calculation is queued asynchronously,
+                // Echo's PayrollRunProgressUpdated event refreshes activeRun & items upon completion.
+                if (!this.echoSubscribed) {
+                    await Promise.all([
+                        updated ? Promise.resolve(updated) : this.fetchRun(id),
+                        this.fetchRunItems(id),
+                    ]);
+                } else if (updated && (updated.status === 'COMPUTED' || updated.status === 'FAILED')) {
+                    await this.fetchRunItems(id);
+                }
+                return updated;
             } catch (err) {
                 notify.error('Compute Failed', err.response?.data?.message || 'Could not compute payroll run.');
                 throw err;
@@ -291,11 +341,41 @@ export const usePayrollStore = defineStore('payroll', {
             this.saving = true;
             try {
                 const res = await apiClient.post(`/payroll/runs/${id}/${action}`, payload);
+                const updated = res.data?.data;
+                if (updated) {
+                    this._syncRunInState(updated);
+                }
+
+                if (res.status === 202) {
+                    notify.toast(res.data?.message || `Payroll ${action} queued.`, 'info');
+                    if (!this.echoSubscribed) {
+                        await Promise.all([
+                            updated ? Promise.resolve(updated) : this.fetchRun(id),
+                            this.fetchRunItems(id),
+                            action === 'finalize' ? this.fetchPayslips() : Promise.resolve(),
+                        ]);
+                    } else if (updated?.status === 'FINALIZED') {
+                        await Promise.all([
+                            this.fetchRunItems(id),
+                            this.fetchPayslips(),
+                        ]);
+                    }
+                    return updated;
+                }
+
                 notify.success('Run Updated', res.data?.message || 'Payroll run status updated.');
-                await this.fetchRun(id);
-                await this.fetchRunItems(id);
-                await this.fetchRuns();
-                return res.data?.data;
+                if (!updated) {
+                    await this.fetchRun(id);
+                }
+                if (action === 'finalize') {
+                    await Promise.all([
+                        this.fetchRunItems(id),
+                        this.fetchPayslips(),
+                    ]);
+                } else if (action === 'void') {
+                    await this.fetchRunItems(id);
+                }
+                return updated;
             } catch (err) {
                 notify.error('Action Failed', err.response?.data?.message || `Failed to ${action} payroll run.`);
                 throw err;

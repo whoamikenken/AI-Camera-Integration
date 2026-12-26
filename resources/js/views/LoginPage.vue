@@ -185,45 +185,66 @@
     <!-- Self-Registration Modal -->
     <div
       v-if="showRegisterModal"
+      ref="registerModalRef"
       role="dialog"
       aria-modal="true"
       aria-labelledby="register-modal-title"
       tabindex="-1"
       class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
-      @keydown.escape="showRegisterModal = false"
-      @click.self="showRegisterModal = false"
+      @keydown.escape="closeRegisterModal"
+      @click.self="closeRegisterModal"
     >
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
         <div class="flex items-center justify-between">
           <h3 id="register-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">Create Employee Account</h3>
-          <button type="button" @click="showRegisterModal = false" aria-label="Close registration modal" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none cursor-pointer">&times;</button>
+          <button type="button" @click="closeRegisterModal" aria-label="Close registration modal" class="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg leading-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded">&times;</button>
         </div>
 
         <form @submit.prevent="handleRegister" class="space-y-3">
           <div>
             <label for="reg-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
-            <input id="reg-name" v-model="registerForm.name" type="text" required placeholder="Jane Doe" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
+            <input id="reg-name" ref="registerNameInput" v-model="registerForm.name" type="text" required aria-required="true" placeholder="Jane Doe" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
           </div>
           <div>
             <label for="reg-email" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Work Email *</label>
-            <input id="reg-email" v-model="registerForm.email" type="email" required placeholder="jane@company.com" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
+            <input id="reg-email" v-model="registerForm.email" type="email" required aria-required="true" placeholder="jane@company.com" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
           </div>
           <div>
             <label for="reg-phone" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone</label>
             <input id="reg-phone" v-model="registerForm.phone" type="text" placeholder="+63 900 000 0000" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="reg-password" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Password *</label>
-              <input id="reg-password" v-model="registerForm.password" type="password" required minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+              <input id="reg-password" v-model="registerForm.password" type="password" required aria-required="true" minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
             </div>
             <div>
               <label for="reg-password-confirm" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Confirm *</label>
-              <input id="reg-password-confirm" v-model="registerForm.password_confirmation" type="password" required minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+              <input
+                id="reg-password-confirm"
+                ref="registerConfirmInput"
+                v-model="registerForm.password_confirmation"
+                type="password"
+                required
+                aria-required="true"
+                minlength="8"
+                :aria-invalid="registerPasswordMismatch ? 'true' : 'false'"
+                :aria-describedby="registerPasswordMismatch ? 'reg-password-mismatch-error' : undefined"
+                :class="registerPasswordMismatch ? 'border-rose-500 dark:border-rose-400 focus:ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'"
+                class="w-full bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+              />
             </div>
           </div>
+          <p
+            v-if="registerPasswordMismatch"
+            id="reg-password-mismatch-error"
+            role="alert"
+            class="text-[11px] font-medium text-rose-600 dark:text-rose-400"
+          >
+            Passwords do not match. Please confirm your password.
+          </p>
           <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
-            <button type="button" @click="showRegisterModal = false" class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-lg cursor-pointer">
+            <button type="button" @click="closeRegisterModal" class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-lg cursor-pointer">
               Cancel
             </button>
             <button type="submit" :disabled="authStore.loading" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer disabled:opacity-50">
@@ -237,7 +258,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, nextTick, onMounted } from 'vue';
 import Swal from 'sweetalert2';
 import logoLight from '../../images/pinnacle-logo-light.svg';
 import logoDark from '../../images/pinnacle-logo-dark.svg';
@@ -253,6 +274,11 @@ const showPassword = ref(false);
 const emailInput = ref(null);
 const allowSelfRegistration = ref(false);
 const showRegisterModal = ref(false);
+const registerModalRef = ref(null);
+const registerNameInput = ref(null);
+const registerConfirmInput = ref(null);
+const registerSubmitted = ref(false);
+let registerTriggerEl = null;
 
 const form = ref({
   email: '',
@@ -266,6 +292,12 @@ const registerForm = ref({
   phone: '',
   password: '',
   password_confirmation: '',
+});
+
+const registerPasswordMismatch = computed(() => {
+  const { password, password_confirmation } = registerForm.value;
+  if (!password_confirmation && !registerSubmitted.value) return false;
+  return password !== password_confirmation;
 });
 
 const prefill = (email, password) => {
@@ -286,13 +318,38 @@ const handleSubmit = async () => {
 };
 
 const openRegisterModal = () => {
+  if (typeof document !== 'undefined') {
+    registerTriggerEl = document.activeElement;
+  }
+  registerSubmitted.value = false;
   registerForm.value = { name: '', email: '', phone: '', password: '', password_confirmation: '' };
   showRegisterModal.value = true;
+  nextTick(() => {
+    if (registerNameInput.value) {
+      registerNameInput.value.focus();
+    } else {
+      registerModalRef.value?.focus();
+    }
+  });
+};
+
+const closeRegisterModal = () => {
+  showRegisterModal.value = false;
+  if (registerTriggerEl && typeof registerTriggerEl.focus === 'function') {
+    const el = registerTriggerEl;
+    registerTriggerEl = null;
+    nextTick(() => el.focus());
+  }
 };
 
 const handleRegister = async () => {
+  registerSubmitted.value = true;
+  if (registerForm.value.password !== registerForm.value.password_confirmation) {
+    registerConfirmInput.value?.focus();
+    return;
+  }
   await authStore.register({ ...registerForm.value });
-  showRegisterModal.value = false;
+  closeRegisterModal();
 };
 
 const openResetTokenFlow = async (prefillEmail = '') => {

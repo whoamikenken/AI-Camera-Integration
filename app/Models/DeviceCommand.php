@@ -5,10 +5,24 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class DeviceCommand extends Model
 {
     use HasFactory;
+
+    /**
+     * Atomically allocate the next monotonically increasing WAN reverse-poll task_id.
+     */
+    public static function nextTaskId(): int
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            return (int) DB::scalar("SELECT nextval('device_commands_task_id_seq')");
+        }
+
+        // Safe fallback for SQLite / non-PostgreSQL drivers
+        return ((int) static::max('task_id')) + 1;
+    }
 
     protected $table = 'device_commands';
 

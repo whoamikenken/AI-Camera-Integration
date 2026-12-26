@@ -111,15 +111,81 @@ class NotificationService
             $userIds = $userIds->merge(array_filter($extraUserIds));
         }
 
-        $uniqueIds = $userIds->unique()->values();
-        if ($uniqueIds->isEmpty()) {
+        $uniqueIds = array_values(array_unique(array_filter(
+            array_map('intval', $userIds->all()),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        if (empty($uniqueIds)) {
             return 0;
         }
 
-        $count = 0;
+        $now = now();
+        $nowIso = $now->toISOString();
+        $type = 'App\\Notifications\\SystemNotification';
+        $payload = [
+            'title' => $title,
+            'message' => $message,
+            'level' => $level,
+            'category' => $category,
+            'action_url' => $actionUrl,
+            'meta' => $meta,
+        ];
+        $encodedPayload = json_encode($payload);
+
+        $rows = [];
+        $broadcastPayloads = [];
         foreach ($uniqueIds as $uid) {
-            if (self::notifyUser((int) $uid, $title, $message, $level, $category, $actionUrl, $meta)) {
-                $count++;
+            $id = (string) Str::uuid();
+            $rows[] = [
+                'id' => $id,
+                'type' => $type,
+                'notifiable_type' => User::class,
+                'notifiable_id' => $uid,
+                'data' => $encodedPayload,
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            $broadcastPayloads[] = [
+                'id' => $id,
+                'user_id' => $uid,
+                'notifiable_id' => $uid,
+                'type' => $type,
+                'title' => $title,
+                'message' => $message,
+                'level' => $level,
+                'category' => $category,
+                'action_url' => $actionUrl,
+                'meta' => $meta,
+                'data' => $payload,
+                'read_at' => null,
+                'created_at' => $nowIso,
+            ];
+        }
+
+        $count = 0;
+        $insertedPayloads = [];
+        foreach (array_chunk($rows, 500) as $chunkIndex => $chunkRows) {
+            try {
+                DB::table('notifications')->insert($chunkRows);
+                $chunkSize = count($chunkRows);
+                $count += $chunkSize;
+                $offset = $chunkIndex * 500;
+                for ($i = 0; $i < $chunkSize; $i++) {
+                    $insertedPayloads[] = $broadcastPayloads[$offset + $i];
+                }
+            } catch (\Throwable $e) {
+                Log::warning("NotificationService: Failed to bulk-insert notification chunk: {$e->getMessage()}");
+            }
+        }
+
+        foreach ($insertedPayloads as $normalized) {
+            try {
+                event(new NotificationCreated($normalized));
+            } catch (\Throwable $e) {
+                Log::debug("NotificationService: Broadcast skipped for user {$normalized['user_id']}: {$e->getMessage()}");
             }
         }
 

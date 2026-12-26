@@ -30,6 +30,15 @@ export default defineConfig(({ mode }) => {
                         if (id.includes('node_modules/laravel-echo') || id.includes('node_modules/pusher-js')) {
                             return 'vendor-realtime';
                         }
+                        if (id.includes('node_modules/sweetalert2')) {
+                            return 'vendor-sweetalert2';
+                        }
+                        if (id.includes('node_modules/axios')) {
+                            return 'vendor-axios';
+                        }
+                        if (id.includes('node_modules/lucide-vue-next')) {
+                            return 'vendor-icons';
+                        }
                         if (id.includes('cameraHqPlayer.js') || id.includes('WebGLRenderer') || id.includes('decoder_worker')) {
                             return 'vendor-charts-player';
                         }

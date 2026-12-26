@@ -104,6 +104,7 @@ import notify from '../utils/notify';
 import apiClient from '../api/client';
 import echo from '../echo';
 
+const MAX_SYNC_TASKS = 50;
 const tasks = ref([]);
 const loading = ref(false);
 const statusFilter = ref('');
@@ -130,6 +131,9 @@ function handleLiveSyncTaskUpdated(e) {
     tasks.value[index] = { ...tasks.value[index], ...e };
   } else if (!statusFilter.value || statusFilter.value === e.status) {
     tasks.value.unshift(e);
+    if (tasks.value.length > MAX_SYNC_TASKS) {
+      tasks.value.splice(MAX_SYNC_TASKS);
+    }
   }
 }
 
@@ -167,13 +171,11 @@ function getStatusBadgeClass(status) {
 onMounted(() => {
   fetchTasks();
   echo.private('sync-tasks')
-    .listen('.SyncTaskUpdated', handleLiveSyncTaskUpdated)
-    .listen('SyncTaskUpdated', handleLiveSyncTaskUpdated);
+    .listen('.SyncTaskUpdated', handleLiveSyncTaskUpdated);
 });
 
 onUnmounted(() => {
   echo.private('sync-tasks')
-    .stopListening('.SyncTaskUpdated')
-    .stopListening('SyncTaskUpdated');
+    .stopListening('.SyncTaskUpdated', handleLiveSyncTaskUpdated);
 });
 </script>

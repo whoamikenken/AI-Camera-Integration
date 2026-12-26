@@ -24,12 +24,24 @@ class ReportController extends Controller
      */
     public function dailyAttendance(Request $request): JsonResponse
     {
-        $date = $request->query('date', Carbon::today()->toDateString());
+        $rawDate = (string) $request->query('date', Carbon::today()->toDateString());
+        $date = $rawDate;
+        $validDate = true;
+        try {
+            $date = Carbon::parse($rawDate)->toDateString();
+        } catch (\Throwable) {
+            $validDate = false;
+        }
+
         $departmentId = $request->query('department_id');
         $tenantOrgId = $this->resolveTenantOrganizationId($request);
 
-        $recordsQuery = AttendanceRecord::with(['employee.department', 'employee.designation'])
-            ->whereDate('date', $date);
+        $recordsQuery = AttendanceRecord::with(['employee.department', 'employee.designation']);
+        if ($validDate) {
+            $recordsQuery->where('date', $date);
+        } else {
+            $recordsQuery->whereRaw('1 = 0');
+        }
 
         if ($tenantOrgId !== null) {
             $recordsQuery->whereHas('employee', fn ($q) => $q->where('organization_id', $tenantOrgId));
@@ -41,8 +53,13 @@ class ReportController extends Controller
 
         $records = $recordsQuery->orderBy('id')->limit(500)->get();
 
-        // SQL conditional aggregation for summary (Perf Task 7.5)
-        $summaryQuery = AttendanceRecord::query()->whereDate('date', $date);
+        // SQL conditional aggregation for summary (Perf Task 7.5 & 8.5 SARGable equality predicate)
+        $summaryQuery = AttendanceRecord::query();
+        if ($validDate) {
+            $summaryQuery->where('date', $date);
+        } else {
+            $summaryQuery->whereRaw('1 = 0');
+        }
         if ($tenantOrgId !== null) {
             $summaryQuery->whereHas('employee', fn ($q) => $q->where('organization_id', $tenantOrgId));
         }
@@ -260,27 +277,48 @@ class ReportController extends Controller
         $departmentId = $request->query('department_id');
 
         if ($type === 'attendance') {
-            $query = AttendanceRecord::with(['employee.department'])
+            $query = AttendanceRecord::with([
+                'employee:id,employee_code,first_name,last_name,department_id',
+                'employee.department:id,name',
+            ])
                 ->when($tenantOrgId !== null, fn ($q) => $q->whereHas('employee', fn ($eq) => $eq->where('organization_id', $tenantOrgId)))
                 ->when($departmentId, fn ($q) => $q->whereHas('employee', fn ($eq) => $eq->where('department_id', $departmentId)))
-                ->when($request->filled('date'), fn ($q) => $q->whereDate('date', $request->query('date')))
+                ->when($request->filled('date'), function ($q) use ($request) {
+                    try {
+                        $dateStr = Carbon::parse((string) $request->query('date'))->toDateString();
+                        $q->where('date', $dateStr);
+                    } catch (\Throwable) {
+                        $q->whereRaw('1 = 0');
+                    }
+                })
                 ->orderBy('date', 'desc')
-                ->limit(500);
+                ->orderBy('id', 'desc');
 
             if ($format === 'json') {
-                return response()->json(['data' => $query->get()]);
+                return response()->json(['data' => $query->limit(500)->get()]);
             }
+
+            $csvQuery = (clone $query)->select([
+                'id',
+                'employee_id',
+                'date',
+                'first_clock_in',
+                'last_clock_out',
+                'status',
+                'total_work_hours',
+                'overtime_hours',
+            ]);
 
             $headers = [
                 'Content-Type' => 'text/csv',
                 'Content-Disposition' => 'attachment; filename="attendance_report_' . date('Y-m-d') . '.csv"',
             ];
 
-            $callback = function () use ($query) {
+            $callback = function () use ($csvQuery) {
                 $handle = fopen('php://output', 'w');
                 fputcsv($handle, ['Date', 'Employee Code', 'Employee Name', 'Department', 'Clock In', 'Clock Out', 'Status', 'Work Hours', 'Overtime']);
 
-                foreach ($query->cursor() as $r) {
+                foreach ($csvQuery->lazy(250) as $r) {
                     $dateVal = $r->date instanceof \DateTimeInterface ? $r->date->format('Y-m-d') : $r->date;
                     $firstClockIn = $r->first_clock_in instanceof \DateTimeInterface ? $r->first_clock_in->format('H:i:s') : $r->first_clock_in;
                     $lastClockOut = $r->last_clock_out instanceof \DateTimeInterface ? $r->last_clock_out->format('H:i:s') : $r->last_clock_out;
@@ -304,25 +342,40 @@ class ReportController extends Controller
         }
 
         if ($type === 'visitors') {
-            $query = Visit::with(['visitor', 'host'])
+            $query = Visit::with([
+                'visitor:id,organization_id,first_name,last_name,company,email,phone,photo_path,is_blocked',
+                'host:id,employee_code,first_name,last_name',
+            ])
                 ->when($tenantOrgId !== null, fn ($q) => $q->whereHas('visitor', fn ($vq) => $vq->where('organization_id', $tenantOrgId)))
                 ->orderBy('created_at', 'desc')
-                ->limit(500);
+                ->orderBy('id', 'desc');
 
             if ($format === 'json') {
-                return response()->json(['data' => $query->get()]);
+                return response()->json(['data' => $query->limit(500)->get()]);
             }
+
+            $csvQuery = (clone $query)->select([
+                'id',
+                'visitor_id',
+                'host_employee_id',
+                'purpose',
+                'check_in_time',
+                'check_out_time',
+                'badge_number',
+                'status',
+                'created_at',
+            ]);
 
             $headers = [
                 'Content-Type' => 'text/csv',
                 'Content-Disposition' => 'attachment; filename="visitors_report_' . date('Y-m-d') . '.csv"',
             ];
 
-            $callback = function () use ($query) {
+            $callback = function () use ($csvQuery) {
                 $handle = fopen('php://output', 'w');
                 fputcsv($handle, ['Date', 'Visitor Name', 'Company', 'Host Employee', 'Purpose', 'Check In', 'Check Out', 'Badge', 'Status']);
 
-                foreach ($query->cursor() as $v) {
+                foreach ($csvQuery->lazy(250) as $v) {
                     fputcsv($handle, \App\Support\CsvSanitizer::sanitizeRow([
                         $v->created_at?->format('Y-m-d'),
                         $v->visitor?->name,

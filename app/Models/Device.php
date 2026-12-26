@@ -22,6 +22,8 @@ class Device extends Model
 
     public const ROLE_VISITOR_KIOSK = 'visitor_kiosk';
 
+    public const META_CACHE_TTL = 600;
+
     public const ROLES = [
         self::ROLE_ENTRY,
         self::ROLE_EXIT,
@@ -166,5 +168,86 @@ class Device extends Model
     public function isWanReversePoll(): bool
     {
         return $this->protocol_mode === 'wan_http' || $this->scheme === 'wan_http';
+    }
+
+    /**
+     * Build the cacheable metadata array for high-frequency webhook & reverse-poll auth/routing.
+     * Password remains encrypted ciphertext so plaintext credentials are never stored in Redis.
+     */
+    public function toCachedMeta(): array
+    {
+        return [
+            'id' => $this->id,
+            'device_id' => $this->device_id,
+            'name' => $this->name,
+            'ip_address' => $this->ip_address,
+            'port' => $this->port,
+            'username' => $this->username,
+            'password_encrypted' => $this->attributes['password'] ?? $this->getRawOriginal('password'),
+            'is_active' => (bool) $this->is_active,
+            'scheme' => $this->scheme,
+            'protocol_mode' => $this->protocol_mode,
+            'device_role' => $this->device_role,
+        ];
+    }
+
+    /**
+     * Resolve cached device auth & routing metadata (invalidated via DeviceObserver).
+     */
+    public static function getCachedMeta(string $deviceId): ?array
+    {
+        $deviceId = trim($deviceId);
+        if ($deviceId === '') {
+            return null;
+        }
+
+        $cacheKey = "device_meta:{$deviceId}";
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+        if ($cached === false) {
+            return null;
+        }
+
+        $device = static::where('device_id', $deviceId)->first();
+        if (!$device) {
+            Cache::put($cacheKey, false, 60);
+            return null;
+        }
+
+        $meta = $device->toCachedMeta();
+        Cache::put($cacheKey, $meta, self::META_CACHE_TTL);
+
+        return $meta;
+    }
+
+    /**
+     * Hydrate an in-memory Device instance from cached metadata without querying the database.
+     */
+    public static function findCachedByDeviceId(string $deviceId): ?self
+    {
+        $meta = static::getCachedMeta($deviceId);
+        if (!$meta) {
+            return null;
+        }
+
+        $device = new static();
+        $device->setRawAttributes([
+            'id' => $meta['id'],
+            'device_id' => $meta['device_id'],
+            'name' => $meta['name'],
+            'ip_address' => $meta['ip_address'],
+            'port' => $meta['port'] ?? 1883,
+            'username' => $meta['username'],
+            'password' => $meta['password_encrypted'] ?? null,
+            'is_active' => $meta['is_active'],
+            'scheme' => $meta['scheme'] ?? null,
+            'protocol_mode' => $meta['protocol_mode'] ?? null,
+            'device_role' => $meta['device_role'] ?? null,
+        ], true);
+        $device->exists = true;
+
+        return $device;
     }
 }

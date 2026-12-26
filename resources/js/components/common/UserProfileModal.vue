@@ -1,6 +1,7 @@
 <template>
     <div
         v-if="isOpen"
+        ref="modalRef"
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-profile-modal-title"
@@ -29,12 +30,15 @@
             <div role="tablist" aria-label="Profile settings tabs" class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-1">
                 <button
                     id="profile-tab-details"
+                    ref="detailsTabRef"
                     role="tab"
                     type="button"
+                    :tabindex="activeTab === 'details' ? 0 : -1"
                     :aria-selected="activeTab === 'details' ? 'true' : 'false'"
                     aria-controls="profile-panel-details"
                     @click="activeTab = 'details'"
-                    class="px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 cursor-pointer transition-colors"
+                    @keydown="handleTabKeydown($event, 'details')"
+                    class="px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     :class="activeTab === 'details'
                         ? 'text-indigo-600 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400'
                         : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-800 dark:hover:text-slate-200'"
@@ -43,12 +47,15 @@
                 </button>
                 <button
                     id="profile-tab-password"
+                    ref="passwordTabRef"
                     role="tab"
                     type="button"
+                    :tabindex="activeTab === 'password' ? 0 : -1"
                     :aria-selected="activeTab === 'password' ? 'true' : 'false'"
                     aria-controls="profile-panel-password"
                     @click="activeTab = 'password'"
-                    class="px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 cursor-pointer transition-colors"
+                    @keydown="handleTabKeydown($event, 'password')"
+                    class="px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     :class="activeTab === 'password'
                         ? 'text-indigo-600 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400'
                         : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-800 dark:hover:text-slate-200'"
@@ -68,11 +75,11 @@
             >
                 <div>
                     <label for="prof-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
-                    <input id="prof-name" v-model="profileForm.name" type="text" required class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+                    <input id="prof-name" v-model="profileForm.name" type="text" required aria-required="true" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
                 </div>
                 <div>
                     <label for="prof-email" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Email Address *</label>
-                    <input id="prof-email" v-model="profileForm.email" type="email" required class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+                    <input id="prof-email" v-model="profileForm.email" type="email" required aria-required="true" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
                 </div>
                 <div>
                     <label for="prof-phone" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
@@ -107,15 +114,35 @@
             >
                 <div>
                     <label for="pwd-current" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Current Password *</label>
-                    <input id="pwd-current" v-model="passwordForm.current_password" type="password" required class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+                    <input id="pwd-current" v-model="passwordForm.current_password" type="password" required aria-required="true" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
                 </div>
                 <div>
                     <label for="pwd-new" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">New Password *</label>
-                    <input id="pwd-new" v-model="passwordForm.password" type="password" required minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+                    <input id="pwd-new" v-model="passwordForm.password" type="password" required aria-required="true" minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
                 </div>
                 <div>
                     <label for="pwd-confirm" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Confirm New Password *</label>
-                    <input id="pwd-confirm" v-model="passwordForm.password_confirmation" type="password" required minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+                    <input
+                        id="pwd-confirm"
+                        ref="pwdConfirmRef"
+                        v-model="passwordForm.password_confirmation"
+                        type="password"
+                        required
+                        aria-required="true"
+                        minlength="8"
+                        :aria-invalid="hasPasswordMismatch ? 'true' : 'false'"
+                        :aria-describedby="hasPasswordMismatch ? 'pwd-confirm-error' : undefined"
+                        :class="hasPasswordMismatch ? 'border-rose-500 dark:border-rose-400 focus:ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'"
+                        class="w-full bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                    />
+                    <p
+                        v-if="hasPasswordMismatch"
+                        id="pwd-confirm-error"
+                        role="alert"
+                        class="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                    >
+                        New password and confirmation do not match.
+                    </p>
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
@@ -132,7 +159,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, computed, nextTick, watch } from 'vue';
 import { useAuthStore } from '../../stores/authStore';
 import notify from '../../utils/notify';
 
@@ -148,6 +175,12 @@ const authStore = useAuthStore();
 
 const activeTab = ref('details');
 const saving = ref(false);
+const modalRef = ref(null);
+const detailsTabRef = ref(null);
+const passwordTabRef = ref(null);
+const pwdConfirmRef = ref(null);
+const passwordAttempted = ref(false);
+let previouslyFocused = null;
 
 const profileForm = ref({
     name: '',
@@ -161,21 +194,63 @@ const passwordForm = ref({
     password_confirmation: '',
 });
 
+const hasPasswordMismatch = computed(() => {
+    const { password, password_confirmation } = passwordForm.value;
+    if (!password_confirmation && !passwordAttempted.value) return false;
+    return password !== password_confirmation;
+});
+
+const handleTabKeydown = (event, current) => {
+    const order = ['details', 'password'];
+    const idx = order.indexOf(current);
+    let nextIdx = null;
+    if (event.key === 'ArrowRight') {
+        nextIdx = (idx + 1) % order.length;
+    } else if (event.key === 'ArrowLeft') {
+        nextIdx = (idx - 1 + order.length) % order.length;
+    } else if (event.key === 'Home') {
+        nextIdx = 0;
+    } else if (event.key === 'End') {
+        nextIdx = order.length - 1;
+    }
+    if (nextIdx === null) return;
+    event.preventDefault();
+    const target = order[nextIdx];
+    activeTab.value = target;
+    nextTick(() => {
+        if (target === 'details') detailsTabRef.value?.focus();
+        else passwordTabRef.value?.focus();
+    });
+};
+
 watch(
     () => props.isOpen,
     (open) => {
-        if (open && authStore.user) {
+        if (open) {
+            if (typeof document !== 'undefined') {
+                previouslyFocused = document.activeElement;
+            }
             activeTab.value = 'details';
-            profileForm.value = {
-                name: authStore.user.name || '',
-                email: authStore.user.email || '',
-                phone: authStore.user.phone || '',
-            };
+            passwordAttempted.value = false;
+            if (authStore.user) {
+                profileForm.value = {
+                    name: authStore.user.name || '',
+                    email: authStore.user.email || '',
+                    phone: authStore.user.phone || '',
+                };
+            }
             passwordForm.value = {
                 current_password: '',
                 password: '',
                 password_confirmation: '',
             };
+            nextTick(() => {
+                modalRef.value?.focus();
+            });
+        } else if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+            const el = previouslyFocused;
+            previouslyFocused = null;
+            nextTick(() => el.focus());
         }
     },
     { immediate: true }
@@ -194,14 +269,16 @@ const saveProfile = async () => {
 };
 
 const savePassword = async () => {
+    passwordAttempted.value = true;
     if (passwordForm.value.password !== passwordForm.value.password_confirmation) {
-        notify.error('Mismatch', 'New password and confirmation do not match.');
+        pwdConfirmRef.value?.focus();
         return;
     }
     saving.value = true;
     try {
         await authStore.changePassword({ ...passwordForm.value });
         passwordForm.value = { current_password: '', password: '', password_confirmation: '' };
+        passwordAttempted.value = false;
         emit('close');
     } catch (err) {
         notify.error('Password Error', err.response?.data?.message || 'Unable to change password.');

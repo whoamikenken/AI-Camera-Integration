@@ -12,14 +12,16 @@
         <!-- MOBILE BACKDROP OVERLAY -->
         <div
             v-if="mobileMenuOpen"
-            @click="mobileMenuOpen = false"
+            @click="closeMobileMenu(true)"
             class="fixed inset-0 z-40 bg-slate-900/50 dark:bg-slate-950/80 backdrop-blur-xs lg:hidden transition-opacity"
         ></div>
 
         <!-- SIDEBAR NAVIGATION (SIDENAV) -->
         <aside
             id="sidebar-nav"
+            ref="sidebarRef"
             aria-label="Main Navigation"
+            @keydown.escape="closeMobileMenu(true)"
             class="fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 shadow-sm lg:shadow-none"
             :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'"
         >
@@ -45,16 +47,18 @@
                                 >v4.2</span
                             >
                         </div>
-                        <p class="text-[10px] text-slate-400 dark:text-slate-400 font-medium">
+                        <p class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                             Biometric Vision &amp; Attendance
                         </p>
                     </div>
                 </div>
                 <!-- Close button on mobile -->
                 <button
-                    @click="mobileMenuOpen = false"
+                    ref="mobileCloseBtnRef"
+                    type="button"
+                    @click="closeMobileMenu(true)"
                     aria-label="Close navigation menu"
-                    class="lg:hidden text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="lg:hidden text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                     <span aria-hidden="true">✕</span>
                 </button>
@@ -68,7 +72,7 @@
                     class="space-y-1"
                 >
                     <div
-                        class="px-3 text-[10px] font-bold tracking-wider text-slate-400 dark:text-slate-400 uppercase"
+                        class="px-3 text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase"
                     >
                         {{ group.title }}
                     </div>
@@ -77,8 +81,10 @@
                         <button
                             v-for="item in group.items"
                             :key="item.id"
+                            type="button"
+                            :aria-current="currentTab === item.id ? 'page' : undefined"
                             @click="switchTab(item.id)"
-                            class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer group"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                             :class="
                                 currentTab === item.id
                                     ? 'bg-indigo-600 text-white shadow-xs font-bold'
@@ -87,6 +93,7 @@
                         >
                             <div class="flex items-center gap-2.5">
                                 <span
+                                    aria-hidden="true"
                                     class="text-sm transition-transform group-hover:scale-110"
                                     >{{ item.icon }}</span
                                 >
@@ -167,11 +174,13 @@
                     </div>
 
                     <button
+                        type="button"
                         @click="handleLogout"
-                        class="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer shrink-0"
+                        aria-label="Sign out"
+                        class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         title="Sign Out"
                     >
-                        <span class="text-sm">🚪</span>
+                        <span class="text-sm" aria-hidden="true">🚪</span>
                     </button>
                 </div>
             </div>
@@ -186,7 +195,9 @@
                 <div class="flex items-center gap-3">
                     <!-- Mobile Menu Trigger -->
                     <button
-                        @click="mobileMenuOpen = true"
+                        ref="mobileMenuTriggerRef"
+                        type="button"
+                        @click="openMobileMenu"
                         :aria-expanded="mobileMenuOpen"
                         aria-controls="sidebar-nav"
                         aria-label="Open navigation menu"
@@ -237,7 +248,7 @@
                                 {{ authStore.userInitials }}
                             </div>
                             <span
-                                class="text-slate-400 text-xs hidden md:inline"
+                                class="text-slate-500 dark:text-slate-400 text-xs hidden md:inline"
                                 aria-hidden="true"
                                 >▾</span
                             >
@@ -537,6 +548,7 @@
 import {
     ref,
     computed,
+    nextTick,
     onMounted,
     onUnmounted,
     defineAsyncComponent,
@@ -557,8 +569,10 @@ import NotificationBell from "./components/notifications/NotificationBell.vue";
 import ThemeSwitcher from "./components/common/ThemeSwitcher.vue";
 import UserProfileModal from "./components/common/UserProfileModal.vue";
 
-// Standard Views
-import LiveTelemetry from "./views/LiveTelemetry.vue";
+// Async Loaded Views
+const LiveTelemetry = defineAsyncComponent(
+    () => import("./views/LiveTelemetry.vue"),
+);
 const StrangerSnapsMonitor = defineAsyncComponent(
     () => import("./views/StrangerSnapsMonitor.vue"),
 );
@@ -673,7 +687,34 @@ const currentTab = ref(resolveInitialTab());
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
 const mobileMenuOpen = ref(false);
+const mobileMenuTriggerRef = ref(null);
+const mobileCloseBtnRef = ref(null);
+const sidebarRef = ref(null);
 const profileModalOpen = ref(false);
+
+const openMobileMenu = () => {
+    mobileMenuOpen.value = true;
+    nextTick(() => {
+        mobileCloseBtnRef.value?.focus();
+    });
+};
+
+const closeMobileMenu = (restoreFocus = false) => {
+    if (!mobileMenuOpen.value) return;
+    mobileMenuOpen.value = false;
+    if (restoreFocus) {
+        nextTick(() => {
+            mobileMenuTriggerRef.value?.focus();
+        });
+    }
+};
+
+const handleGlobalKeydown = (event) => {
+    if (event.key === "Escape" && mobileMenuOpen.value) {
+        event.preventDefault();
+        closeMobileMenu(true);
+    }
+};
 
 const handleClickOutside = (event) => {
     if (
@@ -1091,6 +1132,7 @@ const cleanupTelemetry = () => {
 
 onMounted(async () => {
     window.addEventListener("click", handleClickOutside);
+    window.addEventListener("keydown", handleGlobalKeydown);
     window.addEventListener("hashchange", handleHashChange);
     persistTab(currentTab.value, { replaceHistory: true });
     await authStore.initAuth();
@@ -1125,6 +1167,7 @@ watch(
 
 onUnmounted(() => {
     window.removeEventListener("click", handleClickOutside);
+    window.removeEventListener("keydown", handleGlobalKeydown);
     window.removeEventListener("hashchange", handleHashChange);
     cleanupTelemetry();
 });

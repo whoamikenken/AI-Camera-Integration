@@ -51,29 +51,47 @@
         <!-- Target Scope (Departments or Employees) -->
         <div class="space-y-4">
           <div>
-            <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">2. Assignment Scope <span class="text-rose-500">*</span></label>
-            <div class="flex gap-2">
+            <span id="assignment-scope-label" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">2. Assignment Scope <span class="text-rose-500">*</span></span>
+            <div role="tablist" aria-labelledby="assignment-scope-label" class="flex gap-2">
               <button
+                id="scope-tab-department"
                 type="button"
+                role="tab"
+                :aria-selected="scopeMode === 'department' ? 'true' : 'false'"
+                aria-controls="scope-panel-department"
+                :tabindex="scopeMode === 'department' ? 0 : -1"
                 @click="scopeMode = 'department'"
-                class="flex-1 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer"
+                @keydown="onScopeTabKeydown"
+                class="flex-1 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 :class="scopeMode === 'department' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
               >
-                🏢 By Department
+                <span aria-hidden="true">🏢</span> By Department
               </button>
               <button
+                id="scope-tab-employee"
                 type="button"
+                role="tab"
+                :aria-selected="scopeMode === 'employee' ? 'true' : 'false'"
+                aria-controls="scope-panel-employee"
+                :tabindex="scopeMode === 'employee' ? 0 : -1"
                 @click="scopeMode = 'employee'"
-                class="flex-1 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer"
+                @keydown="onScopeTabKeydown"
+                class="flex-1 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 :class="scopeMode === 'employee' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
               >
-                👤 Individual Staff
+                <span aria-hidden="true">👤</span> Individual Staff
               </button>
             </div>
           </div>
 
           <!-- Department Multi-select -->
-          <div v-if="scopeMode === 'department'">
+          <div
+            v-if="scopeMode === 'department'"
+            id="scope-panel-department"
+            role="tabpanel"
+            aria-labelledby="scope-tab-department"
+            tabindex="0"
+          >
             <h5 class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Select Department(s)</h5>
             <div class="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1 bg-white dark:bg-slate-800/70">
               <label
@@ -94,7 +112,13 @@
           </div>
 
           <!-- Employee Multi-select -->
-          <div v-else>
+          <div
+            v-else
+            id="scope-panel-employee"
+            role="tabpanel"
+            aria-labelledby="scope-tab-employee"
+            tabindex="0"
+          >
             <h5 class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Select Employee(s)</h5>
             <div class="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1 bg-white dark:bg-slate-800/70">
               <label
@@ -240,6 +264,30 @@ onMounted(async () => {
     form.shift_id = scheduleStore.shifts[0].id;
   }
 });
+
+function onScopeTabKeydown(event) {
+  const modes = ['department', 'employee'];
+  const currentIdx = modes.indexOf(scopeMode.value);
+  let nextMode = null;
+
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    nextMode = modes[(currentIdx + 1) % modes.length];
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    nextMode = modes[(currentIdx - 1 + modes.length) % modes.length];
+  } else if (event.key === 'Home') {
+    nextMode = modes[0];
+  } else if (event.key === 'End') {
+    nextMode = modes[modes.length - 1];
+  }
+
+  if (nextMode) {
+    event.preventDefault();
+    scopeMode.value = nextMode;
+    if (typeof document !== 'undefined') {
+      document.getElementById(`scope-tab-${nextMode}`)?.focus();
+    }
+  }
+}
 
 function toggleDay(dayId) {
   const idx = form.assigned_days.indexOf(dayId);

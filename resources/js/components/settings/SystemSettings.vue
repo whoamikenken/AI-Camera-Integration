@@ -47,16 +47,17 @@
         <!-- Toggle: Auto Process -->
         <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Auto-Process Real-Time Camera Telemetry</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Automatically pair entry/exit scans and update employee attendance in real-time</div>
+            <div id="setting-attendance-auto-process-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">Auto-Process Real-Time Camera Telemetry</div>
+            <div id="setting-attendance-auto-process-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Automatically pair entry/exit scans and update employee attendance in real-time</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['attendance.auto_process']"
-            aria-label="Toggle automatic processing of real-time camera telemetry"
+            aria-labelledby="setting-attendance-auto-process-label"
+            aria-describedby="setting-attendance-auto-process-desc"
             @click="settings['attendance.auto_process'] = !settings['attendance.auto_process']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['attendance.auto_process'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span
@@ -136,16 +137,17 @@
         <!-- Toggle: Require Photo -->
         <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Mandatory Webcam Face Photo on Check-In</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Enforce capturing visitor photo before issuing visitor badge</div>
+            <div id="setting-visitor-require-photo-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">Mandatory Webcam Face Photo on Check-In</div>
+            <div id="setting-visitor-require-photo-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Enforce capturing visitor photo before issuing visitor badge</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['visitor.require_photo']"
-            aria-label="visitor require photo"
+            aria-labelledby="setting-visitor-require-photo-label"
+            aria-describedby="setting-visitor-require-photo-desc"
             @click="settings['visitor.require_photo'] = !settings['visitor.require_photo']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['visitor.require_photo'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="settings['visitor.require_photo'] ? 'translate-x-5' : 'translate-x-0'" />
@@ -155,16 +157,17 @@
         <!-- Toggle: Require NDA -->
         <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Mandatory NDA Agreement Sign-off</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Require visitor acknowledgment of corporate Non-Disclosure Agreement</div>
+            <div id="setting-visitor-require-nda-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">Mandatory NDA Agreement Sign-off</div>
+            <div id="setting-visitor-require-nda-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Require visitor acknowledgment of corporate Non-Disclosure Agreement</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['visitor.require_nda']"
-            aria-label="visitor require nda"
+            aria-labelledby="setting-visitor-require-nda-label"
+            aria-describedby="setting-visitor-require-nda-desc"
             @click="settings['visitor.require_nda'] = !settings['visitor.require_nda']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['visitor.require_nda'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="settings['visitor.require_nda'] ? 'translate-x-5' : 'translate-x-0'" />
@@ -174,16 +177,17 @@
         <!-- Toggle: Enroll Face to Camera -->
         <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Auto-Enroll Biometric Face to Edge Cameras</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Automatically push temporary face credentials to camera hardware on check-in and revoke on checkout</div>
+            <div id="setting-visitor-enroll-face-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">Auto-Enroll Biometric Face to Edge Cameras</div>
+            <div id="setting-visitor-enroll-face-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Automatically push temporary face credentials to camera hardware on check-in and revoke on checkout</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['visitor.enroll_face_to_camera']"
-            aria-label="visitor enroll face to camera"
+            aria-labelledby="setting-visitor-enroll-face-label"
+            aria-describedby="setting-visitor-enroll-face-desc"
             @click="settings['visitor.enroll_face_to_camera'] = !settings['visitor.enroll_face_to_camera']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['visitor.enroll_face_to_camera'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="settings['visitor.enroll_face_to_camera'] ? 'translate-x-5' : 'translate-x-0'" />
@@ -232,16 +236,17 @@
         <!-- Toggle: Email -->
         <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Email Notifications</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Deliver host notifications, leave approval requests, and security summaries via SMTP</div>
+            <div id="setting-notification-email-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">Email Notifications</div>
+            <div id="setting-notification-email-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Deliver host notifications, leave approval requests, and security summaries via SMTP</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['notification.email_enabled']"
-            aria-label="notification email enabled"
+            aria-labelledby="setting-notification-email-label"
+            aria-describedby="setting-notification-email-desc"
             @click="settings['notification.email_enabled'] = !settings['notification.email_enabled']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['notification.email_enabled'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="settings['notification.email_enabled'] ? 'translate-x-5' : 'translate-x-0'" />
@@ -251,16 +256,17 @@
         <!-- Toggle: SMS -->
         <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">SMS Gateway Dispatch</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Send urgent security alerts and visitor arrival SMS notifications</div>
+            <div id="setting-notification-sms-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">SMS Gateway Dispatch</div>
+            <div id="setting-notification-sms-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Send urgent security alerts and visitor arrival SMS notifications</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['notification.sms_enabled']"
-            aria-label="notification sms enabled"
+            aria-labelledby="setting-notification-sms-label"
+            aria-describedby="setting-notification-sms-desc"
             @click="settings['notification.sms_enabled'] = !settings['notification.sms_enabled']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['notification.sms_enabled'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="settings['notification.sms_enabled'] ? 'translate-x-5' : 'translate-x-0'" />
@@ -270,16 +276,17 @@
         <!-- Toggle: Sound on Rejection -->
         <div class="flex items-center justify-between py-2">
           <div>
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Audible Alarm on Stranger &amp; Rejected Scans</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Play synthetic Web Audio tone on live monitor whenever an unauthorized scan occurs</div>
+            <div id="setting-notification-stranger-sound-label" class="text-xs font-bold text-slate-800 dark:text-slate-200">Audible Alarm on Stranger &amp; Rejected Scans</div>
+            <div id="setting-notification-stranger-sound-desc" class="text-[11px] text-slate-500 dark:text-slate-400">Play synthetic Web Audio tone on live monitor whenever an unauthorized scan occurs</div>
           </div>
           <button
             type="button"
             role="switch"
             :aria-checked="settings['notification.stranger_alert_sound']"
-            aria-label="notification stranger alert sound"
+            aria-labelledby="setting-notification-stranger-sound-label"
+            aria-describedby="setting-notification-stranger-sound-desc"
             @click="settings['notification.stranger_alert_sound'] = !settings['notification.stranger_alert_sound']"
-            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            class="relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             :class="settings['notification.stranger_alert_sound'] ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'"
           >
             <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="settings['notification.stranger_alert_sound'] ? 'translate-x-5' : 'translate-x-0'" />

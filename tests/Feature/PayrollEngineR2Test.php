@@ -561,7 +561,7 @@ class PayrollEngineR2Test extends TestCase
 
         $this->actingAs($this->hrUser, 'sanctum')
             ->postJson("/api/payroll/runs/{$runId}/finalize")
-            ->assertOk()
+            ->assertStatus(202)
             ->assertJsonPath('data.status', 'FINALIZED');
 
         // AttendanceRecord is now locked

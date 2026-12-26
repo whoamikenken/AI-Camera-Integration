@@ -12,7 +12,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PayrollExportController extends Controller
@@ -82,21 +81,24 @@ class PayrollExportController extends Controller
         $format = $request->query('format', 'json');
 
         $aggregates = $this->fetchAttendanceAggregates($startDate, $endDate);
-        $employeeIds = $this->eligibleEmployeesQuery($request, $startDate, $endDate)->pluck('id')->all();
-        $unpaidLeavesByEmp = $this->fetchUnpaidLeaveDays($startDate, $endDate, $employeeIds);
         $fileSlug = $meta['cycle_type'] === PayrollPolicy::CYCLE_BIMONTHLY
             ? sprintf('%04d_%02d_c%d', $meta['year'], $meta['month'], $meta['cutoff_sequence'])
             : $startDate->format('Y_m');
 
         if ($format === 'json') {
+            $employeeIds = $this->eligibleEmployeesBaseQuery($request, $startDate, $endDate)
+                ->pluck('id')
+                ->all();
+            $totalEmployees = count($employeeIds);
+            $unpaidLeavesByEmp = $this->fetchUnpaidLeaveDays($startDate, $endDate, $employeeIds);
+
             $headers = [
                 'Content-Type' => 'application/json',
                 'Content-Disposition' => 'attachment; filename="payroll_export_' . $fileSlug . '.json"',
             ];
 
-            $callback = function () use ($request, $startDate, $endDate, $meta, $aggregates, $unpaidLeavesByEmp) {
+            $callback = function () use ($request, $startDate, $endDate, $meta, $aggregates, $unpaidLeavesByEmp, $totalEmployees) {
                 $handle = fopen('php://output', 'w');
-                $totalEmployees = $this->eligibleEmployeesQuery($request, $startDate, $endDate)->count();
 
                 $headerPayload = [
                     'month' => $meta['month'],
@@ -115,23 +117,25 @@ class PayrollExportController extends Controller
                 $prefix = substr(json_encode($headerPayload), 0, -1) . ',"data":[';
                 fwrite($handle, $prefix);
 
-                $query = $this->eligibleEmployeesQuery($request, $startDate, $endDate);
+                if ($totalEmployees > 0) {
+                    $query = $this->eligibleEmployeesQuery($request, $startDate, $endDate);
 
-                $first = true;
-                foreach ($query->cursor() as $emp) {
-                    if (! $first) {
-                        fwrite($handle, ',');
+                    $first = true;
+                    foreach ($query->lazy(250) as $emp) {
+                        if (! $first) {
+                            fwrite($handle, ',');
+                        }
+
+                        $record = $this->formatEmployeeRow(
+                            $emp,
+                            $aggregates->get($emp->id),
+                            $startDate,
+                            $endDate,
+                            (float) ($unpaidLeavesByEmp[$emp->id] ?? 0)
+                        );
+                        fwrite($handle, json_encode($record));
+                        $first = false;
                     }
-
-                    $record = $this->formatEmployeeRow(
-                        $emp,
-                        $aggregates->get($emp->id),
-                        $startDate,
-                        $endDate,
-                        (float) ($unpaidLeavesByEmp[$emp->id] ?? 0)
-                    );
-                    fwrite($handle, json_encode($record));
-                    $first = false;
                 }
 
                 fwrite($handle, ']}');
@@ -140,6 +144,8 @@ class PayrollExportController extends Controller
 
             return response()->stream($callback, 200, $headers);
         }
+
+        $unpaidLeavesByEmp = $this->fetchUnpaidLeaveDays($startDate, $endDate);
 
         $headers = [
             'Content-Type' => 'text/csv',
@@ -170,7 +176,7 @@ class PayrollExportController extends Controller
 
             $employees = $this->eligibleEmployeesQuery($request, $startDate, $endDate);
 
-            foreach ($employees->cursor() as $emp) {
+            foreach ($employees->lazy(250) as $emp) {
                 $row = $this->formatEmployeeRow(
                     $emp,
                     $aggregates->get($emp->id),
@@ -302,12 +308,8 @@ class PayrollExportController extends Controller
 
     private function fetchAttendanceAggregates(Carbon $startDate, Carbon $endDate)
     {
-        $hasR2Cols = Schema::hasColumn('attendance_records', 'undertime_minutes')
-            && Schema::hasColumn('attendance_records', 'night_diff_minutes');
-
-        $r2Select = $hasR2Cols
-            ? ", SUM(undertime_minutes) as total_undertime_minutes, SUM(night_diff_minutes) as total_night_diff_minutes"
-            : ", 0 as total_undertime_minutes, 0 as total_night_diff_minutes";
+        $startStr = $startDate->toDateString();
+        $endExclusiveStr = $endDate->copy()->addDay()->toDateString();
 
         return AttendanceRecord::query()
             ->selectRaw("
@@ -320,10 +322,12 @@ class PayrollExportController extends Controller
                 SUM(total_work_hours) as total_work_hours,
                 SUM(overtime_hours) as total_overtime_hours,
                 SUM(late_minutes) as total_late_minutes,
-                SUM(early_out_minutes) as total_early_out_minutes
-                {$r2Select}
+                SUM(early_out_minutes) as total_early_out_minutes,
+                SUM(undertime_minutes) as total_undertime_minutes,
+                SUM(night_diff_minutes) as total_night_diff_minutes
             ")
-            ->whereBetween('date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->where('date', '>=', $startStr)
+            ->where('date', '<', $endExclusiveStr)
             ->groupBy('employee_id')
             ->get()
             ->keyBy('employee_id');
@@ -333,39 +337,56 @@ class PayrollExportController extends Controller
      * Count on_leave AttendanceRecord days backed by approved unpaid leave types (leave_types.is_paid = false)
      * so unpaid leaves are excluded from payable_days.
      *
-     * @param  array<int, int>  $employeeIds
+     * @param  array<int, int>|null  $employeeIds
      * @return array<int, float>
      */
-    private function fetchUnpaidLeaveDays(Carbon $startDate, Carbon $endDate, array $employeeIds): array
+    private function fetchUnpaidLeaveDays(Carbon $startDate, Carbon $endDate, ?array $employeeIds = null): array
     {
-        if (empty($employeeIds)) {
+        if ($employeeIds !== null && empty($employeeIds)) {
             return [];
         }
 
         $startStr = $startDate->toDateString();
-        $endStr = $endDate->toDateString();
+        $endExclusiveStr = $endDate->copy()->addDay()->toDateString();
 
-        $onLeaveRecords = AttendanceRecord::query()
-            ->whereIn('employee_id', $employeeIds)
-            ->where('status', 'on_leave')
-            ->whereBetween('date', [$startStr, $endStr])
-            ->get(['employee_id', 'date'])
-            ->groupBy('employee_id');
+        $onLeaveRows = collect();
+        if ($employeeIds !== null) {
+            foreach (array_chunk($employeeIds, 500) as $empChunk) {
+                $chunkRows = AttendanceRecord::query()
+                    ->whereIn('employee_id', $empChunk)
+                    ->where('status', 'on_leave')
+                    ->where('date', '>=', $startStr)
+                    ->where('date', '<', $endExclusiveStr)
+                    ->get(['employee_id', 'date']);
+                $onLeaveRows = $onLeaveRows->concat($chunkRows);
+            }
+        } else {
+            $onLeaveRows = AttendanceRecord::query()
+                ->where('status', 'on_leave')
+                ->where('date', '>=', $startStr)
+                ->where('date', '<', $endExclusiveStr)
+                ->get(['employee_id', 'date']);
+        }
+
+        $onLeaveRecords = $onLeaveRows->groupBy('employee_id');
 
         if ($onLeaveRecords->isEmpty()) {
             return [];
         }
 
-        $hasDayPortion = Schema::hasColumn('leave_requests', 'day_portion');
+        $unpaidLeaveRows = collect();
+        foreach (array_chunk($onLeaveRecords->keys()->all(), 500) as $empChunk) {
+            $chunkLeaves = LeaveRequest::query()
+                ->whereIn('employee_id', $empChunk)
+                ->where('status', 'approved')
+                ->where('start_date', '<', $endExclusiveStr)
+                ->where('end_date', '>=', $startStr)
+                ->whereHas('leaveType', fn ($q) => $q->where('is_paid', false))
+                ->get(['id', 'employee_id', 'start_date', 'end_date', 'day_portion']);
+            $unpaidLeaveRows = $unpaidLeaveRows->concat($chunkLeaves);
+        }
 
-        $unpaidLeaves = LeaveRequest::query()
-            ->whereIn('employee_id', $onLeaveRecords->keys()->all())
-            ->where('status', 'approved')
-            ->whereDate('start_date', '<=', $endStr)
-            ->whereDate('end_date', '>=', $startStr)
-            ->whereHas('leaveType', fn ($q) => $q->where('is_paid', false))
-            ->get()
-            ->groupBy('employee_id');
+        $unpaidLeaves = $unpaidLeaveRows->groupBy('employee_id');
 
         if ($unpaidLeaves->isEmpty()) {
             return [];
@@ -393,7 +414,7 @@ class PayrollExportController extends Controller
                 });
 
                 if ($matchingLeave) {
-                    $portion = $hasDayPortion ? ($matchingLeave->day_portion ?? 'full_day') : 'full_day';
+                    $portion = $matchingLeave->day_portion ?? 'full_day';
                     $unpaidCount += in_array($portion, ['first_half', 'second_half'], true) ? 0.5 : 1.0;
                 }
             }
@@ -404,25 +425,47 @@ class PayrollExportController extends Controller
         return $result;
     }
 
-    private function eligibleEmployeesQuery(Request $request, Carbon $startDate, Carbon $endDate)
+    private function eligibleEmployeesBaseQuery(Request $request, Carbon $startDate, Carbon $endDate)
     {
-        $query = Employee::with(['department', 'designation'])
-            ->where(function ($q) use ($startDate) {
+        $startStr = $startDate->toDateString();
+        $endExclusiveStr = $endDate->copy()->addDay()->toDateString();
+
+        $query = Employee::query()
+            ->where(function ($q) use ($startStr) {
                 $q->whereIn('employment_status', ['active', 'probation'])
-                    ->orWhere(function ($sep) use ($startDate) {
+                    ->orWhere(function ($sep) use ($startStr) {
                         $sep->whereIn('employment_status', ['resigned', 'terminated'])
                             ->whereNotNull('date_of_leaving')
-                            ->whereDate('date_of_leaving', '>=', $startDate->toDateString());
+                            ->where('date_of_leaving', '>=', $startStr);
                     });
             })
-            ->where(function ($q) use ($endDate) {
+            ->where(function ($q) use ($endExclusiveStr) {
                 $q->whereNull('date_of_joining')
-                    ->orWhereDate('date_of_joining', '<=', $endDate->toDateString());
+                    ->orWhere('date_of_joining', '<', $endExclusiveStr);
             });
 
         $this->scopeQueryToTenant($query, $request);
 
-        return $query->orderBy('employee_code');
+        return $query;
+    }
+
+    private function eligibleEmployeesQuery(Request $request, Carbon $startDate, Carbon $endDate)
+    {
+        return $this->eligibleEmployeesBaseQuery($request, $startDate, $endDate)
+            ->select([
+                'id',
+                'employee_code',
+                'first_name',
+                'last_name',
+                'department_id',
+                'designation_id',
+            ])
+            ->with([
+                'department:id,name',
+                'designation:id,name',
+            ])
+            ->orderBy('employee_code')
+            ->orderBy('id');
     }
 
     private function formatEmployeeRow(Employee $emp, mixed $agg, Carbon $startDate, Carbon $endDate, float $unpaidLeaveDays = 0.0): array

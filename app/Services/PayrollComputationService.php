@@ -2,12 +2,15 @@
 
 namespace App\Services;
 
+use App\Events\NotificationCreated;
 use App\Events\PayrollRunProgressUpdated;
+use App\Jobs\GeneratePayslipPdfJob;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Models\EmployeeCompensationProfile;
 use App\Models\EmployeePayComponent;
 use App\Models\EmployeeShiftAssignment;
+use App\Models\LeaveRequest;
 use App\Models\Organization;
 use App\Models\OvertimeRequest;
 use App\Models\PayrollAdjustment;
@@ -24,6 +27,8 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PayrollComputationService
@@ -59,6 +64,7 @@ class PayrollComputationService
         $periodEnd = CarbonImmutable::parse($run->period_end)->startOfDay();
         $startStr = $periodStart->toDateString();
         $endStr = $periodEnd->toDateString();
+        $endExclusiveStr = $periodEnd->addDay()->toDateString();
         $totalPeriodDays = (int) $periodStart->diffInDays($periodEnd) + 1;
 
         $policySnapshot = $this->buildPolicySnapshot($policy);
@@ -71,12 +77,12 @@ class PayrollComputationService
                     ->orWhere(function ($sep) use ($startStr) {
                         $sep->whereIn('employment_status', ['terminated', 'resigned'])
                             ->whereNotNull('date_of_leaving')
-                            ->whereDate('date_of_leaving', '>=', $startStr);
+                            ->where('date_of_leaving', '>=', $startStr);
                     });
             })
-            ->where(function ($q) use ($endStr) {
+            ->where(function ($q) use ($endExclusiveStr) {
                 $q->whereNull('date_of_joining')
-                    ->orWhereDate('date_of_joining', '<=', $endStr);
+                    ->orWhere('date_of_joining', '<', $endExclusiveStr);
             })
             ->orderBy('employee_code');
 
@@ -86,10 +92,10 @@ class PayrollComputationService
         // Preload compensation profiles active during [period_start, period_end]
         $profilesByEmp = EmployeeCompensationProfile::whereIn('employee_id', $empIds)
             ->where('is_active', true)
-            ->whereDate('effective_from', '<=', $endStr)
+            ->where('effective_from', '<', $endExclusiveStr)
             ->where(function ($q) use ($startStr) {
                 $q->whereNull('effective_to')
-                    ->orWhereDate('effective_to', '>=', $startStr);
+                    ->orWhere('effective_to', '>=', $startStr);
             })
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
@@ -112,23 +118,33 @@ class PayrollComputationService
         $totalEmployees = count($eligible);
         $eligibleEmpIds = array_map(fn ($pair) => $pair[0]->id, $eligible);
 
-        // Preload attendance records, approved OT requests, shift assignments, pay components, adjustments, statutory & tax tables
+        // Preload attendance records, approved OT requests, approved leaves, shift assignments, pay components, adjustments, statutory & tax tables
         $recordsByEmp = AttendanceRecord::whereIn('employee_id', $eligibleEmpIds)
-            ->whereBetween('date', [$startStr, $endStr])
+            ->where('date', '>=', $startStr)
+            ->where('date', '<', $endExclusiveStr)
             ->get()
             ->groupBy('employee_id');
 
         $approvedOtByEmp = OvertimeRequest::whereIn('employee_id', $eligibleEmpIds)
             ->where('status', 'approved')
-            ->whereBetween('work_date', [$startStr, $endStr])
+            ->where('work_date', '>=', $startStr)
+            ->where('work_date', '<', $endExclusiveStr)
+            ->get()
+            ->groupBy('employee_id');
+
+        $approvedLeavesByEmp = LeaveRequest::with('leaveType:id,is_paid')
+            ->whereIn('employee_id', $eligibleEmpIds)
+            ->where('status', 'approved')
+            ->where('start_date', '<', $endExclusiveStr)
+            ->where('end_date', '>=', $startStr)
             ->get()
             ->groupBy('employee_id');
 
         $assignmentsByEmp = EmployeeShiftAssignment::whereIn('employee_id', $eligibleEmpIds)
-            ->whereDate('effective_from', '<=', $endStr)
+            ->where('effective_from', '<', $endExclusiveStr)
             ->where(function ($q) use ($startStr) {
                 $q->whereNull('effective_to')
-                    ->orWhereDate('effective_to', '>=', $startStr);
+                    ->orWhere('effective_to', '>=', $startStr);
             })
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
@@ -138,10 +154,10 @@ class PayrollComputationService
         $empComponentsByEmp = EmployeePayComponent::with('payComponent')
             ->whereIn('employee_id', $eligibleEmpIds)
             ->where('is_active', true)
-            ->whereDate('effective_from', '<=', $endStr)
+            ->where('effective_from', '<', $endExclusiveStr)
             ->where(function ($q) use ($startStr) {
                 $q->whereNull('effective_to')
-                    ->orWhereDate('effective_to', '>=', $startStr);
+                    ->orWhere('effective_to', '>=', $startStr);
             })
             ->orderBy('priority')
             ->orderBy('id')
@@ -182,6 +198,7 @@ class PayrollComputationService
             $totalEmployees,
             $recordsByEmp,
             $approvedOtByEmp,
+            $approvedLeavesByEmp,
             $assignmentsByEmp,
             $empComponentsByEmp,
             $pendingAdjustmentsByEmp,
@@ -211,6 +228,7 @@ class PayrollComputationService
                     $totalPeriodDays,
                     $recordsByEmp->get($employee->id, collect()),
                     $approvedOtByEmp->get($employee->id, collect()),
+                    $approvedLeavesByEmp->get($employee->id, collect()),
                     $assignmentsByEmp->get($employee->id, collect()),
                     $empComponentsByEmp->get($employee->id, collect()),
                     $pendingAdjustmentsByEmp->get($employee->id, collect()),
@@ -260,10 +278,11 @@ class PayrollComputationService
     }
 
     /**
-     * Finalize an APPROVED payroll run inside a single DB transaction:
-     * lock attendance_records, mark adjustments applied, decrement loan balances, and issue immutable payslips.
+     * Validate that a payroll run is eligible to be finalized.
+     *
+     * @throws ValidationException
      */
-    public function finalizeRun(PayrollRun $run, User $actor): PayrollRun
+    public function assertCanFinalize(PayrollRun $run): void
     {
         if ($run->status !== PayrollRun::STATUS_APPROVED) {
             throw ValidationException::withMessages([
@@ -271,7 +290,7 @@ class PayrollComputationService
             ]);
         }
 
-        $run->loadMissing(['policy', 'organization', 'items.employee.department', 'items.employee.designation', 'items.compensationProfile', 'items.lines']);
+        $run->loadMissing('policy');
         $policy = $run->policy;
         if (($policy?->incomplete_punch_policy ?? 'block_run') === 'block_run' && $run->blocking_anomalies_count > 0) {
             throw ValidationException::withMessages([
@@ -280,21 +299,53 @@ class PayrollComputationService
                 ],
             ]);
         }
+    }
 
+    /**
+     * Finalize an APPROVED payroll run:
+     * - Pre-aggregate YTD summaries in one grouped SQL query outside the transaction
+     * - Lock attendance_records, mark adjustments applied, decrement loan balances, lock items, and bulk-insert immutable payslips in a tight DB transaction
+     * - Fan out PDF generation (GeneratePayslipPdfJob) and bulk employee notifications outside the transaction
+     */
+    public function finalizeRun(PayrollRun $run, User $actor): PayrollRun
+    {
+        $this->assertCanFinalize($run);
+
+        $run->loadMissing([
+            'policy',
+            'organization:id,name,address,logo',
+            'items.employee:id,organization_id,user_id,department_id,designation_id,employee_code,first_name,last_name',
+            'items.employee.department:id,name',
+            'items.employee.designation:id,name',
+            'items.compensationProfile:id,currency,tax_status,payment_method,bank_name,bank_account_last4',
+            'items.lines',
+        ]);
+
+        $periodEndCarbon = Carbon::parse($run->period_end);
         $startStr = Carbon::parse($run->period_start)->toDateString();
-        $endStr = Carbon::parse($run->period_end)->toDateString();
-        $ym = Carbon::parse($run->period_end)->format('Ym');
+        $endStr = $periodEndCarbon->toDateString();
+        $endExclusiveStr = $periodEndCarbon->copy()->addDay()->toDateString();
+        $ym = $periodEndCarbon->format('Ym');
+        $ytdYear = $periodEndCarbon->year;
 
-        $issuedPayslips = [];
+        $employeeIds = $run->items->pluck('employee_id')->unique()->values()->all();
+        $employeesById = $run->items->pluck('employee')->filter()->keyBy('id');
 
-        DB::transaction(function () use ($run, $actor, $startStr, $endStr, $ym, &$issuedPayslips) {
-            $employeeIds = $run->items->pluck('employee_id')->all();
+        // Pre-aggregate prior finalized/paid YTD totals in a single grouped query before opening the write transaction
+        $priorYtdByEmp = $this->preloadYtdSummaries($employeeIds, $ytdYear, $endStr, $run->id);
 
+        /** @var Collection<int, Payslip> $issuedPayslips */
+        $issuedPayslips = collect();
+
+        DB::transaction(function () use ($run, $actor, $startStr, $endStr, $endExclusiveStr, $ym, $employeeIds, $priorYtdByEmp, &$issuedPayslips) {
             // 1. Lock attendance_records for [period_start, period_end] of processed employees
             if (! empty($employeeIds)) {
-                AttendanceRecord::whereIn('employee_id', $employeeIds)
-                    ->whereBetween('date', [$startStr, $endStr])
-                    ->update(['locked_by_payroll_run_id' => $run->id]);
+                foreach (array_chunk($employeeIds, 500) as $empChunk) {
+                    AttendanceRecord::whereIn('employee_id', $empChunk)
+                        ->where('date', '>=', $startStr)
+                        ->where('date', '<', $endExclusiveStr)
+                        ->update(['locked_by_payroll_run_id' => $run->id]);
+                }
 
                 // 2. Mark applied payroll_adjustments that were actually included in this run's computed lines
                 $snapshotAdjIds = [];
@@ -311,9 +362,9 @@ class PayrollComputationService
                 $snapshotAdjIds = array_values(array_unique(array_filter($snapshotAdjIds)));
 
                 if ($hasSnapshotTracking) {
-                    if (! empty($snapshotAdjIds)) {
+                    foreach (array_chunk($snapshotAdjIds, 500) as $adjChunk) {
                         PayrollAdjustment::where('organization_id', $run->organization_id)
-                            ->whereIn('id', $snapshotAdjIds)
+                            ->whereIn('id', $adjChunk)
                             ->where('status', 'pending')
                             ->where('amount', '>', 0)
                             ->update([
@@ -334,23 +385,28 @@ class PayrollComputationService
                         }
                     }
 
-                    $candidateAdjs = PayrollAdjustment::where('organization_id', $run->organization_id)
-                        ->whereIn('employee_id', $employeeIds)
-                        ->where('status', 'pending')
-                        ->where('amount', '>', 0)
-                        ->where(function ($q) use ($run) {
-                            $q->whereNull('target_payroll_run_id')
-                                ->orWhere('target_payroll_run_id', $run->id);
-                        })
-                        ->when($run->computed_at, fn ($q) => $q->where('created_at', '<=', $run->computed_at))
-                        ->get();
+                    $matchingAdjIds = [];
+                    foreach (array_chunk($employeeIds, 500) as $empChunk) {
+                        $candidateAdjs = PayrollAdjustment::where('organization_id', $run->organization_id)
+                            ->whereIn('employee_id', $empChunk)
+                            ->where('status', 'pending')
+                            ->where('amount', '>', 0)
+                            ->where(function ($q) use ($run) {
+                                $q->whereNull('target_payroll_run_id')
+                                    ->orWhere('target_payroll_run_id', $run->id);
+                            })
+                            ->when($run->computed_at, fn ($q) => $q->where('created_at', '<=', $run->computed_at))
+                            ->get(['id', 'employee_id', 'code']);
 
-                    $matchingAdjIds = $candidateAdjs->filter(function ($adj) use ($includedCodesByEmp) {
-                        return in_array($adj->code, $includedCodesByEmp[$adj->employee_id] ?? [], true);
-                    })->pluck('id')->all();
+                        foreach ($candidateAdjs as $adj) {
+                            if (in_array($adj->code, $includedCodesByEmp[$adj->employee_id] ?? [], true)) {
+                                $matchingAdjIds[] = $adj->id;
+                            }
+                        }
+                    }
 
-                    if (! empty($matchingAdjIds)) {
-                        PayrollAdjustment::whereIn('id', $matchingAdjIds)
+                    foreach (array_chunk($matchingAdjIds, 500) as $adjChunk) {
+                        PayrollAdjustment::whereIn('id', $adjChunk)
                             ->update([
                                 'status' => 'applied',
                                 'target_payroll_run_id' => $run->id,
@@ -359,85 +415,113 @@ class PayrollComputationService
                 }
             }
 
-            // 3. Decrement employee_pay_components.remaining_balance by actual collected line amounts
+            // 3. Decrement employee_pay_components.remaining_balance by actual collected line amounts (batched)
             $itemIds = $run->items->pluck('id')->all();
             if (! empty($itemIds)) {
-                $loanCollections = PayrollItemLine::whereIn('payroll_item_id', $itemIds)
-                    ->whereNotNull('employee_pay_component_id')
-                    ->where('line_type', 'DEDUCTION')
-                    ->selectRaw('employee_pay_component_id, SUM(amount) as collected_total')
-                    ->groupBy('employee_pay_component_id')
-                    ->get();
+                $collectedByEpc = [];
+                foreach (array_chunk($itemIds, 500) as $itemChunk) {
+                    $rows = PayrollItemLine::whereIn('payroll_item_id', $itemChunk)
+                        ->whereNotNull('employee_pay_component_id')
+                        ->where('line_type', 'DEDUCTION')
+                        ->selectRaw('employee_pay_component_id, SUM(amount) as collected_total')
+                        ->groupBy('employee_pay_component_id')
+                        ->get();
 
-                foreach ($loanCollections as $collection) {
-                    $epc = EmployeePayComponent::lockForUpdate()->find($collection->employee_pay_component_id);
-                    if ($epc && $epc->remaining_balance !== null) {
-                        $epc->remaining_balance = max(0.00, $this->round2((float) $epc->remaining_balance - (float) $collection->collected_total));
-                        $epc->save();
+                    foreach ($rows as $row) {
+                        $epcId = (int) $row->employee_pay_component_id;
+                        $collectedByEpc[$epcId] = $this->round2(($collectedByEpc[$epcId] ?? 0.0) + (float) $row->collected_total);
                     }
+                }
+
+                if (! empty($collectedByEpc)) {
+                    $this->adjustEmployeePayComponentBalances($collectedByEpc, -1);
                 }
             }
 
-            // 4. Create immutable Payslip rows with snapshot_payload + YTD summary
-            $seq = Payslip::where('payslip_number', 'like', "PS-{$ym}-%")->count() + 1;
-            foreach ($run->items as $item) {
-                $item->update(['status' => 'LOCKED']);
-                $emp = $item->employee;
-                $profile = $item->compensationProfile;
+            // 4. Bulk-lock all payroll_items for this run
+            PayrollItem::where('payroll_run_id', $run->id)->update(['status' => 'LOCKED']);
 
-                $existingPayslip = Payslip::where('payroll_item_id', $item->id)->first();
-                if ($existingPayslip) {
-                    $issuedPayslips[] = $existingPayslip;
+            // 5. Bulk-create immutable Payslip rows with pre-aggregated YTD summary (no per-row queries or PDF rendering)
+            $existingPayslipItemIds = array_flip(
+                Payslip::where('payroll_run_id', $run->id)->pluck('payroll_item_id')->all()
+            );
+            $existingNumbers = array_flip(
+                Payslip::where('payslip_number', 'like', "PS-{$ym}-%")->pluck('payslip_number')->all()
+            );
+            $seq = count($existingNumbers) + 1;
+            $now = now();
+            $payDateStr = $run->pay_date ? Carbon::parse($run->pay_date)->toDateString() : null;
+            $companySnapshot = [
+                'name' => $run->organization?->name ?? 'Intelligent AI Camera Hub',
+                'address' => $run->organization?->address,
+                'logo' => $run->organization?->logo,
+            ];
+            $runSnapshot = [
+                'id' => $run->id,
+                'run_code' => $run->run_code,
+                'cycle_type' => $run->cycle_type,
+                'period_start' => $startStr,
+                'period_end' => $endStr,
+                'pay_date' => $payDateStr,
+            ];
+
+            $payslipsToInsert = [];
+            foreach ($run->items as $item) {
+                if (isset($existingPayslipItemIds[$item->id])) {
                     $seq++;
 
                     continue;
                 }
 
-                $ytdStats = $this->computeYtdSummary($emp->id, Carbon::parse($run->period_end)->year, $endStr, $item);
+                $emp = $item->employee;
+                $profile = $item->compensationProfile;
+                $prior = $priorYtdByEmp[$emp->id] ?? ['gross' => 0.0, 'tax' => 0.0, 'net' => 0.0];
+                $ytdStats = [
+                    'ytd_gross' => $this->round2($prior['gross'] + (float) $item->gross_pay),
+                    'ytd_tax' => $this->round2($prior['tax'] + (float) $item->tax_deduction),
+                    'ytd_net' => $this->round2($prior['net'] + (float) $item->net_pay),
+                ];
+
                 $empCode = preg_replace('/[^A-Za-z0-9\-]/', '', (string) ($emp->employee_code ?: $emp->id));
                 $empCodeShort = substr($empCode, 0, 24);
                 $payslipNumber = sprintf('PS-%s-%04d-%s', $ym, $seq, $empCodeShort);
-                if (Payslip::where('payslip_number', $payslipNumber)->exists()) {
+                if (isset($existingNumbers[$payslipNumber])) {
                     $payslipNumber = sprintf('PS-%s-R%d-%04d-%s', $ym, $run->id, $seq, $empCodeShort);
                 }
-                while (Payslip::where('payslip_number', $payslipNumber)->exists()) {
+                while (isset($existingNumbers[$payslipNumber])) {
                     $seq++;
                     $payslipNumber = sprintf('PS-%s-R%d-%04d-%s', $ym, $run->id, $seq, $empCodeShort);
                 }
+                $existingNumbers[$payslipNumber] = true;
 
-                $earnings = $item->lines->where('line_type', 'EARNING')->values()->map(fn ($l) => [
-                    'code' => $l->code,
-                    'description' => $l->description,
-                    'quantity' => (float) $l->quantity,
-                    'rate' => (float) $l->rate,
-                    'multiplier' => (float) $l->multiplier,
-                    'amount' => (float) $l->amount,
-                    'is_taxable' => (bool) $l->is_taxable,
-                ])->all();
-
-                $deductions = $item->lines->where('line_type', 'DEDUCTION')->values()->map(fn ($l) => [
-                    'code' => $l->code,
-                    'description' => $l->description,
-                    'quantity' => (float) $l->quantity,
-                    'rate' => (float) $l->rate,
-                    'multiplier' => (float) $l->multiplier,
-                    'amount' => (float) $l->amount,
-                ])->all();
+                $earnings = [];
+                $deductions = [];
+                foreach ($item->lines as $l) {
+                    if ($l->line_type === 'EARNING') {
+                        $earnings[] = [
+                            'code' => $l->code,
+                            'description' => $l->description,
+                            'quantity' => (float) $l->quantity,
+                            'rate' => (float) $l->rate,
+                            'multiplier' => (float) $l->multiplier,
+                            'amount' => (float) $l->amount,
+                            'is_taxable' => (bool) $l->is_taxable,
+                        ];
+                    } elseif ($l->line_type === 'DEDUCTION') {
+                        $deductions[] = [
+                            'code' => $l->code,
+                            'description' => $l->description,
+                            'quantity' => (float) $l->quantity,
+                            'rate' => (float) $l->rate,
+                            'multiplier' => (float) $l->multiplier,
+                            'amount' => (float) $l->amount,
+                        ];
+                    }
+                }
 
                 $snapshotPayload = [
-                    'company' => [
-                        'name' => $run->organization?->name ?? 'Intelligent AI Camera Hub',
-                        'address' => $run->organization?->address,
-                        'logo' => $run->organization?->logo,
-                    ],
-                    'run' => [
-                        'id' => $run->id,
-                        'run_code' => $run->run_code,
-                        'cycle_type' => $run->cycle_type,
-                        'period_start' => $startStr,
-                        'period_end' => $endStr,
-                        'pay_date' => $run->pay_date ? Carbon::parse($run->pay_date)->toDateString() : null,
-                    ],
+                    'company' => $companySnapshot,
+                    'run' => $runSnapshot,
                     'employee' => [
                         'id' => $emp->id,
                         'employee_code' => $emp->employee_code,
@@ -482,51 +566,192 @@ class PayrollComputationService
                     'ytd_summary' => $ytdStats,
                 ];
 
-                $payslip = Payslip::create([
+                $payslipsToInsert[] = [
                     'payroll_run_id' => $run->id,
                     'payroll_item_id' => $item->id,
                     'employee_id' => $emp->id,
                     'payslip_number' => $payslipNumber,
                     'period_start' => $startStr,
                     'period_end' => $endStr,
-                    'pay_date' => $run->pay_date,
-                    'snapshot_payload' => $snapshotPayload,
-                    'published_at' => now(),
-                ]);
-
-                $pdfPath = $this->payslipPdfService->storePdf($payslip);
-                if ($pdfPath) {
-                    $payslip->update(['pdf_storage_path' => $pdfPath]);
-                }
-
-                $issuedPayslips[] = $payslip;
+                    'pay_date' => $payDateStr,
+                    'snapshot_payload' => json_encode($snapshotPayload),
+                    'pdf_storage_path' => null,
+                    'published_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
                 $seq++;
             }
+
+            foreach (array_chunk($payslipsToInsert, 250) as $payslipChunk) {
+                Payslip::insert($payslipChunk);
+            }
+
+            $issuedPayslips = Payslip::where('payroll_run_id', $run->id)
+                ->get(['id', 'employee_id', 'payslip_number', 'pdf_storage_path']);
 
             $run->update([
                 'status' => PayrollRun::STATUS_FINALIZED,
                 'finalized_by' => $actor->id,
-                'finalized_at' => now(),
+                'finalized_at' => $now,
             ]);
         });
 
-        // Notify employees whose payslips were issued
+        // 6. Outside DB transaction: fan out asynchronous PDF generation jobs
         foreach ($issuedPayslips as $payslip) {
-            $emp = $payslip->employee;
-            if ($emp && $emp->user_id) {
-                NotificationService::notifyUser(
-                    $emp->user_id,
-                    'Payslip Issued',
-                    "Your payslip {$payslip->payslip_number} ({$startStr} to {$endStr}) is now available.",
-                    'info',
-                    'payroll',
-                    '#selfservice',
-                    ['payslip_id' => $payslip->id, 'payroll_run_id' => $run->id]
-                );
+            if (! $payslip->pdf_storage_path) {
+                GeneratePayslipPdfJob::dispatch($payslip->id);
             }
         }
 
+        // 7. Outside DB transaction: bulk-insert payslip notifications and dispatch async broadcasts
+        $this->notifyIssuedPayslipsBulk($issuedPayslips, $employeesById, $run->id, $startStr, $endStr);
+
         return $run->fresh(['policy', 'group']);
+    }
+
+    /**
+     * Batch-adjust remaining_balance on employee_pay_components with row-level locks.
+     *
+     * @param  array<int, float>  $amountsByEpcId
+     */
+    private function adjustEmployeePayComponentBalances(array $amountsByEpcId, int $direction): void
+    {
+        $epcIds = array_keys($amountsByEpcId);
+        foreach (array_chunk($epcIds, 500) as $idChunk) {
+            $components = EmployeePayComponent::whereIn('id', $idChunk)
+                ->lockForUpdate()
+                ->get(['id', 'remaining_balance']);
+
+            $updates = [];
+            foreach ($components as $epc) {
+                if ($epc->remaining_balance === null) {
+                    continue;
+                }
+                $delta = $amountsByEpcId[$epc->id] ?? 0.0;
+                $newBalance = $direction < 0
+                    ? max(0.00, $this->round2((float) $epc->remaining_balance - $delta))
+                    : $this->round2((float) $epc->remaining_balance + $delta);
+                $updates[$epc->id] = $newBalance;
+            }
+
+            if (empty($updates)) {
+                continue;
+            }
+
+            $cases = [];
+            $bindings = [];
+            foreach ($updates as $id => $balance) {
+                $cases[] = 'WHEN ? THEN CAST(? AS DECIMAL(12, 2))';
+                $bindings[] = $id;
+                $bindings[] = $balance;
+            }
+            $now = now();
+            $bindings[] = $now;
+            $updateIds = array_keys($updates);
+            $placeholders = implode(',', array_fill(0, count($updateIds), '?'));
+            foreach ($updateIds as $id) {
+                $bindings[] = $id;
+            }
+
+            DB::update(
+                'UPDATE employee_pay_components SET remaining_balance = CASE id ' . implode(' ', $cases) . ' END, updated_at = ? WHERE id IN (' . $placeholders . ')',
+                $bindings
+            );
+        }
+    }
+
+    /**
+     * Bulk-insert payslip notification records and dispatch async broadcasts outside the payroll transaction.
+     *
+     * @param  Collection<int, Payslip>  $issuedPayslips
+     * @param  Collection<int, Employee>  $employeesById
+     */
+    private function notifyIssuedPayslipsBulk(
+        Collection $issuedPayslips,
+        Collection $employeesById,
+        int $runId,
+        string $startStr,
+        string $endStr
+    ): void {
+        if ($issuedPayslips->isEmpty()) {
+            return;
+        }
+
+        $now = now();
+        $nowIso = $now->toISOString();
+        $rows = [];
+        $broadcastPayloads = [];
+
+        foreach ($issuedPayslips as $payslip) {
+            $emp = $employeesById->get($payslip->employee_id);
+            $userId = $emp?->user_id;
+            if (! $userId) {
+                continue;
+            }
+
+            $id = (string) Str::uuid();
+            $title = 'Payslip Issued';
+            $message = "Your payslip {$payslip->payslip_number} ({$startStr} to {$endStr}) is now available.";
+            $meta = ['payslip_id' => $payslip->id, 'payroll_run_id' => $runId];
+            $payload = [
+                'title' => $title,
+                'message' => $message,
+                'level' => 'info',
+                'category' => 'payroll',
+                'action_url' => '#selfservice',
+                'meta' => $meta,
+            ];
+
+            $rows[] = [
+                'id' => $id,
+                'type' => 'App\\Notifications\\SystemNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => (int) $userId,
+                'data' => json_encode($payload),
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            $broadcastPayloads[] = [
+                'id' => $id,
+                'user_id' => (int) $userId,
+                'notifiable_id' => (int) $userId,
+                'type' => 'App\\Notifications\\SystemNotification',
+                'title' => $title,
+                'message' => $message,
+                'level' => 'info',
+                'category' => 'payroll',
+                'action_url' => '#selfservice',
+                'meta' => $meta,
+                'data' => $payload,
+                'read_at' => null,
+                'created_at' => $nowIso,
+            ];
+        }
+
+        if (empty($rows)) {
+            return;
+        }
+
+        try {
+            foreach (array_chunk($rows, 250) as $chunk) {
+                DB::table('notifications')->insert($chunk);
+            }
+        } catch (\Throwable $e) {
+            Log::warning("PayrollComputationService: Failed to bulk-insert payslip notifications for run #{$runId}: {$e->getMessage()}");
+
+            return;
+        }
+
+        foreach ($broadcastPayloads as $normalized) {
+            try {
+                event(new NotificationCreated($normalized));
+            } catch (\Throwable $e) {
+                Log::debug("PayrollComputationService: Broadcast skipped for user {$normalized['user_id']}: {$e->getMessage()}");
+            }
+        }
     }
 
     /**
@@ -562,19 +787,23 @@ class PayrollComputationService
 
                 $itemIds = PayrollItem::where('payroll_run_id', $run->id)->pluck('id')->all();
                 if (! empty($itemIds)) {
-                    $loanCollections = PayrollItemLine::whereIn('payroll_item_id', $itemIds)
-                        ->whereNotNull('employee_pay_component_id')
-                        ->where('line_type', 'DEDUCTION')
-                        ->selectRaw('employee_pay_component_id, SUM(amount) as collected_total')
-                        ->groupBy('employee_pay_component_id')
-                        ->get();
+                    $collectedByEpc = [];
+                    foreach (array_chunk($itemIds, 500) as $itemChunk) {
+                        $rows = PayrollItemLine::whereIn('payroll_item_id', $itemChunk)
+                            ->whereNotNull('employee_pay_component_id')
+                            ->where('line_type', 'DEDUCTION')
+                            ->selectRaw('employee_pay_component_id, SUM(amount) as collected_total')
+                            ->groupBy('employee_pay_component_id')
+                            ->get();
 
-                    foreach ($loanCollections as $collection) {
-                        $epc = EmployeePayComponent::lockForUpdate()->find($collection->employee_pay_component_id);
-                        if ($epc && $epc->remaining_balance !== null) {
-                            $epc->remaining_balance = $this->round2((float) $epc->remaining_balance + (float) $collection->collected_total);
-                            $epc->save();
+                        foreach ($rows as $row) {
+                            $epcId = (int) $row->employee_pay_component_id;
+                            $collectedByEpc[$epcId] = $this->round2(($collectedByEpc[$epcId] ?? 0.0) + (float) $row->collected_total);
                         }
+                    }
+
+                    if (! empty($collectedByEpc)) {
+                        $this->adjustEmployeePayComponentBalances($collectedByEpc, 1);
                     }
                 }
             }
@@ -604,6 +833,7 @@ class PayrollComputationService
         int $totalPeriodDays,
         Collection $empRecords,
         Collection $empApprovedOt,
+        Collection $empLeaves,
         Collection $empAssignments,
         Collection $empComponents,
         Collection $empAdjustments,
@@ -657,16 +887,6 @@ class PayrollComputationService
 
         $joinStr = $employee->date_of_joining?->toDateString();
         $leaveStr = $employee->date_of_leaving?->toDateString();
-
-        // Preload approved leaves covering period
-        $empLeaves = $employee->id
-            ? \App\Models\LeaveRequest::with('leaveType')
-                ->where('employee_id', $employee->id)
-                ->where('status', 'approved')
-                ->whereDate('start_date', '<=', $periodEnd->toDateString())
-                ->whereDate('end_date', '>=', $periodStart->toDateString())
-                ->get()
-            : collect();
 
         foreach (CarbonPeriod::create($periodStart, $periodEnd) as $dayCarbon) {
             $d = $dayCarbon->format('Y-m-d');
@@ -1665,13 +1885,15 @@ class PayrollComputationService
 
     private function loadEffectiveStatutoryRows(int $orgId, string $onDate): Collection
     {
+        $onDateExclusive = Carbon::parse($onDate)->addDay()->toDateString();
+
         $all = StatutoryContributionTable::where('is_active', true)
             ->where(function ($q) use ($orgId) {
                 $q->where('organization_id', $orgId)->orWhereNull('organization_id');
             })
-            ->whereDate('effective_from', '<=', $onDate)
+            ->where('effective_from', '<', $onDateExclusive)
             ->where(function ($q) use ($onDate) {
-                $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $onDate);
+                $q->whereNull('effective_to')->orWhere('effective_to', '>=', $onDate);
             })
             ->orderByDesc('effective_from')
             ->orderBy('min_salary')
@@ -1691,15 +1913,17 @@ class PayrollComputationService
 
     private function loadEffectiveTaxBrackets(int $orgId, string $taxRegime, string $frequency, string $onDate): Collection
     {
+        $onDateExclusive = Carbon::parse($onDate)->addDay()->toDateString();
+
         $all = TaxBracket::where('is_active', true)
             ->where('tax_regime', $taxRegime)
             ->where('period_frequency', $frequency)
             ->where(function ($q) use ($orgId) {
                 $q->where('organization_id', $orgId)->orWhereNull('organization_id');
             })
-            ->whereDate('effective_from', '<=', $onDate)
+            ->where('effective_from', '<', $onDateExclusive)
             ->where(function ($q) use ($onDate) {
-                $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $onDate);
+                $q->whereNull('effective_to')->orWhere('effective_to', '>=', $onDate);
             })
             ->orderBy('bracket_order')
             ->get();
@@ -1786,25 +2010,42 @@ class PayrollComputationService
     }
 
     /**
-     * @return array{ytd_gross: float, ytd_tax: float, ytd_net: float}
+     * Pre-aggregate prior finalized/paid YTD totals for all employees in a single GROUP BY query.
+     *
+     * @param  array<int, int>  $employeeIds
+     * @return array<int, array{gross: float, tax: float, net: float}>
      */
-    private function computeYtdSummary(int $employeeId, int $year, string $upToDate, PayrollItem $currentItem): array
+    private function preloadYtdSummaries(array $employeeIds, int $year, string $upToDate, int $excludeRunId): array
     {
-        $yearStart = "{$year}-01-01";
-        $prior = PayrollItem::query()
-            ->join('payroll_runs', 'payroll_runs.id', '=', 'payroll_items.payroll_run_id')
-            ->where('payroll_items.employee_id', $employeeId)
-            ->whereIn('payroll_runs.status', [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID])
-            ->whereDate('payroll_runs.period_end', '>=', $yearStart)
-            ->whereDate('payroll_runs.period_end', '<=', $upToDate)
-            ->where('payroll_items.id', '!=', $currentItem->id)
-            ->selectRaw('COALESCE(SUM(payroll_items.gross_pay), 0) as g, COALESCE(SUM(payroll_items.tax_deduction), 0) as t, COALESCE(SUM(payroll_items.net_pay), 0) as n')
-            ->first();
+        if (empty($employeeIds)) {
+            return [];
+        }
 
-        return [
-            'ytd_gross' => $this->round2((float) ($prior->g ?? 0) + (float) $currentItem->gross_pay),
-            'ytd_tax' => $this->round2((float) ($prior->t ?? 0) + (float) $currentItem->tax_deduction),
-            'ytd_net' => $this->round2((float) ($prior->n ?? 0) + (float) $currentItem->net_pay),
-        ];
+        $yearStart = sprintf('%04d-01-01', $year);
+        $upToDateExclusive = Carbon::parse($upToDate)->addDay()->toDateString();
+        $result = [];
+
+        foreach (array_chunk($employeeIds, 500) as $empChunk) {
+            $rows = PayrollItem::query()
+                ->join('payroll_runs', 'payroll_runs.id', '=', 'payroll_items.payroll_run_id')
+                ->whereIn('payroll_items.employee_id', $empChunk)
+                ->whereIn('payroll_runs.status', [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID])
+                ->where('payroll_runs.period_end', '>=', $yearStart)
+                ->where('payroll_runs.period_end', '<', $upToDateExclusive)
+                ->where('payroll_items.payroll_run_id', '!=', $excludeRunId)
+                ->groupBy('payroll_items.employee_id')
+                ->selectRaw('payroll_items.employee_id, COALESCE(SUM(payroll_items.gross_pay), 0) as g, COALESCE(SUM(payroll_items.tax_deduction), 0) as t, COALESCE(SUM(payroll_items.net_pay), 0) as n')
+                ->get();
+
+            foreach ($rows as $row) {
+                $result[(int) $row->employee_id] = [
+                    'gross' => (float) ($row->g ?? 0),
+                    'tax' => (float) ($row->t ?? 0),
+                    'net' => (float) ($row->n ?? 0),
+                ];
+            }
+        }
+
+        return $result;
     }
 }

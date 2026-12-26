@@ -14,21 +14,21 @@ use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\PayrollAdjustment;
+use App\Models\PayrollGroup;
 use App\Models\PayrollPolicy;
 use App\Models\PayrollRun;
 use App\Models\Shift;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 
 class AttendanceProcessingService
 {
     private const ALL_SHIFTS_CACHE_KEY = 'all_shifts_map';
 
-    /** @var array<string, bool> */
-    private static array $columnExistsCache = [];
+    private static ?int $policyListenerDispatcherId = null;
 
     /**
      * Process an incoming attendance punch.
@@ -272,11 +272,12 @@ class AttendanceProcessingService
             $dayIso = $dateObj->dayOfWeekIso;
             $dayNum = $dateObj->dayOfWeek;
 
+            $dateUpper = $this->dateUpperBound($dateStr);
             $assignments = EmployeeShiftAssignment::where('employee_id', $employee->id)
-                ->whereDate('effective_from', '<=', $dateStr)
+                ->where('effective_from', '<=', $dateUpper)
                 ->where(function ($q) use ($dateStr) {
                     $q->whereNull('effective_to')
-                        ->orWhereDate('effective_to', '>=', $dateStr);
+                        ->orWhere('effective_to', '>=', $dateStr);
                 })
                 ->orderBy('effective_from', 'desc')
                 ->orderBy('id', 'desc')
@@ -397,7 +398,8 @@ class AttendanceProcessingService
         $year = $date->year;
 
         $holidays = Cache::remember("holidays_{$year}", 3600, function () use ($year) {
-            $records = Holiday::whereYear('date', $year)
+            $yearEnd = $this->dateUpperBound("{$year}-12-31");
+            $records = Holiday::whereBetween('date', ["{$year}-01-01", $yearEnd])
                 ->orWhere('is_recurring', true)
                 ->get();
 
@@ -523,7 +525,7 @@ class AttendanceProcessingService
         $shift = $this->resolveEffectiveShift($employee, $dateObj);
 
         $existing = AttendanceRecord::where('employee_id', $employee->id)
-            ->whereDate('date', $dateStr)
+            ->where('date', $dateStr)
             ->first();
 
         $lockedRun = $this->isDateLockedForEmployee($employee, $dateStr);
@@ -593,11 +595,12 @@ class AttendanceProcessingService
         ], true);
 
         // Approved Leave lookup covering $dateStr
+        $dateUpper = $this->dateUpperBound($dateStr);
         $approvedLeave = LeaveRequest::with('leaveType')
             ->where('employee_id', $employee->id)
             ->where('status', 'approved')
-            ->whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
+            ->where('start_date', '<=', $dateUpper)
+            ->where('end_date', '>=', $dateStr)
             ->first();
         $dayPortion = $approvedLeave?->day_portion ?? 'full_day';
 
@@ -1093,10 +1096,19 @@ class AttendanceProcessingService
      */
     private function resolveNightDiffWindow(?int $orgId): array
     {
-        if ($orgId && Schema::hasTable('payroll_policies')) {
-            $policy = PayrollPolicy::where('organization_id', $orgId)->where('is_default', true)->first();
-            if ($policy && $policy->night_diff_start && $policy->night_diff_end) {
-                return [$policy->night_diff_start, $policy->night_diff_end];
+        if ($orgId) {
+            $this->registerPolicyCacheListeners();
+            $orgVersion = (int) Cache::get("payroll_policy_v:org:{$orgId}", 0);
+            $cacheKey = "org_default_policy:{$orgId}:v{$orgVersion}";
+
+            $cached = Cache::remember($cacheKey, 300, function () use ($orgId) {
+                return PayrollPolicy::where('organization_id', $orgId)
+                    ->where('is_default', true)
+                    ->first() ?? false;
+            });
+
+            if ($cached instanceof PayrollPolicy && $cached->night_diff_start && $cached->night_diff_end) {
+                return [$cached->night_diff_start, $cached->night_diff_end];
             }
         }
 
@@ -1165,7 +1177,7 @@ class AttendanceProcessingService
     }
 
     /**
-     * Filter R2-only columns cleanly until M4 migrations add them, then persist.
+     * Persist attendance record changes.
      *
      * @param  array<string, mixed>  $data
      */
@@ -1175,23 +1187,6 @@ class AttendanceProcessingService
         ?AttendanceRecord $existing,
         array $data
     ): AttendanceRecord {
-        $r2Columns = [
-            'work_day_type',
-            'worked_minutes',
-            'undertime_minutes',
-            'overtime_minutes',
-            'approved_overtime_minutes',
-            'night_diff_minutes',
-            'is_anomaly',
-            'anomaly_type',
-        ];
-
-        foreach ($r2Columns as $col) {
-            if (array_key_exists($col, $data) && ! $this->hasAttendanceRecordColumn($col)) {
-                unset($data[$col]);
-            }
-        }
-
         $appTz = config('app.timezone', 'Asia/Manila');
         foreach (['first_clock_in', 'last_clock_out'] as $dtField) {
             if (isset($data[$dtField]) && $data[$dtField] instanceof \DateTimeInterface) {
@@ -1220,35 +1215,122 @@ class AttendanceProcessingService
         return $carbon->copy()->setTimezone($tz);
     }
 
-    private function hasAttendanceRecordColumn(string $column): bool
+    /**
+     * Return a driver-safe upper bound for DATE columns (handles SQLite 'Y-m-d 00:00:00' string casts).
+     */
+    private function dateUpperBound(string $dateStr): string
     {
-        $key = 'attendance_records.'.$column;
-        if (! array_key_exists($key, self::$columnExistsCache)) {
-            self::$columnExistsCache[$key] = Schema::hasColumn('attendance_records', $column);
+        return DB::getDriverName() === 'sqlite' ? "{$dateStr} 23:59:59" : $dateStr;
+    }
+
+    /**
+     * Preload FINALIZED/PAID payroll runs overlapping $dateStr and active compensation group mappings once
+     * so bulk jobs (DailyAttendanceFinalizerJob) evaluate date locks in O(1) memory with 0 per-employee SQL queries.
+     *
+     * @return array{
+     *     date: string,
+     *     org_wide_runs: array<int, PayrollRun>,
+     *     group_runs: array<string, PayrollRun>,
+     *     emp_group_map: array<int, int|null>
+     * }
+     */
+    public function preloadDateLockContext(string $dateStr): array
+    {
+        $dateUpper = $this->dateUpperBound($dateStr);
+
+        $lockedRuns = PayrollRun::query()
+            ->select(['id', 'organization_id', 'payroll_group_id', 'run_code', 'status'])
+            ->whereIn('status', [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID])
+            ->where('period_start', '<=', $dateUpper)
+            ->where('period_end', '>=', $dateStr)
+            ->get();
+
+        $orgWideRuns = [];
+        $groupRuns = [];
+
+        foreach ($lockedRuns as $run) {
+            $orgId = (int) $run->organization_id;
+            if ($run->payroll_group_id === null) {
+                $orgWideRuns[$orgId] ??= $run;
+            } else {
+                $key = "{$orgId}:".(int) $run->payroll_group_id;
+                $groupRuns[$key] ??= $run;
+            }
         }
 
-        return self::$columnExistsCache[$key];
+        $empGroupMap = [];
+        if (! empty($groupRuns)) {
+            $profiles = EmployeeCompensationProfile::query()
+                ->select(['id', 'employee_id', 'payroll_group_id', 'effective_from'])
+                ->where('is_active', true)
+                ->where('effective_from', '<=', $dateUpper)
+                ->where(function ($q) use ($dateStr) {
+                    $q->whereNull('effective_to')
+                        ->orWhere('effective_to', '>=', $dateStr);
+                })
+                ->orderByDesc('effective_from')
+                ->orderByDesc('id')
+                ->get();
+
+            foreach ($profiles as $profile) {
+                $empId = (int) $profile->employee_id;
+                if (! array_key_exists($empId, $empGroupMap)) {
+                    $empGroupMap[$empId] = $profile->payroll_group_id !== null
+                        ? (int) $profile->payroll_group_id
+                        : null;
+                }
+            }
+        }
+
+        return [
+            'date' => $dateStr,
+            'org_wide_runs' => $orgWideRuns,
+            'group_runs' => $groupRuns,
+            'emp_group_map' => $empGroupMap,
+        ];
     }
 
     /**
      * Check whether a work date is locked by a finalized/paid payroll run for the given employee.
+     * When $preloadedLockContext is supplied (from preloadDateLockContext), evaluates purely in memory.
+     *
+     * @param  array{date: string, org_wide_runs: array<int, PayrollRun>, group_runs: array<string, PayrollRun>, emp_group_map: array<int, int|null>}|null  $preloadedLockContext
      */
-    public function isDateLockedForEmployee(Employee $employee, string $dateStr): ?PayrollRun
+    public function isDateLockedForEmployee(Employee $employee, string $dateStr, ?array $preloadedLockContext = null): ?PayrollRun
     {
-        if (! Schema::hasTable('payroll_runs')) {
+        if ($preloadedLockContext !== null) {
+            if (! $employee->organization_id) {
+                return null;
+            }
+
+            $orgId = (int) $employee->organization_id;
+            if (isset($preloadedLockContext['org_wide_runs'][$orgId])) {
+                return $preloadedLockContext['org_wide_runs'][$orgId];
+            }
+
+            if (! empty($preloadedLockContext['group_runs'])) {
+                $groupId = $preloadedLockContext['emp_group_map'][$employee->id] ?? null;
+                if ($groupId !== null) {
+                    $key = "{$orgId}:{$groupId}";
+                    if (isset($preloadedLockContext['group_runs'][$key])) {
+                        return $preloadedLockContext['group_runs'][$key];
+                    }
+                }
+            }
+
             return null;
         }
 
-        if ($this->hasAttendanceRecordColumn('locked_by_payroll_run_id')) {
-            $lockedRunId = AttendanceRecord::where('employee_id', $employee->id)
-                ->whereDate('date', $dateStr)
-                ->value('locked_by_payroll_run_id');
+        $dateUpper = $this->dateUpperBound($dateStr);
 
-            if ($lockedRunId) {
-                $run = PayrollRun::find($lockedRunId);
-                if ($run && in_array($run->status, [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID], true)) {
-                    return $run;
-                }
+        $lockedRunId = AttendanceRecord::where('employee_id', $employee->id)
+            ->where('date', $dateStr)
+            ->value('locked_by_payroll_run_id');
+
+        if ($lockedRunId) {
+            $run = PayrollRun::find($lockedRunId);
+            if ($run && in_array($run->status, [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID], true)) {
+                return $run;
             }
         }
 
@@ -1256,35 +1338,37 @@ class AttendanceProcessingService
             return null;
         }
 
-        $groupId = null;
-        if (Schema::hasTable('employee_compensation_profiles')) {
-            $groupId = EmployeeCompensationProfile::where('employee_id', $employee->id)
-                ->where('is_active', true)
-                ->whereDate('effective_from', '<=', $dateStr)
-                ->where(function ($q) use ($dateStr) {
-                    $q->whereNull('effective_to')
-                        ->orWhereDate('effective_to', '>=', $dateStr);
-                })
-                ->orderByDesc('effective_from')
-                ->orderByDesc('id')
-                ->value('payroll_group_id');
-        }
-
-        $query = PayrollRun::where('organization_id', $employee->organization_id)
+        $overlappingRuns = PayrollRun::where('organization_id', $employee->organization_id)
             ->whereIn('status', [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID])
-            ->whereDate('period_start', '<=', $dateStr)
-            ->whereDate('period_end', '>=', $dateStr);
+            ->where('period_start', '<=', $dateUpper)
+            ->where('period_end', '>=', $dateStr)
+            ->get();
 
-        if ($groupId) {
-            $query->where(function ($q) use ($groupId) {
-                $q->where('payroll_group_id', (int) $groupId)
-                    ->orWhereNull('payroll_group_id');
-            });
-        } else {
-            $query->whereNull('payroll_group_id');
+        if ($overlappingRuns->isEmpty()) {
+            return null;
         }
 
-        return $query->first();
+        $orgWideRun = $overlappingRuns->first(fn (PayrollRun $r) => $r->payroll_group_id === null);
+        if ($orgWideRun) {
+            return $orgWideRun;
+        }
+
+        $groupId = EmployeeCompensationProfile::where('employee_id', $employee->id)
+            ->where('is_active', true)
+            ->where('effective_from', '<=', $dateUpper)
+            ->where(function ($q) use ($dateStr) {
+                $q->whereNull('effective_to')
+                    ->orWhere('effective_to', '>=', $dateStr);
+            })
+            ->orderByDesc('effective_from')
+            ->orderByDesc('id')
+            ->value('payroll_group_id');
+
+        if (! $groupId) {
+            return null;
+        }
+
+        return $overlappingRuns->first(fn (PayrollRun $r) => (int) $r->payroll_group_id === (int) $groupId);
     }
 
     /**
@@ -1299,24 +1383,104 @@ class AttendanceProcessingService
     }
 
     /**
+     * Invalidate cached employee policy resolution in O(1) via version counter.
+     */
+    public static function invalidateEmployeePolicyCache(int $employeeId): void
+    {
+        try {
+            Cache::increment("payroll_policy_v:emp:{$employeeId}");
+        } catch (\Throwable) {
+            // Ignore cache errors
+        }
+    }
+
+    /**
+     * Invalidate cached organization payroll policies in O(1) via version counter.
+     */
+    public static function invalidateOrgPolicyCache(int $organizationId): void
+    {
+        try {
+            Cache::increment("payroll_policy_v:org:{$organizationId}");
+        } catch (\Throwable) {
+            // Ignore cache errors
+        }
+    }
+
+    /**
+     * Attach lightweight per-dispatcher model listeners so policy/profile mutations automatically invalidate cache.
+     */
+    private function registerPolicyCacheListeners(): void
+    {
+        $dispatcher = PayrollPolicy::getEventDispatcher();
+        if (! $dispatcher) {
+            return;
+        }
+
+        $dispatcherId = spl_object_id($dispatcher);
+        if (self::$policyListenerDispatcherId === $dispatcherId) {
+            return;
+        }
+
+        self::$policyListenerDispatcherId = $dispatcherId;
+
+        PayrollPolicy::saved(function (PayrollPolicy $policy): void {
+            if ($policy->organization_id) {
+                self::invalidateOrgPolicyCache((int) $policy->organization_id);
+            }
+        });
+        PayrollPolicy::deleted(function (PayrollPolicy $policy): void {
+            if ($policy->organization_id) {
+                self::invalidateOrgPolicyCache((int) $policy->organization_id);
+            }
+        });
+
+        PayrollGroup::saved(function (PayrollGroup $group): void {
+            if ($group->organization_id) {
+                self::invalidateOrgPolicyCache((int) $group->organization_id);
+            }
+        });
+        PayrollGroup::deleted(function (PayrollGroup $group): void {
+            if ($group->organization_id) {
+                self::invalidateOrgPolicyCache((int) $group->organization_id);
+            }
+        });
+
+        EmployeeCompensationProfile::saved(function (EmployeeCompensationProfile $profile): void {
+            if ($profile->employee_id) {
+                self::invalidateEmployeePolicyCache((int) $profile->employee_id);
+            }
+        });
+        EmployeeCompensationProfile::deleted(function (EmployeeCompensationProfile $profile): void {
+            if ($profile->employee_id) {
+                self::invalidateEmployeePolicyCache((int) $profile->employee_id);
+            }
+        });
+    }
+
+    /**
      * Resolve effective PayrollPolicy for an employee (via PayrollGroup first, else organization default).
+     * Cached in Redis/memory with versioned O(1) invalidation (Perf Task 8.2).
      */
     public function resolveEmployeePolicy(Employee $employee, ?string $dateStr = null): ?PayrollPolicy
     {
-        if (! Schema::hasTable('payroll_policies')) {
-            return null;
-        }
+        $this->registerPolicyCacheListeners();
 
         $dateStr ??= Carbon::today()->toDateString();
+        $orgId = $employee->organization_id ? (int) $employee->organization_id : 0;
+        $orgVersion = $orgId > 0 ? (int) Cache::get("payroll_policy_v:org:{$orgId}", 0) : 0;
+        $empVersion = (int) Cache::get("payroll_policy_v:emp:{$employee->id}", 0);
+        $cacheKey = "emp_policy:{$employee->id}:o{$orgVersion}:e{$empVersion}:{$dateStr}";
 
-        if (Schema::hasTable('employee_compensation_profiles')) {
+        $cached = Cache::remember($cacheKey, 300, function () use ($employee, $dateStr) {
+            $dateUpper = $this->dateUpperBound($dateStr);
+
             $profile = EmployeeCompensationProfile::with('payrollGroup.policy')
                 ->where('employee_id', $employee->id)
                 ->where('is_active', true)
-                ->whereDate('effective_from', '<=', $dateStr)
+                ->where('effective_from', '<=', $dateUpper)
                 ->where(function ($q) use ($dateStr) {
                     $q->whereNull('effective_to')
-                        ->orWhereDate('effective_to', '>=', $dateStr);
+                        ->orWhere('effective_to', '>=', $dateStr);
                 })
                 ->orderByDesc('effective_from')
                 ->orderByDesc('id')
@@ -1325,15 +1489,17 @@ class AttendanceProcessingService
             if ($profile?->payrollGroup?->policy) {
                 return $profile->payrollGroup->policy;
             }
-        }
 
-        if (! $employee->organization_id) {
-            return null;
-        }
+            if (! $employee->organization_id) {
+                return false;
+            }
 
-        return PayrollPolicy::where('organization_id', $employee->organization_id)
-            ->where('is_default', true)
-            ->first();
+            return PayrollPolicy::where('organization_id', $employee->organization_id)
+                ->where('is_default', true)
+                ->first() ?? false;
+        });
+
+        return $cached instanceof PayrollPolicy ? $cached : null;
     }
 
     private function resolveApprovedOvertimeMinutes(Employee $employee, string $dateStr, int $overtimeMinutes): int
@@ -1349,12 +1515,8 @@ class AttendanceProcessingService
             return $overtimeMinutes;
         }
 
-        if (! Schema::hasTable('overtime_requests')) {
-            return 0;
-        }
-
         $approvedSum = (int) OvertimeRequest::where('employee_id', $employee->id)
-            ->whereDate('work_date', $dateStr)
+            ->where('work_date', $dateStr)
             ->where('status', 'approved')
             ->selectRaw('COALESCE(SUM(COALESCE(approved_minutes, requested_minutes)), 0) as total_min')
             ->value('total_min');
@@ -1370,7 +1532,7 @@ class AttendanceProcessingService
     ): void {
         Log::warning("Late biometric telemetry punch blocked on locked period {$workDateStr} (Run {$lockedRun->run_code}) for employee #{$employee->id}");
 
-        if (Schema::hasTable('payroll_adjustments') && $employee->organization_id) {
+        if ($employee->organization_id) {
             PayrollAdjustment::create([
                 'organization_id' => $employee->organization_id,
                 'employee_id' => $employee->id,

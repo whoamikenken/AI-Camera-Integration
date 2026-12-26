@@ -170,7 +170,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="vis_first_name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">First Name *</label>
                         <input
@@ -195,7 +195,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="vis_company" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Company / Organization</label>
                         <input
@@ -216,7 +216,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="vis_email" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Email Address (Optional)</label>
                         <input
@@ -255,7 +255,7 @@
                     </select>
                 </div>
 
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="vis_purpose" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Visit Purpose</label>
                         <select
@@ -330,9 +330,9 @@
                                 : 'Attach a clear frontal face photo to sync into the AI IP camera temporary whitelist via the Sync Outbox Queue.' }}
                         </p>
                         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-                            <label for="vis_photo_upload" class="px-3 py-1.5 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-400 dark:hover:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors">
+                            <label for="vis_photo_upload" class="px-3 py-1.5 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-400 dark:hover:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2 dark:focus-within:ring-offset-slate-900">
                                 <span>📁 Upload Photo</span>
-                                <input id="vis_photo_upload" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" @change="handleFileUpload" />
+                                <input id="vis_photo_upload" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="handleFileUpload" />
                             </label>
                             <button
                                 v-if="hasWebcamSupport"
@@ -377,7 +377,7 @@
                     </div>
                     <div v-if="loadingSnaps" class="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">Loading recent stranger snaps...</div>
                     <div v-else-if="recentStrangerSnaps.length === 0" class="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">No recent stranger snapshots found.</div>
-                    <div v-else class="grid grid-cols-4 gap-2.5">
+                    <div v-else class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         <button
                             v-for="snap in recentStrangerSnaps"
                             :key="snap.id"

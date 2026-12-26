@@ -22,6 +22,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class ProcessTelemetryPacketJob implements ShouldQueue
@@ -120,44 +121,80 @@ class ProcessTelemetryPacketJob implements ShouldQueue
             : (isset($info['CustomizeID']) && is_numeric($info['CustomizeID']) ? (int) $info['CustomizeID'] : null);
 
         // Resolve visitor & active visit if this customize_id belongs to a temporary visitor whitelist
+        // Perf Task 8.3: Cache customize_id => [personnel_id, visitor_id] and avoid SELECT * (photo_base64)
         $linkedVisit = null;
         $linkedVisitorId = null;
         if ($customizeId) {
-            if ($customizeId >= VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET) {
-                $derivedVisitId = $customizeId - VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET;
-                $linkedVisit = Visit::with('visitor')->find($derivedVisitId);
-            }
+            $cacheKey = "telemetry_visitor_lookup:{$customizeId}";
+            $cachedLookup = Cache::get($cacheKey);
 
-            if (!$linkedVisit) {
-                $personnel = Personnel::where('customize_id', $customizeId)->first();
-                if ($personnel) {
-                    $linkedVisit = Visit::with('visitor')
-                        ->where('personnel_id', $personnel->id)
-                        ->latest('id')
-                        ->first();
-                }
-            }
+            if (is_array($cachedLookup)) {
+                $cachedVisitorId = $cachedLookup['visitor_id'] ?? null;
+                $cachedPersonnelId = $cachedLookup['personnel_id'] ?? null;
 
-            if (!$linkedVisit) {
-                $visitorMatch = Visitor::where('camera_person_sn', (string) $customizeId)->first();
-                if ($visitorMatch) {
-                    $linkedVisitorId = $visitorMatch->id;
-                    $linkedVisit = Visit::with(['visitor', 'host'])
-                        ->where('visitor_id', $visitorMatch->id)
-                        ->whereIn('status', ['checked_in', 'overstayed'])
-                        ->latest('id')
-                        ->first()
-                        ?? Visit::with(['visitor', 'host'])
-                            ->where('visitor_id', $visitorMatch->id)
-                            ->where('status', 'expected')
+                if ($cachedVisitorId !== null) {
+                    if ($customizeId >= VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET) {
+                        $derivedVisitId = $customizeId - VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET;
+                        $linkedVisit = Visit::with(['visitor', 'host'])->find($derivedVisitId);
+                    }
+
+                    if (!$linkedVisit && $cachedPersonnelId) {
+                        $linkedVisit = Visit::with(['visitor', 'host'])
+                            ->where('personnel_id', $cachedPersonnelId)
                             ->latest('id')
-                            ->first()
-                        ?? Visit::with(['visitor', 'host'])->where('visitor_id', $visitorMatch->id)->latest('id')->first();
-                }
-            }
+                            ->first();
+                    }
 
-            if ($linkedVisit) {
-                $linkedVisitorId = $linkedVisit->visitor_id;
+                    if (!$linkedVisit) {
+                        $linkedVisit = Visit::with(['visitor', 'host'])
+                            ->where('visitor_id', $cachedVisitorId)
+                            ->orderByRaw("CASE WHEN status IN ('checked_in', 'overstayed') THEN 0 WHEN status = 'expected' THEN 1 ELSE 2 END, id DESC")
+                            ->first();
+                    }
+
+                    $linkedVisitorId = $linkedVisit?->visitor_id ?? (int) $cachedVisitorId;
+                }
+            } else {
+                $personnel = null;
+
+                if ($customizeId >= VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET) {
+                    $derivedVisitId = $customizeId - VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET;
+                    $linkedVisit = Visit::with(['visitor', 'host'])->find($derivedVisitId);
+                }
+
+                if (!$linkedVisit) {
+                    $personnel = Personnel::select(['id', 'customize_id', 'name'])
+                        ->where('customize_id', $customizeId)
+                        ->first();
+                    if ($personnel) {
+                        $linkedVisit = Visit::with(['visitor', 'host'])
+                            ->where('personnel_id', $personnel->id)
+                            ->latest('id')
+                            ->first();
+                    }
+                }
+
+                if (!$linkedVisit) {
+                    $visitorId = Visitor::where('camera_person_sn', (string) $customizeId)->value('id');
+                    if ($visitorId) {
+                        $linkedVisitorId = (int) $visitorId;
+                        $linkedVisit = Visit::with(['visitor', 'host'])
+                            ->where('visitor_id', $linkedVisitorId)
+                            ->orderByRaw("CASE WHEN status IN ('checked_in', 'overstayed') THEN 0 WHEN status = 'expected' THEN 1 ELSE 2 END, id DESC")
+                            ->first();
+                    }
+                }
+
+                if ($linkedVisit) {
+                    $linkedVisitorId = $linkedVisit->visitor_id;
+                }
+
+                if ($linkedVisitorId !== null || $customizeId < VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET) {
+                    Cache::put($cacheKey, [
+                        'personnel_id' => $personnel?->id ?? $linkedVisit?->personnel_id,
+                        'visitor_id' => $linkedVisitorId,
+                    ], 300);
+                }
             }
         }
 
@@ -206,7 +243,7 @@ class ProcessTelemetryPacketJob implements ShouldQueue
             if ($log->verify_status === 1 && $linkedVisit) {
                 $linkedVisit->loadMissing('visitor', 'host');
                 $visitorName = $linkedVisit->visitor?->name ?? $personName ?? "Visitor #{$linkedVisit->id}";
-                $device = Device::where('device_id', $this->deviceId)->first();
+                $device = $this->deviceId ? Device::findCachedByDeviceId($this->deviceId) : null;
                 $deviceName = $device?->name ?? $this->deviceId;
 
                 if ($linkedVisit->status === 'expected' && (!$linkedVisit->expected_arrival || $linkedVisit->expected_arrival->isSameDay($capturedAt))) {
@@ -260,7 +297,7 @@ class ProcessTelemetryPacketJob implements ShouldQueue
                     }
                 }
             } elseif ($log->verify_status === 2) {
-                $deviceName = Device::where('device_id', $this->deviceId)->value('name') ?? $this->deviceId;
+                $deviceName = ($this->deviceId ? Device::findCachedByDeviceId($this->deviceId)?->name : null) ?? $this->deviceId;
                 $who = $log->person_name ?: ($log->customize_id ? "ID #{$log->customize_id}" : 'Visitor');
                 NotificationService::notifyRolesThrottled(
                     "denied:{$this->deviceId}:" . ($log->customize_id ?? $linkedVisitorId),
@@ -277,7 +314,7 @@ class ProcessTelemetryPacketJob implements ShouldQueue
         } elseif ($log->verify_status === 1) {
             \App\Jobs\ProcessAttendancePunchJob::dispatch($log);
         } elseif ($log->verify_status === 2) {
-            $deviceName = Device::where('device_id', $this->deviceId)->value('name') ?? $this->deviceId;
+            $deviceName = ($this->deviceId ? Device::findCachedByDeviceId($this->deviceId)?->name : null) ?? $this->deviceId;
             $who = $log->person_name ?: ($log->customize_id ? "ID #{$log->customize_id}" : 'Unknown person');
             NotificationService::notifyRolesThrottled(
                 "denied:{$this->deviceId}:" . ($log->customize_id ?? $who),
@@ -338,7 +375,7 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
         broadcast(new StrangerSnapReceived($snap));
 
-        $deviceName = Device::where('device_id', $this->deviceId)->value('name') ?? $this->deviceId;
+        $deviceName = ($this->deviceId ? Device::findCachedByDeviceId($this->deviceId)?->name : null) ?? $this->deviceId;
         NotificationService::notifyRolesThrottled(
             "stranger_snap:{$this->deviceId}",
             30,
@@ -509,7 +546,7 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
         broadcast(new DeviceAlertReceived($alert));
 
-        $device = Device::where('device_id', $this->deviceId)->first();
+        $device = $this->deviceId ? Device::findCachedByDeviceId($this->deviceId) : null;
         $deviceName = $device?->name ?? $this->deviceId;
         NotificationService::notifyRoles(
             ['super-admin', 'admin', 'security'],
