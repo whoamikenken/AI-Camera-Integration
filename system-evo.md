@@ -1,327 +1,180 @@
 # Architecture & Feature Recommendation Report
-**Domain / Module Evaluated:** `Core Biometric Platform & Edge Vision Hub (app/, routes/api.php, resources/js/)`
+**Domain / Module Evaluated:** `Intelligent AI Camera Hub — Full-Stack Platform (app/, routes/, database/, resources/js/)`
 
 ---
 
-## Executive Architectural Assessment
+## Baseline Assessment
 
-The **Intelligent AI Camera Hub** has established a solid architectural foundation:
-- **Pure WAN MQTT Infrastructure**: Clean separation of uplink telemetry streams (`mqtt/face/{DeviceID}/Rec`, `Snap`, `heartbeat`) and downlink commands (`mqtt/face/{DeviceID}`).
-- **Real-Time Edge Synchronization**: Asynchronous event dispatching (`AccessLogReceived`, `AttendancePunchReceived`) bridging vision telemetry into attendance records and Laravel Reverb WebSockets.
-- **Enterprise Domain Breadth**: Role-based access control (RBAC), multi-location organizations, shifts with overnight support, visitor credentials, and audit trails.
+This codebase already includes Milestones M1–M6, asynchronous HTTP/MQTT telemetry ingestion (`ProcessTelemetryPacketJob`), a full **Payroll Run & Ledger Engine** (`PayrollPolicy`, `PayrollGroup`, `CompensationProfile`, `PayComponent`, `PayrollAdjustment`, `PayrollRun` lifecycle, PDF `Payslip`, `PayrollStatutorySeeder`), **Overtime Requests**, **External Notification Channels** (Discord, Telegram, Slack, Teams, Webhook), **Verified Admin Bots** (Telegram, Discord, Viber), **WAN Reverse Polling**, and scheduled `DailyAttendanceFinalizerJob` / `ReapExpiredDeviceCommandsJob`.
 
-However, as the system transitions from a single-facility pilot to a multi-site enterprise platform, three critical technical horizons require strategic evolution:
-1. **Business Logic Completeness**: Introducing zone-based device access controls, closing gaps in entity lifecycle states (leave cancellation, visitor no-shows), and enabling outbound webhook integrations.
-2. **Developer Experience (DX) & Testability**: Eliminating production environment checks (`app()->environment('testing')`), introducing Eloquent Model Factories, and extracting monolithic controller logic into Form Requests and Domain Actions.
-3. **High-Throughput Scaling**: Decoupling synchronous Base64 image decoding from the single-threaded MQTT listener and replacing synchronous blocking downlink polling with an asynchronous Command Correlator pattern.
+The proposals and tasks below target the highest-leverage **remaining** business, compliance, security, and DX gaps.
 
 ---
 
 ## High-Leverage Feature Proposals
 
-| Feature Proposal | Business Impact | Engineering Effort | Priority Matrix |
-| :--- | :--- | :--- | :--- |
-| **1. Access Control Groups & Zone-Based Dispatching** | High | Low–Medium | **High Impact / Low Effort** |
-| **2. Resilient Domain Lifecycle State Machines (Leaves & Visits)** | High | Low | **High Impact / Low Effort** |
-| **3. Outbound Webhook Subscriptions & SIEM/HRMS Integration** | High | Medium | **High Impact / Medium Effort** |
-| **4. Real-Time Emergency Muster Roster & Facility Lockdown** | High | Low | **High Impact / Low Effort** |
-| **5. Bulk Workforce Operations & Fleet Provisioning Campaigns** | Medium | Low | **Medium Impact / Low Effort** |
+| Rank | Feature Proposal | Business Impact | Engineering Effort | Impact vs. Effort Matrix | Complexity |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **1** | **Automated Employee Offboarding & Biometric Revocation Workflow** | High | Low | **High Impact / Low Effort** | `S` |
+| **2** | **Payroll Disbursement Exports & Automated Batch Payslip Distribution** | High | Low–Medium | **High Impact / Low Effort** | `M` |
+| **3** | **Real-Time Emergency Muster Roster & Facility Lockdown** | High | Low | **High Impact / Low Effort** | `S` |
+| **4** | **Overtime Request Cancellation & Self-Service Lifecycle Parity** | Medium–High | Low | **High Impact / Low Effort** | `S` |
+| **5** | **Hardened Outbound Webhook Engine (HMAC, Delivery Ledger, Replay & Tenant Isolation)** | High | Medium | **High Impact / Medium Effort** | `M` |
+| **6** | **Biometric Data Retention, Scheduled Pruning & Consent Compliance Engine** | High | Medium | **High Impact / Medium Effort** | `M` |
+| **7** | **Time-Windowed Access Schedules (Activating `schedule_rule_id`)** | Medium–High | Medium | **Medium Impact / Medium Effort** | `M` |
 
 ---
 
-### Feature 1: Granular Access Control Groups & Zone-Based Biometric Dispatching
-**Impact vs. Effort:** High Impact / Low Effort
+### Feature 1: Automated Employee Offboarding & Biometric Revocation Workflow
+**Impact vs. Effort:** High Impact / Low Effort | **Complexity:** `S`
 
 - **Value Proposition:**
-  Currently, any personnel creation, photo update, or deletion automatically broadcasts to **every active camera** across the entire database via `SyncPersonnelJob` (`Device::where('is_active', true)->get()`). In enterprise environments with multiple branches, buildings, or restricted zones (e.g., server rooms, executive suites), syncing all personnel to all edge cameras:
-  1. Overflows edge hardware onboard face capacity (typically 10,000–50,000 face templates).
-  2. Violates physical access segmentation (a warehouse worker should not have biometric access to the data center).
-  3. Causes network and broker congestion by dispatching redundant MQTT commands.
-
+  Transitioning an employee's `employment_status` to `terminated`, `resigned`, or `suspended` (or passing `date_of_leaving`) currently does **not** revoke their facial template from edge cameras, deactivate their `User` account, or revoke Sanctum tokens. `EmployeeObserver::saved()` only clears the `emp_custom_id` cache, while biometric removal only fires on `deleting()`—which also destructively wipes `attendance_punches` and `attendance_records`, breaking payroll/audit history. Furthermore, `Personnel` does not use the `Auditable` trait, leaving biometric photo and whitelist/blacklist changes unlogged.
 - **Domain Fit:**
-  The schema already defines `devices.location_id`, `devices.department_ids`, and `devices.device_role`. Introducing an explicit **Access Group** domain cleanly links `personnel` (and employees/visitors) to specific target devices or zones without altering core MQTT communication primitives.
-
-- **System Blueprint:**
-  - **Data Layer:**
-    - Migration `create_access_groups_table`: `id`, `organization_id`, `name`, `code`, `description`, `is_active`, `timestamps`.
-    - Pivot `access_group_device`: `access_group_id`, `device_id`.
-    - Pivot `access_group_personnel`: `access_group_id`, `personnel_id`, `schedule_rule_id` (optional shift/time rule).
-    - Pivot `access_group_department`: `access_group_id`, `department_id` (auto-grants access based on department membership).
-  - **Logic / Services:**
-    - `App\Services\AccessControlService`: Resolves authorized devices for any given personnel or employee:
-      ```php
-      public function getAuthorizedDevicesForPersonnel(Personnel $personnel): Collection
-      ```
-    - Update `App\Jobs\SyncPersonnelJob`: Refactor target resolution from `Device::where('is_active', true)` to `AccessControlService::getAuthorizedDevicesForPersonnel($personnel)`.
-    - Event `AccessGroupMembersChanged`: Dispatches diff sync jobs (adds to newly assigned cameras, removes from unassigned cameras).
-  - **API / UI Surfaces:**
-    - Routes:
-      - `GET|POST /api/access-groups`
-      - `GET|PUT|DELETE /api/access-groups/{accessGroup}`
-      - `POST /api/access-groups/{accessGroup}/sync-now`
-    - UI: `AccessGroupManager.vue` in settings/security console allowing matrix assignment of departments/employees to device zones.
-- **Implementation Complexity:** `M`
+  `Employee` already links `personnel_id`, `user_id`, `employment_status`, and `date_of_leaving`, and `AccessControlService` / `SyncPersonnelJob` already support targeted device deletions.
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Add migration for `revoked_at` (nullable timestamp) and `revocation_reason` (nullable string) on `personnel`.
+  - [ ] **Auditability:** Add `use Auditable;` to `app/Models/Personnel.php` (excluding `photo_base64` from audit diffs).
+  - [ ] **Service:** Create `App\Services\EmployeeOffboardingService` to atomically update `Employee` status, set `users.is_active = false`, revoke Sanctum tokens, detach `AccessGroup` memberships, dispatch `SyncPersonnelJob::dispatch($personnel, 'DELETE')`, and preserve `attendance_punches`, `attendance_records`, `payroll_items`, and `access_logs`.
+  - [ ] **Observer Fix:** Remove destructive `attendance_punches` / `attendance_records` deletion from `app/Observers/EmployeeObserver.php` (`deleting()`).
+  - [ ] **Scheduled Job:** Create `App\Jobs\ProcessScheduledOffboardingsJob` and register it daily at `00:05` in `routes/console.php` for employees reaching `date_of_leaving`.
+  - [ ] **API & UI:** Add `POST /api/employees/{id}/offboard` and `POST /api/employees/{id}/rehire`; add Offboarding modal with revocation checklist (tokens revoked, edge camera deletion `SyncTask` status) in Employee Directory.
 
 ---
 
-### Feature 2: Resilient Domain Lifecycle State Machines (Leaves, Regularizations & Visits)
-**Impact vs. Effort:** High Impact / Low Effort
+### Feature 2: Payroll Disbursement Exports & Automated Batch Payslip Distribution
+**Impact vs. Effort:** High Impact / Low Effort | **Complexity:** `M`
 
 - **Value Proposition:**
-  Closes critical lifecycle dead-ends across self-service and visitor workflows:
-  1. **Leave Cancellation Flow**: Currently, an approved leave cannot be cancelled. When plans change, employees or HR cannot revoke an approved request, leaving the employee's leave balance deducted and daily attendance marked as `'on_leave'`.
-  2. **Regularization Escalation & Withdrawal**: Employees cannot cancel misfiled regularization requests before manager review.
-  3. **Visitor No-Show & Overstay States**: Pre-registered visits (`Visit`) currently only support `expected -> checked_in -> checked_out`. Abandoned visits remain in `status = 'expected'` forever, while visitors who never check out remain active in `checked_in` without automated security flags.
-
+  `PayrollRunController` drives runs through `draft -> computed -> reviewed -> approved -> finalized -> paid`, and `PayslipController` renders individual PDFs via `barryvdh/laravel-dompdf`. However, employees must manually log in to download payslips, and HR lacks bank credit upload files and monthly government statutory remittance reports.
 - **Domain Fit:**
-  Extends existing `LeaveService`, `RegularizationController`, and `VisitorSyncService` without introducing new architectural layers.
-
-- **System Blueprint:**
-  - **Data Layer:**
-    - Migration: Expand enum/string checks for `leave_requests.status` (`cancelled`), `visits.status` (`cancelled`, `no_show`, `overstayed`), and add `cancellation_reason`, `cancelled_by`, `cancelled_at` columns.
-    - Add `expected_departure` constraint and `overstay_alerted_at` timestamp on `visits`.
-  - **Logic / Services:**
-    - `LeaveService::cancelLeaveRequest(LeaveRequest $request, User $user, string $reason)`:
-      - Validates state transition (`pending -> cancelled` or `approved -> cancelled`).
-      - Atomically reverses `LeaveBalance`: restores `used` or `pending` days via database transaction.
-      - Reverts corresponding `AttendanceRecord` statuses and triggers recalculation via `AttendanceProcessingService::processDay()`.
-    - `VisitorSyncService::cancelVisit(Visit $visit)`: Marks visit `cancelled`.
-    - Scheduled Job `DetectOverstayVisitorsJob` (runs every 15 minutes): Flags visits where `now() > expected_departure` without checkout, firing `DeviceAlert` and security notifications.
-    - Scheduled Job `ExpireNoShowVisitsJob` (runs at midnight): Transitions remaining `expected` visits from previous days to `no_show`.
-  - **API / UI Surfaces:**
-    - Routes:
-      - `POST /api/leave-requests/{id}/cancel`
-      - `POST /api/regularization-requests/{id}/cancel`
-      - `POST /api/visits/{id}/cancel`
-      - `GET /api/visits/overstayed`
-    - UI: "Cancel Request" buttons in `LeaveApprovalQueue.vue` / `SelfServicePortal.vue`; Overstay badge alerts on `VisitorDashboard.vue`.
-- **Implementation Complexity:** `S`
+  Directly builds on `PayrollRun`, `PayrollItem`, `PayslipPdfService`, `phpoffice/phpspreadsheet`, `PayrollStatutorySeeder`, and the existing `BotController` / Mail infrastructure.
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Add migration for `bank_name`, `bank_account_number` (encrypted cast), `bank_account_name`, and statutory IDs on `employee_compensation_profiles` (or `employees`); add `distributed_at` and `distribution_channel` to `payslips`.
+  - [ ] **Batch Distribution Job:** Create `App\Jobs\DistributePayrollPayslipsJob` to fan out queued email / Telegram / Viber payslip deliveries with optional PDF password protection and record `payslips.distributed_at`.
+  - [ ] **Disbursement & Statutory Exports:** Create `App\Services\PayrollDisbursementExportService` to generate bank disbursement CSV/XLSX files (`generic`, `bdo`, `bpi`) and monthly statutory remittance schedules (SSS, PhilHealth, Pag-IBIG, withholding tax) from finalized `PayrollRun` items.
+  - [ ] **API & UI:** Add `POST /api/payroll/runs/{id}/distribute-payslips`, `GET /api/payroll/runs/{id}/export/bank-disbursement`, and `GET /api/payroll/reports/statutory-remittance`; expose actions on the finalized `PayrollRun` detail view.
 
 ---
 
-### Feature 3: Outbound Webhook Subscriptions & SIEM/HRMS Integration
-**Impact vs. Effort:** High Impact / Medium Effort
+### Feature 3: Real-Time Emergency Muster Roster & Facility Lockdown
+**Impact vs. Effort:** High Impact / Low Effort | **Complexity:** `S`
 
 - **Value Proposition:**
-  The platform currently accepts *inbound* webhooks (`HttpWebhookController`), but offers no *outbound* mechanism for external corporate systems (Slack/Teams security channels, SIEM/SOC platforms, Workday/SAP HRMS, building turnstile controllers) to subscribe to real-time security alerts or attendance milestones.
-
+  During fires, earthquakes, or security incidents, safety marshals need a live, site-scoped headcount of all employees and visitors currently inside a facility, emergency door release/lockdown commands, and instant alert broadcast to security teams.
 - **Domain Fit:**
-  Complements the existing internal event architecture (`AccessLogReceived`, `DeviceAlertReceived`, `AttendancePunchReceived`, `VisitorCheckedIn`).
-
-- **System Blueprint:**
-  - **Data Layer:**
-    - Migration `create_webhook_subscriptions_table`: `id`, `name`, `target_url`, `secret_key` (HMAC signing), `events` (JSON array, e.g. `['alert.stranger', 'attendance.punch', 'visitor.checkin']`), `is_active`, `failure_count`, `last_dispatched_at`, `timestamps`.
-    - Migration `create_webhook_deliveries_table`: `id`, `webhook_subscription_id`, `event_type`, `payload` (JSON), `response_status`, `response_body`, `duration_ms`, `attempts`, `status` (`success`, `failed`), `created_at`.
-  - **Logic / Services:**
-    - Service `App\Services\WebhookDispatcherService`: Formulates signed payloads (`X-Hub-Signature-256: sha256=...`) and dispatches queued jobs.
-    - Job `App\Jobs\DispatchWebhookDeliveryJob`: Performs HTTP POST with exponential backoff and timeout guards; auto-disables endpoints after consecutive failures.
-    - Event Subscriber `App\Listeners\WebhookEventSubscriber`: Listens to domain events and dispatches delivery jobs.
-  - **API / UI Surfaces:**
-    - Routes:
-      - `GET|POST /api/webhook-subscriptions`
-      - `GET|PUT|DELETE /api/webhook-subscriptions/{subscription}`
-      - `POST /api/webhook-subscriptions/{subscription}/test-ping`
-      - `GET /api/webhook-subscriptions/{subscription}/deliveries`
-    - UI: New tab in System Settings (`WebhookSettings.vue`) with payload testing, secret generation, and delivery logs.
-- **Implementation Complexity:** `M`
+  Aggregates existing directional `AttendancePunch` records (`direction = 'in' | 'out'`), active `Visit` records (`status = 'checked_in'`), `Location` hierarchy, `BulkDeviceCampaignJob`, and the existing Verified Admin Bots (Telegram/Discord/Viber).
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Add migrations for `emergency_events` (`id`, `organization_id`, `location_id`, `triggered_by`, `type`, `status`, `triggered_at`, `resolved_at`, `timestamps`) and `muster_checkins` (`id`, `emergency_event_id`, `subject_type`, `subject_id`, `status`, `accounted_by`, `accounted_at`).
+  - [ ] **Service & Events:** Create `App\Services\MusterRosterService` (live on-premises headcount per `location_id` + PDF/CSV export via `barryvdh/laravel-dompdf`), `App\Events\EmergencyAlertBroadcasted` (Reverb), and high-priority dispatch to verified Telegram/Discord/Viber admin bots.
+  - [ ] **API & UI:** Add `GET /api/emergency/muster-roster`, `GET /api/emergency/muster-roster/export`, `POST /api/emergency/events`, `PUT /api/emergency/events/{id}/resolve`, and `PATCH /api/emergency/events/{id}/muster/{subjectId}`; build mobile-first `MusterRosterView.vue` with tap-to-account check-off.
 
 ---
 
-### Feature 4: Real-Time Emergency Muster Roster & Facility Lockdown
-**Impact vs. Effort:** High Impact / Low Effort
+### Feature 4: Overtime Request Cancellation & Self-Service Lifecycle Parity
+**Impact vs. Effort:** High Impact / Low Effort | **Complexity:** `S`
 
 - **Value Proposition:**
-  In fire, disaster, or critical security incidents, safety officers need an immediate, live list of all personnel and visitors currently inside a building or site, combined with the capability to execute an emergency door release or lockdown.
-
+  `OvertimeRequestController` only supports `store`, `approve`, and `reject`. Unlike `LeaveRequest` and `RegularizationRequest`, employees and HR cannot cancel a pending or approved overtime request.
 - **Domain Fit:**
-  The system already tracks directional punches (`direction = 'in' | 'out'`) and active visits (`Visit::where('status', 'checked_in')`). Aggregating who is on-premises by location is a direct extension of existing data.
-
-- **System Blueprint:**
-  - **Data Layer:**
-    - Migration: Add `last_known_location_id` and `current_presence_status` (`inside`, `outside`, `unknown`) cache fields or query `attendance_records` / `attendance_punches`.
-    - Table `emergency_events`: `id`, `location_id`, `triggered_by`, `type` (`evacuation`, `lockdown`), `status` (`active`, `resolved`), `created_at`, `resolved_at`.
-  - **Logic / Services:**
-    - Service `App\Services\MusterRosterService`:
-      - Compiles real-time headcount by site/zone: Employees with last punch `in` without subsequent `out` on current work date + visitors currently `checked_in`.
-      - Exports instantaneous mobile-friendly PDF/print muster roll.
-    - Downlink Dispatcher: Sends MQTT open/lock commands to all perimeter cameras/relays in emergency mode.
-  - **API / UI Surfaces:**
-    - Routes:
-      - `GET /api/emergency/muster-roster?location_id={id}`
-      - `GET /api/emergency/muster-roster/export`
-      - `POST /api/emergency/trigger-lockdown`
-      - `POST /api/emergency/resolve-lockdown`
-    - UI: High-contrast, mobile-responsive `MusterRosterView.vue` accessible via security role with check-off accounting for evacuated personnel.
-- **Implementation Complexity:** `S`
+  Directly extends `app/Http/Controllers/OvertimeRequestController.php` and reuses `AttendanceProcessingService::assertDateNotLockedForEmployee()` and `recalculateDailyAttendance()`.
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Add migration allowing `cancelled` status on `overtime_requests` plus `cancelled_by`, `cancelled_at`, and `cancellation_reason` columns.
+  - [ ] **Controller & Guard:** Implement `OvertimeRequestController::cancel()` with tenant/ownership checks, `assertDateNotLockedForEmployee()` payroll-lock guard, and `recalculateDailyAttendance()` recalculation when cancelling an approved request.
+  - [ ] **API & UI:** Register `POST|PUT /api/overtime-requests/{id}/cancel` in `routes/api.php` and add "Cancel" action in Self-Service Portal & Manager Overtime Queue.
 
 ---
 
-### Feature 5: Bulk Workforce Operations & Fleet Provisioning Campaigns
-**Impact vs. Effort:** Medium Impact / Low Effort
+### Feature 5: Hardened Outbound Webhook Engine (HMAC Signing, Delivery Ledger, Replay & Tenant Isolation)
+**Impact vs. Effort:** High Impact / Medium Effort | **Complexity:** `M`
 
 - **Value Proposition:**
-  Enterprise administrators managing hundreds of devices or thousands of employees currently face repetitive 1-by-1 interactions (e.g. assigning shifts individually, syncing face templates one at a time, or resetting parameters camera-by-camera).
-
+  `ExternalNotificationService::sendGenericWebhook()` sends unsigned JSON payloads without SSRF URL validation, lacks a delivery history table or replay mechanism, and has no circuit breaker for dead endpoints.
 - **Domain Fit:**
-  Builds upon existing `ShiftController::bulkAssign` and `SyncPersonnelJob` primitives.
+  Hardens the existing `NotificationChannel` and `SendExternalNotificationJob` infrastructure without introducing a parallel system.
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Add `signing_secret` (encrypted cast) and `consecutive_failures` to `notification_channels`; create `notification_channel_deliveries` table (`id`, `notification_channel_id`, `idempotency_key`, `event_category`, `payload`, `status_code`, `response_excerpt`, `duration_ms`, `status`, `created_at`).
+  - [ ] **Security & Reliability:** Sign outbound webhook payloads with `X-CameraHub-Signature-256` and `X-CameraHub-Delivery-Id`; enforce SSRF URL validation on save and dispatch; implement circuit-breaker auto-pause after 10 consecutive failures.
+  - [ ] **API & UI:** Add `GET /api/notification-channels/{id}/deliveries` and `POST /api/notification-channels/{id}/deliveries/{deliveryId}/replay`; add delivery history drawer & secret rotation UI in `SettingsHub`.
 
-- **System Blueprint:**
-  - **Data Layer:**
-    - Migration `create_bulk_campaigns_table`: `id`, `user_id`, `campaign_type` (`sync_personnel`, `reboot_fleet`, `update_mqtt_config`, `shift_assignment`), `total_items`, `processed_items`, `failed_items`, `status`, `payload` (JSON), `timestamps`.
-  - **Logic / Services:**
-    - `BulkDeviceCampaignJob`: Chunks device lists and batches MQTT downlink commands with rate-limiting to prevent broker congestion.
-    - `BulkPersonnelSyncJob`: Batches personnel records into `AddPersons` commands (supporting up to 50 persons per MQTT downlink payload) rather than 1-by-1 `EditPerson` calls.
-  - **API / UI Surfaces:**
-    - Routes:
-      - `POST /api/devices/bulk-reboot`
-      - `POST /api/devices/bulk-sync-mqtt`
-      - `POST /api/personnel/bulk-sync`
-      - `POST /api/personnel/bulk-delete`
-    - UI: Multi-row checkbox selections and batch action toolbars in `DeviceManager.vue` and `PersonnelManager.vue`.
-- **Implementation Complexity:** `S`
+---
+
+### Feature 6: Biometric Data Retention, Scheduled Pruning & Consent Compliance Engine
+**Impact vs. Effort:** High Impact / Medium Effort | **Complexity:** `M`
+
+- **Value Proposition:**
+  Only `sanctum:prune-expired` is currently scheduled in `routes/console.php`. `access_logs`, `stranger_snaps`, `device_alerts`, `sync_tasks`, `device_commands`, and stored JPEG snapshots grow indefinitely—creating GDPR/BIPA/PDPA compliance exposure and unbounded storage growth.
+- **Domain Fit:**
+  Extends `SettingService` and `ImageStorageService` with policy-driven retention and right-to-erasure workflows.
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Seed retention policy settings (`retention.stranger_snaps_days`, `retention.access_logs_days`, `retention.device_commands_days`, `retention.sync_tasks_days`); add `biometric_consent_at` and `biometric_consent_version` to `personnel` and `visitors`.
+  - [ ] **Pruning & Erasure:** Implement `MassPrunable` on `StrangerSnap`, `DeviceCommand`, `SyncTask`, and `AccessLog` (with batch media cleanup), schedule `model:prune` daily in `routes/console.php`, and build `App\Services\DataErasureService` (PII anonymization + photo purge + edge camera `DELETE`).
+  - [ ] **API & UI:** Add `POST /api/personnel/{id}/erase-biometrics` and `POST /api/visitors/{id}/erase-biometrics`; add "Data Retention & Privacy" panel in `SettingsHub`.
+
+---
+
+### Feature 7: Time-Windowed Access Schedules (Activating `schedule_rule_id`)
+**Impact vs. Effort:** Medium Impact / Medium Effort | **Complexity:** `M`
+
+- **Value Proposition:**
+  `access_group_personnel.schedule_rule_id` is currently an unbacked column with no model, enforcement, or UI for time-bounded physical access.
+- **Domain Fit:**
+  Completes `AccessControlService` and maps directly to camera hardware `tempValid` / `validBegin` / `validEnd` MQTT parameters.
+- **System Blueprint & Tasks:**
+  - [ ] **Data Layer:** Create `access_schedule_rules` table (`id`, `organization_id`, `name`, `days_of_week`, `start_time`, `end_time`, `timezone`, `is_active`, `timestamps`) and add FK constraint on `access_group_personnel.schedule_rule_id`.
+  - [ ] **Evaluator & Alerts:** Create `App\Services\AccessScheduleEvaluator` to push computed `validBegin`/`validEnd` windows in `SyncDevicePersonnelJob` and emit `DeviceAlert` (`UNAUTHORIZED_HOURS`) on out-of-window verifications.
+  - [ ] **API & UI:** Register `apiResource('access-schedule-rules', AccessScheduleRuleController::class)` and add schedule rule selector to Access Group assignment UI.
 
 ---
 
 ## Architectural Refactoring & DX Upgrades
 
-### Area 1: Telemetry Pipeline Decoupling (`app/Console/Commands/MqttListenCommand.php`)
-- **Current Friction & Scaling Bottleneck:**
-  `MqttListenCommand::handleMessage()` runs as a **single-threaded PHP CLI event loop**. When cameras push verification (`VerifyPush`) or stranger (`StrSnapPush`) telemetry:
-  1. Large Base64 images (50KB–1MB) are decoded synchronously.
-  2. Local or S3 storage I/O executes synchronously (`ImageStorageService::storeBase64Image`).
-  3. Database row creation (`AccessLog::create`) occurs synchronously.
-  
-  *Risk:* Under high concurrency (e.g. 500 workers clocking in across 10 turnstiles within 10 minutes), disk/network latency blocks the single MQTT listener thread. Heartbeat packets are missed, broker ping timeouts expire, and edge camera TCP sockets are dropped.
-- **Recommended Evolution (Two-Tier Telemetry Ingestion):**
-  - **Tier 1 (Zero-Latency Daemon)**: The daemon receives the message, parses only the `RecordID` or `SnapID`, immediately publishes the MQTT `PushAck` to release the camera, and pushes the raw payload into a Redis Queue (`camera-telemetry`). Execution time: `< 2ms`.
-  - **Tier 2 (Asynchronous Worker Pool)**: Scalable Horizon worker processes (`php artisan horizon`, queue: `camera-telemetry`) pick up `ProcessTelemetryPacketJob`:
-    - Decodes images and uploads to disk/S3 storage.
-    - Inserts `AccessLog` or `StrangerSnap` in PostgreSQL.
-    - Dispatches attendance and security alert jobs.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Camera as Edge Camera (X40Y)
-    participant Daemon as MQTT Daemon (CLI Loop)
-    participant Redis as Redis Queue (camera-telemetry)
-    participant Worker as Horizon Workers (Multi-Process)
-    participant DB as PostgreSQL 16
-    participant UI as Laravel Reverb / Vue 3
-
-    Camera->>Daemon: MQTT Pub: VerifyPush (Base64 JPEG)
-    Daemon->>Camera: MQTT Pub: PushAck (RecordID) [<2ms]
-    Daemon->>Redis: Enqueue: ProcessTelemetryPacketJob
-    Note over Daemon: Listener remains non-blocking & responsive
-    Redis->>Worker: Consume Job
-    Worker->>Worker: Decode & Store Biometric Image
-    Worker->>DB: Insert access_logs
-    Worker->>UI: Broadcast AccessLogReceived
-```
-
----
-
-### Area 2: Asynchronous Downlink Command Pattern (`app/Services/CameraMqttService.php` & `DeviceController.php`)
+### 1. Close Multi-Tenant Isolation Gaps & Introduce Laravel Policies
+- **Area:** `app/Services/ExternalNotificationService.php`, `app/Http/Controllers/NotificationChannelController.php`, `app/Http/Controllers/DeviceController.php`, `app/Http/Controllers/PersonnelController.php`, `app/Policies/`
 - **Current Friction:**
-  `CameraMqttService::publishCommandAndWait()` utilizes a **synchronous blocking loop** inside web HTTP worker threads:
-  ```php
-  // Blocking web worker up to $timeoutSeconds (1.8s - 5.0s):
-  while (microtime(true) - $start < $timeoutSeconds) {
-      $mqtt->loopOnce(microtime(true), false);
-      if ($response !== null) break;
-      usleep(50000);
-  }
-  ```
-  When multiple administrators issue commands (reboot, parameter query, clock sync), PHP-FPM web workers become exhausted waiting on hardware responses over WAN.
-- **Recommended Evolution (Command Correlator Pattern):**
-  1. Downlink requests create a `device_commands` table record (`id`, `device_id`, `message_id`, `operator`, `status = 'pending'`, `response = null`).
-  2. The controller immediately responds with `202 Accepted` and a `command_id` ticket.
-  3. `MqttListenCommand::handleCommandAck()` matches incoming `*-Ack` packets by `messageId`, updates the `device_commands` record to `'completed'`, and broadcasts `DeviceCommandCompleted` via Reverb.
-  4. The frontend UI updates reactively via WebSocket or a lightweight polling fallback without tying up PHP-FPM execution threads.
+  - `ExternalNotificationService::dispatchForNotification()` queries `NotificationChannel::where('is_active', true)->get()` globally without `organization_id`, leaking alerts across tenants.
+  - `NotificationChannelController::update()`, `destroy()`, and `test()` call `NotificationChannel::findOrFail($id)` without verifying `canAccessTenantOrg()` (IDOR).
+  - `DeviceController` and `PersonnelController` do not apply `ResolvesTenantOrganization`.
+  - No `app/Policies/` directory exists; object-level ownership and manager-subordinate checks are duplicated inside controllers.
+- **Recommended Evolution & Tasks:**
+  - [ ] Pass `?int $organizationId` into `ExternalNotificationService::dispatchForNotification()` and filter channels to `organization_id = $orgId OR organization_id IS NULL`.
+  - [ ] Add `ResolvesTenantOrganization` checks to `NotificationChannelController` (`update`, `destroy`, `test`), `DeviceController`, `PersonnelController`, `VisitorController`, and `AccessLogController`.
+  - [ ] Introduce `app/Policies/` (`PayrollRunPolicy`, `PayslipPolicy`, `OvertimeRequestPolicy`, `DevicePolicy`, `NotificationChannelPolicy`) and replace inline authorization logic in controllers.
 
 ---
 
-### Area 3: Complete Testing Harness & Contract Decoupling (`tests/` & `database/factories/`)
+### 2. Modularize `routes/api.php`, Standardize `ApiResponse` & Add `/api/v1` Versioning
+- **Area:** `routes/api.php` (532 lines), `app/Http/Responses/ApiResponse.php`, `PayrollRunController.php`, `OvertimeRequestController.php`, `NotificationChannelController.php`
 - **Current Friction:**
-  1. **Missing Model Factories**: Only `UserFactory.php` exists. Models such as `Device`, `Employee`, `Personnel`, `Shift`, `AttendancePunch`, `Visitor`, and `Visit` have no factories. Test cases (`tests/Feature/*`) duplicate 20-line manual creation arrays across every `setUp()` method.
-  2. **Polluted Production Code**: `CameraMqttService.php` contains hardcoded production conditionals:
-     ```php
-     if (app()->environment('testing')) {
-         return ['success' => true, 'code' => 200, ...];
-     }
-     ```
-     This prevents tests from verifying timeout edge cases, connection failures, or malformed hardware replies.
-- **Recommended Evolution:**
-  - Build comprehensive Eloquent Factories with expressive states:
-    ```php
-    Employee::factory()->active()->withShift()->withPersonnel()->create();
-    Device::factory()->entryRole()->online()->create();
-    Visit::factory()->checkedIn()->withVisitor()->create();
-    ```
-  - Introduce `App\Contracts\CameraGatewayInterface`:
-    - Implement `MqttCameraGateway` and `HttpCameraGateway`.
-    - Implement `FakeCameraGateway` providing fluent mocking (`CameraGateway::fake(['RebootDevice' => CameraResponse::ok()])`), removing all `app()->environment('testing')` code from production services.
+  - `routes/api.php` is a 532-line unversioned monolith.
+  - Controllers bypass `ApiResponse` with raw `response()->json(...)` returning inconsistent shapes.
+  - Newly added controllers still use inline `$request->validate()` instead of Form Request classes, degrading Scramble OpenAPI schema generation.
+- **Recommended Evolution & Tasks:**
+  - [ ] Split `routes/api.php` into domain route files (`routes/api/v1/devices.php`, `payroll.php`, `attendance.php`, `bots.php`, `visitors.php`) mounted under `/api/v1` with backwards-compatible `/api` aliases.
+  - [ ] Extract remaining inline `$request->validate()` calls into dedicated Form Requests (`StorePayrollRunRequest`, `StoreOvertimeRequest`, `StoreNotificationChannelRequest`, `OverrideAttendanceRequest`).
+  - [ ] Standardize controller responses on `ApiResponse::success()` / `ApiResponse::error()`.
 
 ---
 
-### Area 4: API Response Uniformity & Automated OpenAPI Generation (`routes/api.php` & `app/Http/Controllers/`)
+### 3. Decompose Monolithic Controllers & Remove Production Test/Host Conditionals
+- **Area:** `app/Http/Controllers/DeviceController.php` (871 lines), `app/Http/Controllers/PayrollExportController.php` (471 lines), `app/Observers/EmployeeObserver.php`, `app/Providers/AppServiceProvider.php`
 - **Current Friction:**
-  1. **Non-Standardized Envelopes**: Some controllers return raw paginator objects (`return response()->json($employees)`), some return flat lists (`response()->json($devices)`), while others wrap data in `{ message, data }`. Errors lack unified error codes.
-  2. **Missing API Versioning**: All API routes are declared at the root `/api/*` level without a `/v1` prefix.
-  3. **Inline Validation Boilerplate**: Controllers like `EmployeeController`, `DeviceController`, and `VisitorController` contain 30+ lines of inline `$request->validate()` rules inside controller methods.
-- **Recommended Evolution:**
-  - **Form Requests**: Extract validation into dedicated classes (`StoreEmployeeRequest`, `UpdateDeviceRequest`, `SubmitLeaveRequest`).
-  - **Standard API Envelope**:
-    ```json
-    {
-      "success": true,
-      "data": { ... },
-      "meta": { "timestamp": "2026-10-07T09:00:00Z", "version": "v1" }
-    }
-    ```
-  - **API Route Prefixing**: Structure routes under `routes/api/v1.php` mapped to `/api/v1/*` with backwards-compatible root aliases.
-  - **OpenAPI 3.1 Spec Generator**: Integrate **Dedoc Scramble** (`composer require dedoc/scramble`) to generate interactive documentation at `/docs/api` without manual PHPDoc overhead.
+  - `DeviceController` (871 lines) mixes CRUD, downlink MQTT/SysParam commands, firmware upgrades, live stream credentials, face DB imports, audits, and bulk campaigns.
+  - Production code branches on `app()->runningUnitTests()` / `app()->environment('testing')` in `DeviceController::importPersonnel()`, `EmployeeObserver::deleting()`, and `AppServiceProvider::register()`.
+  - `AppServiceProvider::boot()` unconditionally grants `viewApiDocs` (`fn () => true`) publicly in production and hardcodes hostnames (`camera-dev`, `8gategames.com`) for Vite hot-file suppression.
+- **Recommended Evolution & Tasks:**
+  - [ ] Split `DeviceController` into `DeviceController` (CRUD), `DeviceCommandController` (downlink operations, params, firmware), and `DeviceImportController` (personnel import & audit).
+  - [ ] Replace `runningUnitTests()` / hardcoded hostname checks with explicit config keys (`config('camera.gateway_driver')`, `config('app.disable_vite_hot')`, `config('scramble.public_docs')`), and restrict `viewApiDocs` to authenticated admins in production.
 
 ---
 
-### Area 5: Frontend Composable Architecture (`resources/js/`)
+### 4. Scale Nightly Batch Jobs, Add Frontend Test/Lint DX & Demo Seeding
+- **Area:** `routes/console.php`, `app/Jobs/DailyAttendanceFinalizerJob.php`, `package.json`, `database/seeders/DatabaseSeeder.php`
 - **Current Friction:**
-  Multiple Vue views (`LiveTelemetry.vue`, `AccessLogsHistory.vue`, `DeviceAlertsCenter.vue`, `StrangerSnapsMonitor.vue`) duplicate identical patterns:
-  - Local state for pagination (`currentPage`, `perPage`, `totalRows`).
-  - Search debouncing and query string synchronization.
-  - Reverb WebSocket channel subscriptions and unmount teardowns.
-- **Recommended Evolution (Reusable Composables):**
-  Extract common operational patterns into `resources/js/composables/`:
-  - `usePaginatedResource(endpoint, initialFilters)`: Encapsulates page transitions, filtering, sort orders, and loading states.
-  - `useLiveTelemetryStream(channelName, eventHandlers)`: Manages WebSocket channel lifecycle, message deduplication, and sound alerts.
-  - `useBiometricCapture()`: Reusable webcam capture, file conversion, and aspect-ratio validation utility shared between `EmployeeFormModal.vue` and `VisitorCheckInWizard.vue`.
-
----
-
-## Strategic Evolution Roadmap
-
-```mermaid
-flowchart LR
-    subgraph Phase1["Phase 1: DX & Foundations"]
-        F1["Eloquent Model Factories"]
-        F2["FakeCameraGateway Interface"]
-        F3["FormRequest Refactoring"]
-    end
-
-    subgraph Phase2["Phase 2: Core Business Logic"]
-        B1["Access Control Groups"]
-        B2["Leave & Visit State Machines"]
-        B3["Emergency Muster Roll"]
-    end
-
-    subgraph Phase3["Phase 3: Scaling & Integration"]
-        S1["Two-Tier Telemetry Pipeline"]
-        S2["Async Downlink Correlator"]
-        S3["Outbound Webhooks"]
-    end
-
-    Phase1 --> Phase2
-    Phase2 --> Phase3
-```
-
-This phased progression ensures the development team establishes resilient testing harnesses and decoupled contracts before introducing access control matrix rules and high-throughput telemetry decoupling.
+  - `DailyAttendanceFinalizerJob` processes all active employees in a single queued job at `23:55`, risking timeouts at multi-tenant enterprise headcounts.
+  - `package.json` lacks frontend test or lint scripts (`vitest`, `@vue/test-utils`, `eslint`).
+  - `DatabaseSeeder` seeds only reference/statutory data with no opt-in demo sandbox seeder for local development and QA.
+- **Recommended Evolution & Tasks:**
+  - [ ] Refactor `DailyAttendanceFinalizerJob` to fan out per-organization / 250-employee slices via `Bus::batch()`.
+  - [ ] Add `vitest`, `@vue/test-utils`, and `eslint` to `package.json` with CI-ready `npm test` and `npm run lint` scripts.
+  - [ ] Create an opt-in `DevelopmentDemoSeeder` (`php artisan db:seed --class=DevelopmentDemoSeeder`) populating realistic multi-tenant devices, employees, compensation profiles, finalized payroll runs, and telemetry logs.
