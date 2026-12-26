@@ -642,7 +642,7 @@ class PayrollComputationService
             $cases = [];
             $bindings = [];
             foreach ($updates as $id => $balance) {
-                $cases[] = 'WHEN ? THEN ?';
+                $cases[] = 'WHEN ? THEN CAST(? AS DECIMAL(12, 2))';
                 $bindings[] = $id;
                 $bindings[] = $balance;
             }
