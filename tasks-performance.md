@@ -333,39 +333,39 @@ The Intelligent AI Camera Hub manages high-throughput bidirectional edge-to-clou
 
 ---
 
-## Phase 7: Principal Performance & Architectural Optimization Backlog (Current Audit)
+## Phase 7: Principal Performance & Architectural Optimization Backlog (Verified Completed)
 
 ### 1. Database & Query Efficiency (P0/P1)
 
-- [ ] **Task 7.1: Eliminate 2N+1 Query Multiplication on Cold Cache & Paginate Device Fleet**
+- [x] **Task 7.1: Eliminate 2N+1 Query Multiplication on Cold Cache & Paginate Device Fleet**
   - **Files:** `app/Http/Controllers/DeviceController.php:25-54`
   - **Details:**
     - Replace iterative `$device->accessLogs()->count()` and `$device->strangerSnaps()->count()` calls inside `.map()` with Eloquent `withCount(['accessLogs', 'strangerSnaps'])` on the primary query.
     - Add server-side pagination (`paginate($perPage)`) to prevent unbounded memory consumption as device fleets scale.
   - **Scale Impact:** Medium (prevents 100+ database queries on cold cache and stabilizes response times).
 
-- [ ] **Task 7.2: Consolidate Multi-Query Visitor Statistics into Single Conditional SQL Aggregation**
+- [x] **Task 7.2: Consolidate Multi-Query Visitor Statistics into Single Conditional SQL Aggregation**
   - **Files:** `app/Http/Controllers/VisitorController.php:166-235`
   - **Details:**
     - Consolidate 6 separate `Visit::where(...)->count()` queries in `calculateVisitorStats()` into a single `selectRaw("COUNT(CASE WHEN ...)")` query.
     - Add short-lived Redis caching (15-30 seconds) for facility-wide visitor KPIs.
   - **Scale Impact:** Medium (reduces database round-trips by 83% on visitor dashboard loads).
 
-- [ ] **Task 7.3: Optimize Access Control Pivot Query Multiplication in Bulk Synchronization**
+- [x] **Task 7.3: Optimize Access Control Pivot Query Multiplication in Bulk Synchronization**
   - **Files:** `app/Services/AccessControlService.php:24-72`, `app/Jobs/BulkPersonnelSyncJob.php:64-74`
   - **Details:**
     - In `BulkPersonnelSyncJob`, pre-fetch and eager load access groups, departmental hierarchies, and device pivot relations upfront.
     - Resolve authorized device mappings in memory using set operations rather than executing 5+ database queries per personnel record in a loop ($2,500+$ queries for 500 records).
   - **Scale Impact:** High (prevents worker timeouts and severe database connection pool saturation during bulk sync).
 
-- [ ] **Task 7.4: Eliminate Full-Table Sequential Scans on Leading Wildcard Telemetry Searches**
+- [x] **Task 7.4: Eliminate Full-Table Sequential Scans on Leading Wildcard Telemetry Searches**
   - **Files:** `app/Http/Controllers/AccessLogController.php:31-39`, `app/Http/Controllers/PersonnelController.php:33-43`
   - **Details:**
     - Refactor un-sargable `%{$search}%` predicates on `person_name`, `device_id`, and `id_card` to utilize prefix matching (`{$search}%`) or PostgreSQL trigram/GIN indexes (`gin(person_name gin_trgm_ops)`).
     - Prevents sequential full table scans across millions of telemetry records.
   - **Scale Impact:** High (prevents database I/O saturation and query timeouts on large telemetry tables).
 
-- [ ] **Task 7.5: Push Report Summary Aggregations to Database Engine**
+- [x] **Task 7.5: Push Report Summary Aggregations to Database Engine**
   - **Files:** `app/Http/Controllers/ReportController.php:24-46, 57-94`
   - **Details:**
     - Refactor `ReportController::dailyAttendance` to compute summary metrics via SQL conditional aggregation rather than loading full Eloquent models into PHP memory and filtering with collection methods.
@@ -376,21 +376,21 @@ The Intelligent AI Camera Hub manages high-throughput bidirectional edge-to-clou
 
 ### 2. Application Runtime & Compute (P0/P1)
 
-- [ ] **Task 7.6: Decouple Synchronous Base64 Image Processing from Webhook Ingestion**
+- [x] **Task 7.6: Decouple Synchronous Base64 Image Processing from Webhook Ingestion**
   - **Files:** `app/Http/Controllers/HttpWebhookController.php:233-234, 347-348`, `app/Jobs/ProcessTelemetryPacketJob.php:72-73, 113-114`
   - **Details:**
     - Offload synchronous `base64_decode` and filesystem disk writes for large camera snap/scene payloads (up to 10MB) from the webhook controller to background queue workers (`camera-telemetry`).
     - Respond immediately with HTTP 200/202 to keep edge camera HTTP connections below 50ms.
   - **Scale Impact:** High (prevents web worker starvation and request drops during camera traffic spikes).
 
-- [ ] **Task 7.7: Bulk-Upsert Absent and Holiday Records in Daily Attendance Finalization**
+- [x] **Task 7.7: Bulk-Upsert Absent and Holiday Records in Daily Attendance Finalization**
   - **Files:** `app/Jobs/DailyAttendanceFinalizerJob.php:39-48`, `app/Services/AttendanceProcessingService.php:167, 333-343`
   - **Details:**
     - Replace individual per-employee `AttendanceRecord::where(...)` and `Shift::find()` queries in `DailyAttendanceFinalizerJob` loop with batch processing.
     - Pre-load holiday calendars and shift assignments into memory, and execute batch `AttendanceRecord::upsert()` operations for non-punch employees.
   - **Scale Impact:** High (reduces finalization execution time from minutes to seconds for enterprise organizations).
 
-- [ ] **Task 7.8: Manage Memory Lifecycles & Query Logging in Long-Running MQTT Listener Daemon**
+- [x] **Task 7.8: Manage Memory Lifecycles & Query Logging in Long-Running MQTT Listener Daemon**
   - **Files:** `app/Console/Commands/MqttListenCommand.php:37-75`
   - **Details:**
     - Disable Laravel query logging (`DB::connection()->disableQueryLog()`) in the CLI daemon.
@@ -401,14 +401,14 @@ The Intelligent AI Camera Hub manages high-throughput bidirectional edge-to-clou
 
 ### 3. Caching & Asynchronous Processing (P0/P1)
 
-- [ ] **Task 7.9: Cache Hydrated Shift Models to Eliminate Redundant DB Queries on Cache Hit**
+- [x] **Task 7.9: Cache Hydrated Shift Models to Eliminate Redundant DB Queries on Cache Hit**
   - **Files:** `app/Services/AttendanceProcessingService.php:161-167`
   - **Details:**
     - `resolveEffectiveShift()` caches the shift ID, but executes `Shift::find($shiftId)` on every punch even when the cache hits.
     - Cache the serialized `Shift` model or maintain a global in-memory lookup table of shifts (`Cache::rememberForever('all_shifts_map')`) to eliminate thousands of redundant queries per hour.
   - **Scale Impact:** High (removes redundant SQL queries on every single biometric punch).
 
-- [ ] **Task 7.10: Implement Lock-Protected Stale-While-Revalidate Caching for Dashboard KPIs**
+- [x] **Task 7.10: Implement Lock-Protected Stale-While-Revalidate Caching for Dashboard KPIs**
   - **Files:** `app/Http/Controllers/DashboardStatsController.php:21-102`
   - **Details:**
     - Upgrade the 5-second `Cache::remember()` to use atomic locks or `Cache::flexible()` to prevent cache stampedes (thundering herd) when multiple administrative users refresh dashboards concurrently.
@@ -418,16 +418,147 @@ The Intelligent AI Camera Hub manages high-throughput bidirectional edge-to-clou
 
 ### 4. Frontend Runtime & Asset Delivery (P2)
 
-- [ ] **Task 7.11: Enforce Strict Buffer Bounds & Virtualization on Live Vision Telemetry Feeds**
+- [x] **Task 7.11: Enforce Strict Buffer Bounds & Virtualization on Live Vision Telemetry Feeds**
   - **Files:** `resources/js/views/LiveTelemetry.vue:105-125`, `resources/js/composables/useLiveTelemetryStream.js:86-120`
   - **Details:**
     - Enforce a strict buffer cap (`maxBufferSize = 50`) and implement virtual list rendering for the verification feed to prevent unbounded DOM expansion.
     - Clean up image object URLs when items exit the viewport or are replaced.
   - **Scale Impact:** Medium (prevents browser tab memory exhaustion and UI sluggishness on 24/7 surveillance screens).
 
-- [ ] **Task 7.12: Explicit WebGL Context and Worker Teardown in Video Player Modal**
+- [x] **Task 7.12: Explicit WebGL Context and Worker Teardown in Video Player Modal**
   - **Files:** `resources/js/utils/cameraHqPlayer.js:6-101`, `resources/js/components/CameraLivePreviewModal.vue`
   - **Details:**
     - Ensure `WebGLYUVRenderer::destroy()` is always called on modal unmount and cleanly releases textures, shader programs, and buffers before triggering context loss.
     - Terminate active Web Workers (`decoder_worker.js`) to release thread memory.
   - **Scale Impact:** High (prevents GPU memory leaks and `CONTEXT_LOST_WEBGL` errors after repeated camera live previews).
+
+---
+
+## Phase 8: Deep Performance & Scalability Audit Backlog (Open)
+
+### 1. Database & Query Efficiency (P0/P1)
+
+- [ ] **Task 8.1: Fix `cursor()` Bypassing Eager Loading (N+1 Storm) in Streaming Exports**
+  - **Files:** `app/Http/Controllers/PayrollExportController.php:85-140, 173-205`, `app/Http/Controllers/ReportController.php:276-340`, `app/Http/Controllers/EmployeeController.php:490-555`
+  - **Details:**
+    - Eloquent's `Builder::cursor()` bypasses `eagerLoadRelations()`, causing `$emp->department`, `$emp->designation`, `$emp->location`, `$emp->shift`, `$r->employee->department`, and `$v->visitor`/`$v->host` to fire 2–4 lazy SQL queries per exported row.
+    - Replace `->cursor()` with `->lazy(250)` (or `->chunk(250, ...)`) with explicit column constraints, and eliminate the 3x redundant execution of `eligibleEmployeesQuery()` in `PayrollExportController::export()` (use `count($employeeIds)` instead of re-querying `->count()`).
+  - **Scale Impact:** High (eliminates 20,000–40,000+ SQL queries per 10k-row export).
+
+- [ ] **Task 8.2: Eliminate 5-Query-Per-Employee N+1 Regression in `DailyAttendanceFinalizerJob`**
+  - **Files:** `app/Jobs/DailyAttendanceFinalizerJob.php:123-125`, `app/Services/AttendanceProcessingService.php:1235-1285, 1303-1337`
+  - **Details:**
+    - `DailyAttendanceFinalizerJob::handle()` calls `$service->isDateLockedForEmployee($employee, $dateStr)` for every employee in the chunk, executing 2 `Schema::hasTable()` metadata queries + 3 non-SARGable `whereDate()` SQL queries (`AttendanceRecord`, `EmployeeCompensationProfile`, `PayrollRun`) per employee (~50,000 queries for 10,000 employees).
+    - Preload all `FINALIZED`/`PAID` payroll runs overlapping `$dateStr` and active compensation profile `payroll_group_id` mappings in bulk once before chunking, and evaluate date locks in memory. Also cache `resolveEmployeePolicy()` in Redis/memory.
+  - **Scale Impact:** High (restores $O(1)$ batching in nightly attendance finalization).
+
+- [ ] **Task 8.3: Eliminate 3-Query Visitor Lookup & `photo_base64` Fetch on Every Employee Scan**
+  - **Files:** `app/Jobs/ProcessTelemetryPacketJob.php:123-163`
+  - **Details:**
+    - For every employee verification (`customize_id < VISITOR_CUSTOM_ID_OFFSET`), `processVerifyPush()` executes `Personnel::where('customize_id', ...)->first()` (`SELECT *` including `photo_base64`), `Visit::where('personnel_id', ...)->first()`, and `Visitor::where('camera_person_sn', ...)->first()`.
+    - Cache `customize_id => [personnel_id, visitor_id]` (or check a cached set of active visitor `customize_id` / `camera_person_sn` keys) and select only `id, customize_id, name` when resolving personnel.
+  - **Scale Impact:** High (removes 3 redundant queries and `photo_base64` reads per biometric verification event).
+
+- [ ] **Task 8.4: Replace Correlated `withCount` Subqueries on `DeviceController::index()` & Unconstrained `personnel` in `VisitorController::listVisits()`**
+  - **Files:** `app/Http/Controllers/DeviceController.php:25-37`, `app/Http/Controllers/VisitorController.php:248-249`
+  - **Details:**
+    - `DeviceController::index()` runs `Device::withCount(['accessLogs', 'strangerSnaps'])` (correlated `COUNT(*)` subqueries on million-row tables on every call) while writing `Cache::put("device_counts:...", ..., 30)` in a loop that `index()` never reads. Switch to reading cached fleet-wide `GROUP BY device_id` aggregates (or maintained counter columns).
+    - In `VisitorController::listVisits()`, constrain `personnel:id,customize_id,name,person_type,photo_path` (excluding `photo_base64`) and replace correlated `withCount('accessLogs')` with a batched/cached count or persisted counter.
+  - **Scale Impact:** High (eliminates correlated scans on million-row telemetry tables and prevents `photo_base64` memory bloat).
+
+- [ ] **Task 8.5: Eliminate Non-SARGable `LOWER(COALESCE(...)) LIKE %...%` and `whereDate()` / `whereYear()` Scans**
+  - **Files:** `app/Http/Controllers/VisitorController.php:267-281`, `app/Http/Controllers/AttendanceController.php:32-49`, `app/Http/Controllers/ReportController.php:32, 45`, `app/Http/Controllers/PayslipController.php:47-49`, `app/Http/Controllers/PayrollExportController.php:393-404, 417-428`, `app/Services/PayrollComputationService.php:76-152, 1669-1701, 1796-1797`, `app/Jobs/DailyAttendanceFinalizerJob.php:46, 61-75, 92-104`
+  - **Details:**
+    - Replace `whereDate('date', ...)`, `whereDate('effective_from', ...)`, `whereDate('period_start', ...)`, `whereDate('period_end', ...)`, `whereDate('start_date', ...)`, `whereDate('end_date', ...)`, and `whereYear('period_end', ...)` on native `DATE` columns with direct SARGable `=`, `<=`, `>=`, and `whereBetween` predicates.
+    - Replace `whereRaw("LOWER(COALESCE(...)) LIKE ?", ["%{$search}%"])` in `VisitorController::listVisits()` with indexed `pg_trgm` GIN indexes or prefix `ILIKE "{$search}%"`.
+  - **Scale Impact:** High (restores B-tree index usage across attendance, payroll, payslips, and visitor search).
+
+- [ ] **Task 8.6: Replace `DeviceCommand::max('task_id') + 1` Race with Sequence & Cache Device Lookups on Webhooks / Reverse Polling**
+  - **Files:** `app/Http/Controllers/WanReversePollingController.php:27, 115, 209`, `app/Jobs/BulkPersonnelSyncJob.php:130`, `app/Http/Controllers/HttpWebhookController.php:236, 360`
+  - **Details:**
+    - Replace `((int) DeviceCommand::max('task_id')) + 1` with an atomic PostgreSQL sequence (`device_commands_task_id_seq`) to prevent full-index scans and concurrent duplicate `task_id` collisions.
+    - Cache active device auth/metadata (`device_meta:{$deviceId}`, invalidated via `DeviceObserver`) to remove redundant `Device::where('device_id', $deviceId)->first()` queries on every 1–3s WAN reverse-poll heartbeat and HTTP webhook push.
+  - **Scale Impact:** High (eliminates concurrency races and high-frequency DB polling load).
+
+- [ ] **Task 8.7: Eliminate Unbounded Recursive `Department::children()` & N+1 Hierarchy Traversals**
+  - **Files:** `app/Models/Department.php:58-94`, `app/Services/AccessControlService.php:37-51`
+  - **Details:**
+    - Remove unconditional `->with('children')` from `Department::children()`, and replace recursive SQL loops in `getDescendantIds()` and `getAncestors()` with a cached adjacency map or single PostgreSQL `WITH RECURSIVE` CTE.
+  - **Scale Impact:** Medium (eliminates recursive N+1 queries on deep organization trees).
+
+---
+
+### 2. Application Runtime, Compute & Write Locks (P0/P1)
+
+- [ ] **Task 8.8: Decouple Synchronous PDF Rendering, N+1 YTD Queries & Notifications from `PayrollComputationService::finalizeRun()` Transaction**
+  - **Files:** `app/Services/PayrollComputationService.php:292-520, 1790-1809`, `app/Http/Controllers/PayrollRunController.php:329-344`
+  - **Details:**
+    - `PayrollRunController::finalize()` executes `finalizeRun()` synchronously in the HTTP request, holding a single PostgreSQL `DB::transaction()` across `attendance_records`, `payroll_adjustments`, `employee_pay_components` (`lockForUpdate`), `payroll_items`, and `payslips` while looping per employee to run `computeYtdSummary()`, `Payslip::where(...)->exists()`, `Payslip::create()`, **and synchronous PDF rendering (`$this->payslipPdfService->storePdf($payslip)`)**!
+    - Move `finalizeRun()` to an asynchronous queued job (`FinalizePayrollRunJob` returning `202 Accepted`), pre-aggregate YTD totals in one grouped `GROUP BY employee_id` SQL query before the transaction, bulk-update `payroll_items` status and batch-insert `payslips`, and fan out PDF generation (`GeneratePayslipPdfJob`) and bulk employee notifications **outside** the database transaction.
+  - **Scale Impact:** High (prevents HTTP 504 timeouts, OOM crashes, and minutes-long write locks during payroll finalization).
+
+- [ ] **Task 8.9: Stream `PayrollRunController::export()` & Drop Unused `lines` Eager Load**
+  - **Files:** `app/Http/Controllers/PayrollRunController.php:430-550`
+  - **Details:**
+    - Remove `'lines'` from `PayrollItem::with(...)` for CSV/XLSX exports (it is never used by `$mapRow`), replace `->get()` with `->lazy(250)` for streamed CSV/JSON responses, and offload large XLSX exports (or use a streaming XLSX writer) to prevent PHP memory exhaustion.
+  - **Scale Impact:** High (prevents PHP worker OOM on large payroll ledger exports).
+
+- [ ] **Task 8.10: Offload Multi-Page Synchronous MQTT Polling (Up to 54 Calls) in `DeviceController::audit()`**
+  - **Files:** `app/Http/Controllers/DeviceController.php:465-555`
+  - **Details:**
+    - `DeviceController::audit(?fresh=1)` loops up to 50 sequential pages of `searchPersonList()` plus 4 more synchronous MQTT request-reply commands (`getSysParam` duplicates `getDeviceInformation`), blocking a PHP-FPM worker for 30–90+ seconds on cameras with large face rosters.
+    - Dispatch fresh hardware audits asynchronously (`AuditDeviceJob` with WebSocket completion event) and return cached audit state immediately.
+  - **Scale Impact:** High (prevents PHP-FPM worker pool exhaustion during device audits).
+
+- [ ] **Task 8.11: Chunk & Queue `EmployeeController::import()` and Batch `SyncTask` Inserts in `BulkPersonnelSyncJob`**
+  - **Files:** `app/Http/Controllers/EmployeeController.php:584-671`, `app/Jobs/BulkPersonnelSyncJob.php:112-123, 211-223`
+  - **Details:**
+    - `EmployeeController::import()` wraps the entire CSV in one `DB::beginTransaction()` executing per-row lookups and `Personnel::create()` (firing `PersonnelObserver` + individual `SyncPersonnelJob` dispatches per row). Pre-fetch existing `employee_code`s, chunk transactions, and dispatch a single `BulkPersonnelSyncJob` after commit (or offload large CSVs to a queue job).
+    - Replace per-person `SyncTask::create()` inside `BulkPersonnelSyncJob` loops with batched `SyncTask::insert()` calls.
+  - **Scale Impact:** High (prevents long import locks, HTTP timeouts, and queue fan-out storms).
+
+- [ ] **Task 8.12: Deduplicate Base64 Image Fields in `HttpWebhookController` Job Payloads & Queue Bot Replies**
+  - **Files:** `app/Http/Controllers/HttpWebhookController.php:297-304`, `app/Http/Controllers/BotWebhookController.php:71-85`
+  - **Details:**
+    - Strip original `SanpPic`/`SnapPic`/`ScenePic`/`Pic`/`TemPic` keys before attaching `snap_pic_base64`/`scene_pic_base64` (or spill raw bytes to temporary storage/object key) so Redis does not serialize two copies (20–40MB) of every image per webhook event.
+    - Dispatch non-Discord bot command execution and outbound `$driver->reply()` HTTP calls asynchronously so external Telegram/Viber latency never blocks webhook workers.
+  - **Scale Impact:** High (cuts Redis queue memory/bandwidth by ~50% on HTTP camera spikes and prevents webhook worker stalls).
+
+---
+
+### 3. Caching & Asynchronous Processing (P1/P2)
+
+- [ ] **Task 8.13: Eliminate Hot-Path `Schema::hasTable()` / `Schema::hasColumn()` Queries, Cache Bot/Channel Lookups & Persist Rendered Payslip PDFs**
+  - **Files:** `app/Services/ExternalNotificationService.php:37-40`, `app/Services/Bots/AdminBotNotificationService.php:27-90`, `app/Services/NotificationService.php:117-122`, `app/Http/Controllers/PayrollExportController.php:340-341, 388`, `app/Http/Controllers/EmployeeController.php:376, 404`, `app/Http/Controllers/PayslipController.php:86-105`
+  - **Details:**
+    - Remove runtime `Schema::hasTable()` / `Schema::hasColumn()` (`information_schema`) checks from hot controllers/services.
+    - Preload/cache active `NotificationChannel`, `UserBotSubscription`, and `BotIntegration` records (eliminating the per-subscriber `BotIntegration::resolveForOrganization()` N+1 query in `AdminBotNotificationService`), and bulk-insert rows in `NotificationService::notifyRoles()`.
+    - In `PayslipController::download()`, persist newly rendered PDF binaries via `storePdf($payslip)` and update `pdf_storage_path` so subsequent downloads stream directly from storage instead of re-rendering.
+  - **Scale Impact:** Medium (eliminates metadata query overhead, N+1 bot lookups, and repeated CPU-heavy PDF renders).
+
+---
+
+### 4. Frontend Runtime & Asset Delivery (P1/P2)
+
+- [ ] **Task 8.14: Fix `stopListening()` Unbinding Global `App.vue` Echo Handlers, Debounce Personnel Reloads & Cap Sync Task List**
+  - **Files:** `resources/js/views/PersonnelManager.vue:668-693`, `resources/js/views/SyncTasksMonitor.vue:126-134, 169-178`, `resources/js/views/DeviceAlertsCenter.vue:732-745`
+  - **Details:**
+    - Pass exact callback references to `stopListening('.PersonnelUpdated', handleLivePersonnelUpdated)` and `stopListening('.SyncTaskUpdated', handleLiveSyncTaskUpdated)` (and remove redundant `.Event`/`Event` dual bindings) so unmounting these views does not tear down `App.vue`'s global `cameraStore` listeners on the same private channels.
+    - Debounce `fetchPersonnel()` in `PersonnelManager.vue::handleLivePersonnelUpdated` to prevent HTTP reload storms during bulk syncs/imports.
+    - Cap `tasks.value` length (e.g., max 50 items) in `SyncTasksMonitor.vue::handleLiveSyncTaskUpdated()`.
+  - **Scale Impact:** Medium (fixes broken global real-time updates after navigation, prevents API storms, and stops DOM memory growth).
+
+- [ ] **Task 8.15: Remove Deep Watcher & Per-Comparison `new Date()` Allocations in `LiveTelemetry.vue`**
+  - **Files:** `resources/js/views/LiveTelemetry.vue:290-300, 381-409`
+  - **Details:**
+    - Remove `{ deep: true }` from `watch(() => store.liveLogs, ...)` (watch `() => store.liveLogs[0]` or shallow array reference instead, since `cameraStore.addLiveLog` already replaces the array reference).
+    - Pre-parse numeric epoch timestamps once when items enter `logs.value` instead of constructing two `new Date()` objects per comparator call in `sortedLogs`.
+  - **Scale Impact:** Medium (reduces Vue reactivity CPU spikes during high-frequency scan bursts).
+
+- [ ] **Task 8.16: Code-Split Monolithic `PayrollHub.vue`, `SettingsHub.vue`, `LiveTelemetry.vue` & Deduplicate Payroll Store Fetches**
+  - **Files:** `resources/js/components/payroll/PayrollHub.vue:1-1445`, `resources/js/stores/payrollStore.js:244-275`, `resources/js/components/settings/SettingsHub.vue:99-107`, `resources/js/App.vue:562`, `vite.config.js:25-35`
+  - **Details:**
+    - Split the 1,445-line `PayrollHub.vue` monolith into `defineAsyncComponent` per-tab components rendered with `v-if` instead of mounting all 5 tabs simultaneously via `v-show`, and replace `fetchAllEmployees()` (`per_page: 1000`) with paginated/searchable async employee lookup.
+    - Remove redundant `fetchRun`/`fetchRunItems`/`fetchRuns` waterfall calls in `payrollStore.js` when Echo updates already refresh active run state.
+    - Convert the 7 eagerly imported child managers in `SettingsHub.vue` and `LiveTelemetry.vue` in `App.vue` to `defineAsyncComponent`, and split `sweetalert2` / `axios` / `lucide-vue-next` into dedicated chunks in `vite.config.js`.
+  - **Scale Impact:** Medium (reduces initial JS parse/download size, DOM node count, and redundant API round-trips).
