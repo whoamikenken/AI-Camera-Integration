@@ -123,26 +123,24 @@
       </div>
 
       <div class="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-thin">
-        <div 
-          v-for="snap in store.strangerSnaps.slice(0, 10)" 
+        <button
+          v-for="snap in store.strangerSnaps.slice(0, 10)"
           :key="'live-' + (snap.id || snap.captured_at)"
-          role="button"
-          tabindex="0"
+          type="button"
           :aria-label="'Inspect stranger face snapshot captured by camera ' + snap.device_id"
-          class="shrink-0 w-36 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-500/40 rounded-xl p-2 cursor-pointer hover:border-amber-500 dark:hover:border-amber-400 transition-all group shadow-xs hover:shadow-md"
+          class="text-left shrink-0 w-36 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-500/40 rounded-xl p-2 cursor-pointer hover:border-amber-500 dark:hover:border-amber-400 transition-all group shadow-xs hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
           @click="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device_id, snap.captured_at, snap.alarm_action)"
-          @keydown.enter="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device_id, snap.captured_at, snap.alarm_action)"
         >
-          <div class="w-full h-24 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden relative border border-slate-200 dark:border-slate-700">
+          <span class="block w-full h-24 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden relative border border-slate-200 dark:border-slate-700">
             <img v-if="snap.snap_pic_url" :src="formatMediaUrl(snap.snap_pic_url)" alt="Stranger Crop" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-            <div v-else class="w-full h-full flex items-center justify-center text-[10px] text-slate-400 dark:text-slate-500 font-mono">NO PIC</div>
-            <div v-if="snap.is_no_mask === 1" class="absolute bottom-0 right-0 bg-amber-500 text-black text-[8px] px-1 font-bold rounded-tl">NO MASK</div>
-          </div>
-          <div class="mt-1.5">
-            <div class="text-[11px] font-bold text-amber-900 dark:text-amber-300 truncate">Cam: {{ snap.device_id }}</div>
-            <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{{ formatTime(snap.captured_at) }}</div>
-          </div>
-        </div>
+            <span v-else class="w-full h-full flex items-center justify-center text-[10px] text-slate-400 dark:text-slate-500 font-mono">NO PIC</span>
+            <span v-if="snap.is_no_mask === 1" class="absolute bottom-0 right-0 bg-amber-500 text-black text-[8px] px-1 font-bold rounded-tl">NO MASK</span>
+          </span>
+          <span class="block mt-1.5">
+            <span class="block text-[11px] font-bold text-amber-900 dark:text-amber-300 truncate">Cam: {{ snap.device_id }}</span>
+            <span class="block text-[10px] text-slate-500 dark:text-slate-400 font-mono">{{ formatTime(snap.captured_at) }}</span>
+          </span>
+        </button>
       </div>
     </div>
 
@@ -166,43 +164,44 @@
       </div>
 
       <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        <div 
-          v-for="snap in snaps" 
+        <div
+          v-for="snap in snaps"
           :key="snap.id"
-          role="button"
-          tabindex="0"
-          :aria-label="'Inspect stranger face snapshot captured by ' + (snap.device?.name || 'Camera ' + snap.device_id)"
-          @keydown.enter="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action, snap.device_id, snap.id)"
           class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden hover:border-amber-400 dark:hover:border-amber-500/60 transition-all flex flex-col justify-between shadow-xs hover:shadow-md"
         >
           <!-- Image Section -->
-          <div class="relative bg-slate-950 h-48 overflow-hidden cursor-pointer group" @click="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action, snap.device_id, snap.id)">
-            <img 
-              v-if="snap.snap_pic_url" 
-              :src="formatMediaUrl(snap.snap_pic_url)" 
-              alt="Stranger Capture" 
-              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+          <button
+            type="button"
+            :aria-label="'Inspect stranger face snapshot captured by ' + (snap.device?.name || 'Camera ' + snap.device_id)"
+            class="w-full block border-0 p-0 text-left relative bg-slate-950 h-48 overflow-hidden cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500"
+            @click="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action, snap.device_id, snap.id)"
+          >
+            <img
+              v-if="snap.snap_pic_url"
+              :src="formatMediaUrl(snap.snap_pic_url)"
+              alt="Stranger Capture"
+              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
-            <div v-else class="w-full h-full flex items-center justify-center text-xs text-slate-400 font-mono">
+            <span v-else class="w-full h-full flex items-center justify-center text-xs text-slate-400 font-mono">
               No Snapshot Image
-            </div>
+            </span>
 
             <!-- Overlay Badges -->
-            <div class="absolute top-2 left-2 flex items-center gap-1.5">
+            <span class="absolute top-2 left-2 flex items-center gap-1.5">
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 shadow-xs">
                 Stranger
               </span>
               <span v-if="snap.is_no_mask === 1" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-600 text-white shadow-xs">
                 NO MASK
               </span>
-            </div>
+            </span>
 
-            <div class="absolute bottom-2 right-2">
+            <span class="absolute bottom-2 right-2">
               <span v-if="snap.scene_pic_url" class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 backdrop-blur-sm shadow-xs">
                 🔍 Full Scene
               </span>
-            </div>
-          </div>
+            </span>
+          </button>
 
           <!-- Info Details -->
           <div class="p-3.5 space-y-2">
@@ -269,12 +268,17 @@
             <tr v-else-if="snaps.length === 0">
               <td colspan="5" class="py-12 text-center text-slate-500 dark:text-slate-400">No stranger snapshots recorded.</td>
             </tr>
-            <tr v-for="snap in snaps" :key="snap.id" role="button" tabindex="0" :aria-label="'Inspect stranger face snapshot captured by ' + (snap.device?.name || 'Camera')" class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer group" @click="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action)" @keydown.enter="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action)">
+            <tr v-for="snap in snaps" :key="snap.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer group" @click="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action)">
               <td class="py-3 px-4">
-                <div class="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
-                  <img v-if="snap.snap_pic_url" :src="formatMediaUrl(snap.snap_pic_url)" class="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  :aria-label="'Inspect stranger face snapshot captured by ' + (snap.device?.name || 'Camera ' + snap.device_id)"
+                  @click.stop="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action)"
+                  class="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 block p-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                >
+                  <img v-if="snap.snap_pic_url" :src="formatMediaUrl(snap.snap_pic_url)" alt="Stranger Capture" class="w-full h-full object-cover" />
                   <span v-else class="w-full h-full flex items-center justify-center text-[10px] text-slate-400 dark:text-slate-500">No Pic</span>
-                </div>
+                </button>
               </td>
               <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300 font-medium">{{ formatDateTime(snap.captured_at) }}</td>
               <td class="py-3 px-4">
@@ -295,9 +299,11 @@
                 </div>
               </td>
               <td class="py-3 px-4 text-right">
-                <button 
-                  @click="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action)" 
-                  class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-semibold px-2.5 py-1 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                <button
+                  type="button"
+                  @click.stop="openImageModal(snap.snap_pic_url, snap.scene_pic_url, snap.device?.name || snap.device_id, snap.captured_at, snap.alarm_action)"
+                  :aria-label="'Inspect stranger face snapshot captured by ' + (snap.device?.name || 'Camera ' + snap.device_id)"
+                  class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-semibold px-2.5 py-1 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   Inspect
                 </button>

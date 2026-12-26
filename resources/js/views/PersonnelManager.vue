@@ -665,10 +665,19 @@ async function convertToEmployee(person) {
   }
 }
 
-function handleLivePersonnelUpdated(e) {
-  if (!modal.value.show) {
-    fetchPersonnel(pagination.value.current_page);
+let liveRefreshTimer = null;
+
+function handleLivePersonnelUpdated() {
+  if (modal.value.show) return;
+  if (liveRefreshTimer) {
+    clearTimeout(liveRefreshTimer);
   }
+  liveRefreshTimer = setTimeout(() => {
+    liveRefreshTimer = null;
+    if (!modal.value.show) {
+      fetchPersonnel(pagination.value.current_page);
+    }
+  }, 400);
 }
 
 function handleGlobalKeydown(e) {
@@ -681,14 +690,16 @@ onMounted(() => {
   fetchPersonnel();
   window.addEventListener('keydown', handleGlobalKeydown);
   echo.private('personnel')
-    .listen('.PersonnelUpdated', handleLivePersonnelUpdated)
-    .listen('PersonnelUpdated', handleLivePersonnelUpdated);
+    .listen('.PersonnelUpdated', handleLivePersonnelUpdated);
 });
 
 onUnmounted(() => {
+  if (liveRefreshTimer) {
+    clearTimeout(liveRefreshTimer);
+    liveRefreshTimer = null;
+  }
   window.removeEventListener('keydown', handleGlobalKeydown);
   echo.private('personnel')
-    .stopListening('.PersonnelUpdated')
-    .stopListening('PersonnelUpdated');
+    .stopListening('.PersonnelUpdated', handleLivePersonnelUpdated);
 });
 </script>

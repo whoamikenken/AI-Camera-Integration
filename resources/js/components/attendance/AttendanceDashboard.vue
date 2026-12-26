@@ -55,8 +55,49 @@
                     <span class="text-xs text-slate-400 dark:text-slate-500 font-mono">Channel: attendance</span>
                 </div>
 
-                <div v-if="attendanceStore.recentLivePunches.length === 0" class="py-12 text-center text-slate-500 dark:text-slate-400 text-xs">
-                    Waiting for camera facial recognition punch events...
+                <div
+                    v-if="attendanceStore.recentLivePunches.length === 0"
+                    role="status"
+                    aria-live="polite"
+                    class="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 px-6 py-10 text-center space-y-4"
+                >
+                    <div class="relative mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-300">
+                        <span class="absolute -top-1 -right-1 flex h-3 w-3" aria-hidden="true">
+                            <span class="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                        </span>
+                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+                        </svg>
+                    </div>
+
+                    <div class="space-y-1 max-w-md mx-auto">
+                        <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100">Awaiting Live Attendance Clock-Ins</h4>
+                        <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                            No facial recognition clock-in events have been recorded in this session yet. Verified employee scans from edge cameras will stream here automatically over the <code class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">attendance</code> channel.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-center gap-2 text-[11px]">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 font-medium">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" aria-hidden="true"></span>
+                            Listening for MQTT Scans
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-medium">
+                            Auto Shift &amp; Grace Matching
+                        </span>
+                    </div>
+
+                    <div class="pt-1">
+                        <button
+                            type="button"
+                            @click="showManualModal = true"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 shadow-2xs transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                            <span aria-hidden="true">✍️</span>
+                            <span>Record Manual Clock Punch</span>
+                        </button>
+                    </div>
                 </div>
                 <div 
                     v-else 

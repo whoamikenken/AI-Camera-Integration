@@ -731,16 +731,12 @@ onMounted(() => {
   // Real-time echo subscription for DeviceAlertReceived and DeviceAlertUpdated
   echo.private('device-alerts')
     .listen('.DeviceAlertReceived', handleLiveAlertReceived)
-    .listen('DeviceAlertReceived', handleLiveAlertReceived)
-    .listen('.DeviceAlertUpdated', handleLiveAlertUpdated)
-    .listen('DeviceAlertUpdated', handleLiveAlertUpdated);
+    .listen('.DeviceAlertUpdated', handleLiveAlertUpdated);
 });
 
 onUnmounted(() => {
   echo.private('device-alerts')
     .stopListening('.DeviceAlertReceived', handleLiveAlertReceived)
-    .stopListening('DeviceAlertReceived', handleLiveAlertReceived)
-    .stopListening('.DeviceAlertUpdated', handleLiveAlertUpdated)
-    .stopListening('DeviceAlertUpdated', handleLiveAlertUpdated);
+    .stopListening('.DeviceAlertUpdated', handleLiveAlertUpdated);
 });
 </script>
