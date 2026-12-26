@@ -1,5 +1,5 @@
 import axios from 'axios';
-import notify from '../utils/notify';
+import notify from '../utils/notify.js';
 
 /**
  * Retrieve CSRF token from page meta tag

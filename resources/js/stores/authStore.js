@@ -222,6 +222,60 @@ export const useAuthStore = defineStore('auth', {
             const res = await apiClient.put('/auth/password', passwordData);
             notify.success('Password Changed', 'Your password has been securely updated.');
             return res.data;
-        }
+        },
+
+        /**
+         * Self-registration action (when auth.allow_self_registration is enabled)
+         */
+        async register(payload) {
+            this.loading = true;
+            this.loginError = null;
+            try {
+                const response = await apiClient.post('/auth/register', payload);
+                const data = response.data;
+                const token = data.token || data.access_token;
+                const user = data.user;
+                const roles = data.roles || user?.roles?.map(r => typeof r === 'string' ? r : r.slug || r.name) || [];
+                const permissions = data.permissions || user?.permissions?.map(p => typeof p === 'string' ? p : p.slug || p.name) || [];
+
+                if (token && user) {
+                    this.token = token;
+                    this.user = user;
+                    this.roles = roles;
+                    this.permissions = permissions;
+
+                    localStorage.setItem('auth_token', token);
+                    localStorage.setItem('auth_user', JSON.stringify(user));
+                    localStorage.setItem('auth_roles', JSON.stringify(roles));
+                    localStorage.setItem('auth_permissions', JSON.stringify(permissions));
+                }
+
+                notify.toast(`Welcome, ${user?.name || 'User'}! Account registered.`, 'success');
+                return { success: true, user };
+            } catch (err) {
+                const msg = err.response?.data?.message || 'Registration failed.';
+                this.loginError = msg;
+                throw err;
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        /**
+         * Request password reset instructions/token
+         */
+        async forgotPassword(email) {
+            const res = await apiClient.post('/auth/forgot-password', { email });
+            return res.data;
+        },
+
+        /**
+         * Complete password reset with token
+         */
+        async resetPassword(payload) {
+            const res = await apiClient.post('/auth/reset-password', payload);
+            notify.success('Password Reset', res.data?.message || 'Your password has been reset. You can now sign in.');
+            return res.data;
+        },
     }
 });

@@ -32,7 +32,7 @@ class Role extends Model
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'user_role');
+        return $this->belongsToMany(User::class, 'user_role')->using(UserRole::class);
     }
 
     public function givePermission(string|Permission|array $permission): void

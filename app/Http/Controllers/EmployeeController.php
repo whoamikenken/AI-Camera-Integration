@@ -8,6 +8,9 @@ use App\Http\Requests\UpdateEmployeeRequest;
 use App\Models\Employee;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\Personnel;
+use App\Services\ImageStorageService;
+use App\Services\PayrollCycleService;
+use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +20,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EmployeeController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function index(Request $request): JsonResponse
     {
         $query = Employee::with([
@@ -28,6 +33,8 @@ class EmployeeController extends Controller
             'manager:id,first_name,last_name',
             'reportingManager:id,first_name,last_name',
         ]);
+
+        $this->scopeQueryToTenant($query, $request);
 
         if ($request->filled('status')) {
             $query->where('employment_status', $request->query('status'));
@@ -49,26 +56,29 @@ class EmployeeController extends Controller
             $query->where('shift_id', $request->query('shift_id'));
         }
 
-        if ($request->filled('organization_id')) {
-            $query->where('organization_id', $request->query('organization_id'));
-        }
-
         if ($request->filled('employment_type')) {
             $query->where('employment_type', $request->query('employment_type'));
         }
 
         if ($request->filled('search')) {
             $search = $request->query('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                  ->orWhere('last_name', 'like', "%{$search}%")
-                  ->orWhere('employee_code', 'like', "%{$search}%")
-                  ->orWhere('work_email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+            $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('first_name', $like, "%{$search}%")
+                  ->orWhere('last_name', $like, "%{$search}%")
+                  ->orWhere('employee_code', $like, "%{$search}%")
+                  ->orWhere('work_email', $like, "%{$search}%")
+                  ->orWhere('phone', $like, "%{$search}%");
             });
         }
 
-        $perPage = (int) $request->query('per_page', 15);
+        if ($request->boolean('all')) {
+            return response()->json([
+                'data' => $query->orderBy('first_name')->limit(1000)->get(),
+            ]);
+        }
+
+        $perPage = min(max((int) $request->query('per_page', 15), 1), 1000);
         $employees = $query->orderBy('first_name')->paginate($perPage);
 
         return response()->json($employees);
@@ -78,26 +88,63 @@ class EmployeeController extends Controller
     {
         $validated = $request->validated();
 
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id) {
+            if (! empty($validated['organization_id']) && (int) $validated['organization_id'] !== (int) $user->organization_id) {
+                return response()->json(['message' => 'Unauthorized to create employees in another organization.'], 403);
+            }
+            $validated['organization_id'] = (int) $user->organization_id;
+        }
+
         if (empty($validated['employment_status'])) {
             $validated['employment_status'] = 'active';
         }
 
         DB::beginTransaction();
         try {
+            $imageStorage = app(ImageStorageService::class);
+            $storedPath = null;
+            $storedBase64 = $validated['photo_base64'] ?? null;
+
+            if ($request->hasFile('photo')) {
+                $stored = $imageStorage->storeUploadedImage($request->file('photo'), 'personnel');
+                $storedPath = $stored['path'];
+                $storedBase64 = $stored['base64'];
+            } elseif (! empty($validated['photo_base64'])) {
+                $stored = $imageStorage->storeFromBase64($validated['photo_base64'], 'personnel');
+                if ($stored) {
+                    $storedPath = $stored['path'];
+                }
+            }
+
+            $finalPhotoPath = $storedPath ?? $validated['photo_path'] ?? $validated['avatar'] ?? null;
+
             // 1-to-1 Biometric Bridge: Auto-provision Personnel entity if not provided
             if (empty($validated['personnel_id'])) {
                 $personnel = Personnel::create([
                     'name' => trim("{$validated['first_name']} " . ($validated['last_name'] ?? '')),
                     'person_type' => in_array($validated['employment_status'], ['suspended', 'terminated', 'resigned']) ? 1 : 0,
                     'tel_num' => $validated['phone'] ?? null,
-                    'photo_base64' => $validated['photo_base64'] ?? null,
-                    'photo_path' => $validated['photo_path'] ?? $validated['avatar'] ?? null,
+                    'photo_base64' => $storedBase64,
+                    'photo_path' => $finalPhotoPath,
                     'notes' => "Employee: {$validated['employee_code']}",
                 ]);
                 $validated['personnel_id'] = $personnel->id;
+            } elseif ($storedPath || $storedBase64) {
+                $existingPersonnel = Personnel::find($validated['personnel_id']);
+                if ($existingPersonnel) {
+                    $existingPersonnel->update(array_filter([
+                        'photo_base64' => $storedBase64,
+                        'photo_path' => $finalPhotoPath,
+                    ], fn ($v) => $v !== null));
+                }
             }
 
-            unset($validated['photo_base64'], $validated['photo_path'], $validated['avatar']);
+            if ($finalPhotoPath) {
+                $validated['avatar'] = $finalPhotoPath;
+            }
+
+            unset($validated['photo_base64'], $validated['photo_path'], $validated['photo']);
 
             $employee = Employee::create($validated);
             $employee->load(['personnel', 'department', 'designation', 'location', 'shift', 'manager', 'reportingManager']);
@@ -114,7 +161,7 @@ class EmployeeController extends Controller
         }
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $employee = Employee::with([
             'personnel',
@@ -129,6 +176,10 @@ class EmployeeController extends Controller
             'shiftAssignments.shift',
         ])->findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
+
         return response()->json(['data' => $employee]);
     }
 
@@ -136,10 +187,40 @@ class EmployeeController extends Controller
     {
         $employee = Employee::findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
+
         $validated = $request->validated();
+
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id) {
+            if (! empty($validated['organization_id']) && (int) $validated['organization_id'] !== (int) $user->organization_id) {
+                return response()->json(['message' => 'Unauthorized to move employee to another organization.'], 403);
+            }
+        }
 
         DB::beginTransaction();
         try {
+            $imageStorage = app(ImageStorageService::class);
+            $storedPath = null;
+            $storedBase64 = $validated['photo_base64'] ?? null;
+
+            if ($request->hasFile('photo')) {
+                $stored = $imageStorage->storeUploadedImage($request->file('photo'), 'personnel');
+                $storedPath = $stored['path'];
+                $storedBase64 = $stored['base64'];
+            } elseif (! empty($validated['photo_base64'])) {
+                $stored = $imageStorage->storeFromBase64($validated['photo_base64'], 'personnel');
+                if ($stored) {
+                    $storedPath = $stored['path'];
+                }
+            }
+
+            if ($storedPath) {
+                $validated['avatar'] = $storedPath;
+            }
+
             // Update biometric personnel record if linked
             if ($employee->personnel) {
                 $personnelUpdates = [];
@@ -151,27 +232,42 @@ class EmployeeController extends Controller
                 if (isset($validated['phone'])) {
                     $personnelUpdates['tel_num'] = $validated['phone'];
                 }
-                if (!empty($validated['photo_base64'])) {
-                    $personnelUpdates['photo_base64'] = $validated['photo_base64'];
+                if (! empty($storedBase64)) {
+                    $personnelUpdates['photo_base64'] = $storedBase64;
                 }
-                if (!empty($validated['photo_path']) || !empty($validated['avatar'])) {
-                    $personnelUpdates['photo_path'] = $validated['photo_path'] ?? $validated['avatar'];
+                if ($storedPath || ! empty($validated['photo_path']) || ! empty($validated['avatar'])) {
+                    $personnelUpdates['photo_path'] = $storedPath ?? $validated['photo_path'] ?? $validated['avatar'];
                 }
                 if (isset($validated['employment_status'])) {
                     $personnelUpdates['person_type'] = in_array($validated['employment_status'], ['suspended', 'terminated', 'resigned']) ? 1 : 0;
                 }
 
-                if (!empty($personnelUpdates)) {
+                if (! empty($personnelUpdates)) {
                     $employee->personnel->update($personnelUpdates);
                 }
             }
 
-            unset($validated['photo_base64'], $validated['photo_path']);
+            unset($validated['photo_base64'], $validated['photo_path'], $validated['photo']);
 
+            $previousStatus = $employee->employment_status;
             $employee->update($validated);
             $employee->load(['personnel', 'department', 'designation', 'location', 'shift', 'manager', 'reportingManager']);
 
             DB::commit();
+
+            $newStatus = $employee->employment_status;
+            if ($previousStatus !== $newStatus && in_array($newStatus, ['suspended', 'resigned', 'terminated'], true)) {
+                $empName = trim("{$employee->first_name} {$employee->last_name}") ?: $employee->employee_code;
+                \App\Services\NotificationService::notifyRoles(
+                    ['super-admin', 'admin', 'hr-manager'],
+                    "Employee Status Changed: " . ucfirst($newStatus),
+                    "{$empName} was marked {$newStatus}. Verify biometric camera access has been revoked.",
+                    'warning',
+                    'personnel',
+                    '#employees',
+                    ['employee_id' => $employee->id, 'status' => $newStatus]
+                );
+            }
 
             return response()->json([
                 'message' => 'Employee updated successfully.',
@@ -183,9 +279,13 @@ class EmployeeController extends Controller
         }
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $employee = Employee::findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
 
         DB::beginTransaction();
         try {
@@ -222,13 +322,27 @@ class EmployeeController extends Controller
 
         $employee = Employee::with('personnel')->findOrFail($id);
 
-        $from = $request->query('from')
-            ? Carbon::parse($request->query('from'))->startOfDay()
-            : ($request->query('month') ? Carbon::parse($request->query('month') . '-01')->startOfMonth() : Carbon::now()->startOfMonth());
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
 
-        $to = $request->query('to')
-            ? Carbon::parse($request->query('to'))->endOfDay()
-            : ($request->query('month') ? Carbon::parse($request->query('month') . '-01')->endOfMonth() : Carbon::now()->endOfMonth());
+        if ($request->filled('cutoff_sequence') && ! $request->filled('from') && ! $request->filled('to')) {
+            $cycleType = (string) $request->query('cycle_type', 'bi-monthly');
+            $month = (int) $request->query('month', Carbon::now()->month);
+            $year = (int) $request->query('year', Carbon::now()->year);
+            $seq = (int) $request->query('cutoff_sequence', 1);
+            $resolved = app(PayrollCycleService::class)->resolvePeriod($cycleType, $year, $month, $seq);
+            $from = Carbon::parse($resolved['period_start'])->startOfDay();
+            $to = Carbon::parse($resolved['period_end'])->endOfDay();
+        } else {
+            $from = $request->query('from')
+                ? Carbon::parse($request->query('from'))->startOfDay()
+                : ($request->query('month') ? Carbon::parse($request->query('month') . '-01')->startOfMonth() : Carbon::now()->startOfMonth());
+
+            $to = $request->query('to')
+                ? Carbon::parse($request->query('to'))->endOfDay()
+                : ($request->query('month') ? Carbon::parse($request->query('month') . '-01')->endOfMonth() : Carbon::now()->endOfMonth());
+        }
 
         $shiftAssignments = $employee->shiftAssignments()
             ->where('effective_from', '<=', $to->toDateString())
@@ -327,7 +441,19 @@ class EmployeeController extends Controller
     {
         $employee = Employee::findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
+
         $validated = $request->validated();
+
+        $shift = \App\Models\Shift::findOrFail((int) $validated['shift_id']);
+        if (! $this->canAccessTenantOrg($request, $shift->organization_id, true)) {
+            return response()->json(['message' => 'Unauthorized access to shift outside your organization.'], 403);
+        }
+        if ($shift->organization_id && $employee->organization_id && (int) $shift->organization_id !== (int) $employee->organization_id) {
+            return response()->json(['message' => 'Shift does not belong to the employee\'s organization.'], 422);
+        }
 
         $effFrom = $validated['effective_from'];
         $prevEndDate = Carbon::parse($effFrom)->subDay()->toDateString();
@@ -364,6 +490,7 @@ class EmployeeController extends Controller
 
         $query = Employee::with(['department', 'designation', 'location', 'shift'])
             ->orderBy('employee_code');
+        $this->scopeQueryToTenant($query, $request);
 
         if ($format === 'json') {
             $headers = [
@@ -444,6 +571,15 @@ class EmployeeController extends Controller
         $handle = fopen($file->getRealPath(), 'r');
         $header = fgetcsv($handle);
 
+        if (! is_array($header) || empty($header)) {
+            fclose($handle);
+            return response()->json(['message' => 'Invalid or empty CSV header.'], 422);
+        }
+
+        $header = array_map(fn ($col) => trim((string) $col), $header);
+        $headerCount = count($header);
+        $orgId = $this->resolveTenantOrganizationId($request);
+
         $imported = 0;
         $errors = [];
 
@@ -452,8 +588,12 @@ class EmployeeController extends Controller
             $rowNum = 1;
             while (($row = fgetcsv($handle)) !== false) {
                 $rowNum++;
-                if (empty($row[0])) {
+                if (empty(array_filter($row, fn ($v) => trim((string) $v) !== ''))) {
                     continue;
+                }
+
+                if (count($row) !== $headerCount) {
+                    throw new \RuntimeException("Row {$rowNum}: Column count mismatch (expected {$headerCount}, got " . count($row) . ').');
                 }
 
                 $data = array_combine($header, $row);
@@ -463,21 +603,65 @@ class EmployeeController extends Controller
                 $email = trim($data['Work Email'] ?? $data['work_email'] ?? $data['email'] ?? '');
                 $phone = trim($data['Phone'] ?? $data['phone'] ?? '');
 
-                if (!$employeeCode || !$firstName) {
+                if (! $employeeCode || ! $firstName) {
                     $errors[] = "Row {$rowNum}: Missing employee_code or first_name";
                     continue;
                 }
 
-                Employee::updateOrCreate(
-                    ['employee_code' => $employeeCode],
-                    [
+                $fullName = trim("{$firstName} {$lastName}");
+                $existing = Employee::where('employee_code', $employeeCode)->first();
+
+                if ($existing) {
+                    if (! $this->canAccessTenantOrg($request, $existing->organization_id)) {
+                        DB::rollBack();
+
+                        return response()->json([
+                            'message' => "Unauthorized to update employee {$employeeCode} belonging to another organization.",
+                        ], 403);
+                    }
+
+                    if (! $existing->personnel_id) {
+                        $personnel = Personnel::create([
+                            'name' => $fullName,
+                            'person_type' => in_array($existing->employment_status, ['suspended', 'terminated', 'resigned']) ? 1 : 0,
+                            'tel_num' => $phone ?: $existing->phone,
+                            'notes' => "Employee: {$employeeCode}",
+                        ]);
+                        $existing->personnel_id = $personnel->id;
+                    } elseif ($existing->personnel) {
+                        $existing->personnel->update([
+                            'name' => $fullName,
+                            'tel_num' => $phone ?: $existing->personnel->tel_num,
+                        ]);
+                    }
+
+                    $existing->fill([
+                        'first_name' => $firstName,
+                        'last_name' => $lastName ?: null,
+                        'work_email' => $email ?: $existing->work_email,
+                        'phone' => $phone ?: $existing->phone,
+                    ]);
+                    $existing->save();
+                } else {
+                    $personnel = Personnel::create([
+                        'name' => $fullName,
+                        'person_type' => 0,
+                        'tel_num' => $phone ?: null,
+                        'notes' => "Employee: {$employeeCode}",
+                    ]);
+
+                    Employee::create([
+                        'organization_id' => $orgId,
+                        'personnel_id' => $personnel->id,
+                        'employee_code' => $employeeCode,
                         'first_name' => $firstName,
                         'last_name' => $lastName ?: null,
                         'work_email' => $email ?: null,
                         'phone' => $phone ?: null,
                         'employment_status' => 'active',
-                    ]
-                );
+                    ]);
+                }
+
                 $imported++;
             }
             DB::commit();

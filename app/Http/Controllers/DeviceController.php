@@ -12,6 +12,7 @@ use App\Models\DeviceCommand;
 use App\Services\CameraService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class DeviceController extends Controller
@@ -20,37 +21,50 @@ class DeviceController extends Controller
     {
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $devices = Device::orderBy('id', 'desc')
-            ->get()
-            ->map(function ($device) {
-                $counts = \Illuminate\Support\Facades\Cache::remember("device_counts:{$device->device_id}", 30, function () use ($device) {
-                    return [
-                        'access_logs_count' => $device->accessLogs()->count(),
-                        'stranger_snaps_count' => $device->strangerSnaps()->count(),
-                    ];
-                });
+        $query = Device::withCount(['accessLogs', 'strangerSnaps'])
+            ->orderBy('id', 'desc');
 
-                return [
-                    'id' => $device->id,
-                    'device_id' => $device->device_id,
-                    'name' => $device->name,
-                    'scheme' => $device->scheme ?: 'http',
-                    'ip_address' => $device->ip_address,
-                    'port' => $device->port,
-                    'endpoint_url' => $device->endpoint_url,
-                    'username' => $device->username,
-                    'device_type' => $device->device_type,
-                    'mqtt_topic' => $device->mqtt_topic,
-                    'is_active' => $device->is_active,
-                    'is_online' => $device->is_online,
-                    'last_heartbeat_at' => $device->last_heartbeat_at ? $device->last_heartbeat_at->toIso8601String() : null,
-                    'access_logs_count' => $counts['access_logs_count'],
-                    'stranger_snaps_count' => $counts['stranger_snaps_count'],
-                    'created_at' => $device->created_at->toIso8601String(),
-                ];
-            });
+        $transform = function (Device $device): array {
+            $accessLogsCount = (int) ($device->access_logs_count ?? 0);
+            $strangerSnapsCount = (int) ($device->stranger_snaps_count ?? 0);
+
+            Cache::put("device_counts:{$device->device_id}", [
+                'access_logs_count' => $accessLogsCount,
+                'stranger_snaps_count' => $strangerSnapsCount,
+            ], 30);
+
+            return [
+                'id' => $device->id,
+                'device_id' => $device->device_id,
+                'name' => $device->name,
+                'scheme' => $device->scheme ?: 'http',
+                'protocol_mode' => $device->protocol_mode ?: 'mqtt',
+                'ip_address' => $device->ip_address,
+                'port' => $device->port,
+                'endpoint_url' => $device->endpoint_url,
+                'username' => $device->username,
+                'device_type' => $device->device_type,
+                'device_role' => $device->device_role,
+                'mqtt_topic' => $device->mqtt_topic,
+                'is_active' => $device->is_active,
+                'is_online' => $device->is_online,
+                'last_heartbeat_at' => $device->last_heartbeat_at ? $device->last_heartbeat_at->toIso8601String() : null,
+                'access_logs_count' => $accessLogsCount,
+                'stranger_snaps_count' => $strangerSnapsCount,
+                'created_at' => $device->created_at->toIso8601String(),
+            ];
+        };
+
+        if ($request->has('page') || $request->has('per_page')) {
+            $perPage = min(max((int) $request->input('per_page', 50), 1), 200);
+            $paginated = $query->paginate($perPage);
+            $paginated->setCollection($paginated->getCollection()->map($transform));
+            return response()->json($paginated);
+        }
+
+        $devices = $query->get()->map($transform);
 
         return response()->json($devices);
     }
@@ -63,13 +77,17 @@ class DeviceController extends Controller
         $ip = trim(preg_replace('#^https?://#i', '', $rawEndpoint), '/');
         $ip = explode(':', $ip)[0];
 
+        $scheme = $validated['scheme'] ?? 'https';
+        $protocolMode = $validated['protocol_mode'] ?? ($scheme === 'wan_http' ? 'wan_http' : 'mqtt');
+
         $deviceData = array_merge([
             'username' => 'admin',
             'password' => 'admin',
             'device_type' => 0,
             'is_active' => true,
         ], $validated, [
-            'scheme' => $validated['scheme'] ?? 'https',
+            'scheme' => $scheme,
+            'protocol_mode' => $protocolMode,
             'ip_address' => $ip,
             'port' => $validated['port'] ?? 1883,
         ]);
@@ -81,13 +99,20 @@ class DeviceController extends Controller
 
     public function importPersonnel(Request $request, Device $device): JsonResponse
     {
-        $taskToken = (string) Str::uuid();
-        ImportCameraPersonnelJob::dispatch($device, auth()->id(), $taskToken);
-
         if ($request->boolean('sync') || (app()->runningUnitTests() && !$request->has('async') && !$request->hasHeader('Prefer'))) {
-            $result = ImportCameraPersonnelJob::$lastResult ?? $this->cameraService->importPersonnelFromCamera($device);
+            $result = $this->cameraService->importPersonnelFromCamera($device);
             return response()->json($result);
         }
+
+        $taskToken = (string) Str::uuid();
+        Cache::put("import_task:{$taskToken}", [
+            'status' => 'QUEUED',
+            'device_id' => $device->device_id,
+            'task_token' => $taskToken,
+            'queued_at' => now()->toIso8601String(),
+        ], 3600);
+
+        ImportCameraPersonnelJob::dispatch($device, auth()->id(), $taskToken);
 
         return response()->json([
             'success' => true,
@@ -96,6 +121,21 @@ class DeviceController extends Controller
             'device_id' => $device->device_id,
             'task_token' => $taskToken,
         ], 202);
+    }
+
+    public function importPersonnelStatus(Device $device, string $taskToken): JsonResponse
+    {
+        $cached = Cache::get("import_task:{$taskToken}");
+        if (!is_array($cached) || ($cached['device_id'] ?? null) !== $device->device_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Import task not found or expired.',
+            ], 404);
+        }
+
+        return response()->json(array_merge([
+            'success' => true,
+        ], $cached));
     }
 
     public function show(Device $device): JsonResponse
@@ -127,9 +167,32 @@ class DeviceController extends Controller
             'ip_address' => $ip,
         ]);
 
+        if (($validated['scheme'] ?? null) === 'wan_http' && empty($validated['protocol_mode'])) {
+            $updateData['protocol_mode'] = 'wan_http';
+        }
+
         $device->update($updateData);
 
         return response()->json($device);
+    }
+
+    public function streamCredentials(Device $device): JsonResponse
+    {
+        $rawHost = trim((string) ($device->ip_address ?: ''));
+        $host = preg_replace('#^(https?|wss?)://#i', '', rtrim($rawHost, '/'));
+        $host = explode(':', explode('/', $host)[0])[0];
+        $isHttps = ($device->scheme === 'https') || str_contains(strtolower($host), '.cloud');
+
+        return response()->json([
+            'success' => true,
+            'device_id' => $device->device_id,
+            'username' => $device->username ?: 'admin',
+            'password' => $device->password ?: 'admin',
+            'scheme' => $device->scheme ?: ($isHttps ? 'https' : 'http'),
+            'ws_scheme' => $isHttps ? 'wss' : 'ws',
+            'host' => $host,
+            'port' => $device->port ?: ($isHttps ? 443 : 8080),
+        ]);
     }
 
     public function destroy(Device $device): JsonResponse
@@ -222,6 +285,20 @@ class DeviceController extends Controller
     {
         $params = $request->validate([
             'Name' => 'nullable|string|max:128',
+            'Volume' => 'nullable|integer|min:0|max:100',
+            'VerifySuccAudio' => 'nullable|integer|min:0|max:10',
+            'VerifyFailAudio' => 'nullable|integer|min:0|max:10',
+            'StrangerAudio' => 'nullable|integer|min:0|max:10',
+            'DisplayMode' => 'nullable|integer|min:0|max:10',
+            'WiegandType' => 'nullable|integer|min:0|max:20',
+            'WiegandMode' => 'nullable|integer|min:0|max:10',
+            'DoorOpenTime' => 'nullable|integer|min:1|max:3600',
+            'ScreenBrightness' => 'nullable|integer|min:0|max:100',
+            'ScreensaverTime' => 'nullable|integer|min:0|max:86400',
+            'Threshold' => 'nullable|numeric|min:0|max:100',
+            'LiveThreshold' => 'nullable|numeric|min:0|max:100',
+            'RebootHour' => 'nullable|integer|min:0|max:23',
+            'RebootMinute' => 'nullable|integer|min:0|max:59',
         ]);
 
         $result = $this->cameraService->setSysParam($device, $params);
@@ -388,9 +465,77 @@ class DeviceController extends Controller
         $subscribeResult = ['success' => true, 'data' => []];
         $countResult = ['success' => true, 'data' => []];
 
+        $cameraPersons = [];
+        $compiledListInfo = [];
+
         if ($isFresh) {
             try {
-                $listResult = $this->cameraService->searchPersonList($device, 0, 100);
+                $beginNo = 0;
+                $pageSize = 100;
+                $maxPages = 50;
+                for ($page = 0; $page < $maxPages; $page++) {
+                    $pageRes = $this->cameraService->searchPersonList($device, $beginNo, $pageSize);
+                    if ($page === 0) {
+                        $listResult = $pageRes;
+                    }
+                    if (empty($pageRes['success'])) {
+                        break;
+                    }
+
+                    $pageData = $pageRes['data'] ?? [];
+                    $pageInfo = $pageData['info'] ?? $pageData;
+                    $pageCount = 0;
+                    $addedThisPage = 0;
+
+                    if (is_array($pageInfo)) {
+                        foreach ($pageInfo as $key => $val) {
+                            if (is_array($val)) {
+                                if (str_starts_with((string) $key, 'Personinfo_') || isset($val['CustomizeID']) || isset($val['customId']) || isset($val['id'])) {
+                                    $pageCount++;
+                                    $cId = (int) ($val['CustomizeID'] ?? $val['customId'] ?? $val['id'] ?? 0);
+                                    if ($cId > 0 && !isset($cameraPersons[$cId])) {
+                                        $cameraPersons[$cId] = [
+                                            'customize_id' => $cId,
+                                            'name' => $val['Name'] ?? $val['name'] ?? "Person {$cId}",
+                                            'person_type' => (int) ($val['PersonType'] ?? $val['personType'] ?? 0),
+                                            'gender' => (int) ($val['Gender'] ?? $val['gender'] ?? 0),
+                                            'id_card' => $val['IDCard'] ?? $val['id_card'] ?? $val['idCard'] ?? null,
+                                            'tel_num' => $val['TelNum'] ?? $val['tel_num'] ?? $val['telnum1'] ?? null,
+                                        ];
+                                        $compiledListInfo['Personinfo_' . count($compiledListInfo)] = $val;
+                                        $addedThisPage++;
+                                    }
+                                } elseif ($key === 'PersonList' || $key === 'persons' || $key === 'list') {
+                                    foreach ($val as $p) {
+                                        if (is_array($p)) {
+                                            $pageCount++;
+                                            $cId = (int) ($p['CustomizeID'] ?? $p['customId'] ?? $p['id'] ?? 0);
+                                            if ($cId > 0 && !isset($cameraPersons[$cId])) {
+                                                $cameraPersons[$cId] = [
+                                                    'customize_id' => $cId,
+                                                    'name' => $p['Name'] ?? $p['name'] ?? "Person {$cId}",
+                                                    'person_type' => (int) ($p['PersonType'] ?? $p['personType'] ?? 0),
+                                                    'gender' => (int) ($p['Gender'] ?? $p['gender'] ?? 0),
+                                                    'id_card' => $p['IDCard'] ?? $p['id_card'] ?? $p['idCard'] ?? null,
+                                                    'tel_num' => $p['TelNum'] ?? $p['tel_num'] ?? $p['telnum1'] ?? null,
+                                                ];
+                                                $compiledListInfo['Personinfo_' . count($compiledListInfo)] = $p;
+                                                $addedThisPage++;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    $totalExpected = (int) ($pageInfo['totalPersonNum'] ?? $pageInfo['TotalNum'] ?? $pageInfo['PersonNum'] ?? 0);
+                    if ($pageCount < $pageSize || $addedThisPage === 0 || ($totalExpected > 0 && count($cameraPersons) >= $totalExpected)) {
+                        break;
+                    }
+
+                    $beginNo += $pageSize;
+                }
             } catch (\Throwable $e) {
                 $listResult = ['success' => false, 'data' => []];
             }
@@ -418,46 +563,28 @@ class DeviceController extends Controller
             } catch (\Throwable $e) {
                 $mqttResult = ['success' => false, 'data' => []];
             }
+
+            try {
+                $subscribeResult = $this->cameraService->getSubscribe($device);
+            } catch (\Throwable $e) {
+                $subscribeResult = ['success' => false, 'data' => []];
+            }
+
+            try {
+                $countResult = $this->cameraService->getCount($device);
+            } catch (\Throwable $e) {
+                $countResult = ['success' => false, 'data' => []];
+            }
         }
 
-        $cameraPersons = [];
         $listData = $listResult['data'] ?? [];
         $info = $listData['info'] ?? $listData;
-
-        if (is_array($info)) {
-            foreach ($info as $key => $val) {
-                if (is_array($val)) {
-                    if (str_starts_with((string) $key, 'Personinfo_') || isset($val['CustomizeID']) || isset($val['customId']) || isset($val['id'])) {
-                        $cId = (int) ($val['CustomizeID'] ?? $val['customId'] ?? $val['id'] ?? 0);
-                        if ($cId > 0) {
-                            $cameraPersons[$cId] = [
-                                'customize_id' => $cId,
-                                'name' => $val['Name'] ?? $val['name'] ?? "Person {$cId}",
-                                'person_type' => (int) ($val['PersonType'] ?? $val['personType'] ?? 0),
-                                'gender' => (int) ($val['Gender'] ?? $val['gender'] ?? 0),
-                                'id_card' => $val['IDCard'] ?? $val['id_card'] ?? $val['idCard'] ?? null,
-                                'tel_num' => $val['TelNum'] ?? $val['tel_num'] ?? $val['telnum1'] ?? null,
-                            ];
-                        }
-                    } elseif ($key === 'PersonList' || $key === 'persons' || $key === 'list') {
-                        foreach ($val as $p) {
-                            if (is_array($p)) {
-                                $cId = (int) ($p['CustomizeID'] ?? $p['customId'] ?? $p['id'] ?? 0);
-                                if ($cId > 0) {
-                                    $cameraPersons[$cId] = [
-                                        'customize_id' => $cId,
-                                        'name' => $p['Name'] ?? $p['name'] ?? "Person {$cId}",
-                                        'person_type' => (int) ($p['PersonType'] ?? $p['personType'] ?? 0),
-                                        'gender' => (int) ($p['Gender'] ?? $p['gender'] ?? 0),
-                                        'id_card' => $p['IDCard'] ?? $p['id_card'] ?? $p['idCard'] ?? null,
-                                        'tel_num' => $p['TelNum'] ?? $p['tel_num'] ?? $p['telnum1'] ?? null,
-                                    ];
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if (!empty($compiledListInfo)) {
+            $listData = [
+                'operator' => $listData['operator'] ?? 'SearchPersonList-Ack',
+                'code' => $listData['code'] ?? 200,
+                'info' => array_merge(is_array($info) ? $info : [], $compiledListInfo),
+            ];
         }
 
         $hasAuthoritativeEdgeList = $isFresh
@@ -611,7 +738,7 @@ class DeviceController extends Controller
                 'stranger_snaps_count' => $counts['stranger_snaps_count'],
             ]),
             'audit' => [
-                'transport' => 'Pure WAN MQTT Architecture',
+                'transport' => $device->isWanReversePoll() ? 'WAN HTTP Reverse Polling v1.01' : 'Pure WAN MQTT Architecture',
                 'mqtt_topic' => $device->mqtt_topic ?: "mqtt/face/{$device->device_id}",
                 'is_online' => $device->is_online,
                 'device_info' => $infoResult['data'] ?? null,
@@ -644,11 +771,25 @@ class DeviceController extends Controller
 
     public function upgradeFirmware(Request $request, Device $device): JsonResponse
     {
-        return response()->json([
-            'success' => true,
-            'code' => 200,
-            'message' => 'Firmware upgrade command queued via MQTT',
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:128',
+            'path' => 'nullable|url|required_without:url',
+            'url' => 'nullable|url|required_without:path',
+            'upgrade_type' => 'nullable|integer|in:1,2',
         ]);
+
+        $firmwareUrl = (string) ($validated['path'] ?? $validated['url']);
+        $firmwareName = !empty($validated['name'])
+            ? (string) $validated['name']
+            : (basename((string) parse_url($firmwareUrl, PHP_URL_PATH)) ?: 'firmware.udx');
+        $upgradeType = (int) ($validated['upgrade_type'] ?? 1);
+
+        $result = $this->cameraService->upgradeFirmware($device, $firmwareName, $firmwareUrl, $upgradeType);
+        $statusCode = !empty($result['success'])
+            ? 200
+            : (((int) ($result['code'] ?? 502) >= 400) ? (int) $result['code'] : 502);
+
+        return response()->json($result, $statusCode);
     }
 
     public function getHandSharkData(Device $device): JsonResponse

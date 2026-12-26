@@ -5,38 +5,38 @@
     aria-modal="true"
     aria-labelledby="camera-preview-title"
     @keydown.escape="close"
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fadeIn"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-md animate-fadeIn motion-reduce:animate-none"
     @click.self="close"
   >
     <div
-      class="relative w-full max-w-5xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+      class="relative w-full max-w-5xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
       :class="{ '!max-w-none !h-full !max-h-none !rounded-none': isFullscreen }"
     >
       <!-- Responsive Header <640px -->
-      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 bg-white border-b border-slate-200">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div class="flex items-center space-x-3 min-w-0">
-          <div class="p-2 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 shrink-0">
-            <svg class="w-6 h-6 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-100 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400 shrink-0">
+            <svg class="w-6 h-6 animate-pulse motion-reduce:animate-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
             </svg>
           </div>
           <div class="min-w-0">
             <div class="flex items-center space-x-2">
-              <h3 id="camera-preview-title" class="text-base sm:text-lg font-bold text-slate-900 tracking-wide truncate">
+              <h3 id="camera-preview-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-wide truncate">
                 {{ device?.name || 'Camera Preview' }}
               </h3>
               <span
                 class="px-2.5 py-0.5 text-xs font-semibold rounded-full flex items-center space-x-1.5 shrink-0"
                 :class="statusBadgeClass"
               >
-                <span class="w-1.5 h-1.5 rounded-full animate-ping" :class="statusDotClass"></span>
+                <span class="w-1.5 h-1.5 rounded-full animate-ping motion-reduce:animate-none" :class="statusDotClass"></span>
                 <span>{{ playerStatus.state || 'CONNECTING' }}</span>
               </span>
             </div>
-            <p class="text-[11px] sm:text-xs text-slate-500 font-mono mt-0.5 truncate">
-              ID: <span class="text-slate-700">{{ device?.device_id }}</span> |
-              Endpoint: <span class="text-slate-700 font-semibold">{{ previewHost }}</span> |
-              <span class="hidden sm:inline">Stream: </span><span class="text-indigo-600 font-bold truncate">{{ wsUrlDisplay }}</span>
+            <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate">
+              ID: <span class="text-slate-700 dark:text-slate-200">{{ device?.device_id }}</span> |
+              Endpoint: <span class="text-slate-700 dark:text-slate-200 font-semibold">{{ previewHost }}</span> |
+              <span class="hidden sm:inline">Stream: </span><span class="text-indigo-600 dark:text-indigo-400 font-bold truncate">{{ wsUrlDisplay }}</span>
             </p>
           </div>
         </div>
@@ -44,13 +44,13 @@
         <!-- Header Actions with Quality Switcher ARIA attributes -->
         <div class="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-2 flex-wrap">
           <!-- Quality Switcher with role="group" and aria-pressed -->
-          <div role="group" aria-label="Stream video resolution" class="bg-slate-100 p-1 rounded-lg border border-slate-200 flex items-center text-xs font-medium">
+          <div role="group" aria-label="Stream video resolution" class="bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center text-xs font-medium">
             <button
               type="button"
               @click="switchQuality(0)"
               :aria-pressed="streamType === 0"
               class="px-2.5 py-1 rounded transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              :class="streamType === 0 ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              :class="streamType === 0 ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'"
             >
               1080P Main
             </button>
@@ -59,7 +59,7 @@
               @click="switchQuality(1)"
               :aria-pressed="streamType === 1"
               class="px-2.5 py-1 rounded transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              :class="streamType === 1 ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              :class="streamType === 1 ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'"
             >
               720P Sub
             </button>
@@ -71,7 +71,7 @@
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Open Camera Native Web UI in new tab"
-            class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-700 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             title="Open Camera Native Web UI"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -84,7 +84,7 @@
             type="button"
             @click="toggleFullscreen"
             :aria-label="isFullscreen ? 'Exit full screen video mode' : 'Toggle full screen video mode'"
-            class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-700 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             :title="isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'"
           >
             <svg v-if="!isFullscreen" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -100,7 +100,7 @@
             type="button"
             @click="close"
             aria-label="Close camera preview modal"
-            class="p-2 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
+            class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-500/30 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
           >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -124,8 +124,8 @@
           class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-sm z-10"
         >
           <div class="relative w-16 h-16 mb-4">
-            <div class="absolute inset-0 rounded-full border-4 border-indigo-500/20 animate-ping"></div>
-            <div class="absolute inset-0 rounded-full border-4 border-t-indigo-500 border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
+            <div class="absolute inset-0 rounded-full border-4 border-indigo-500/20 animate-ping motion-reduce:animate-none"></div>
+            <div class="absolute inset-0 rounded-full border-4 border-t-indigo-500 border-r-transparent border-b-transparent border-l-transparent animate-spin motion-reduce:animate-none"></div>
           </div>
           <p class="text-sm font-semibold text-white tracking-wide uppercase">{{ playerStatus.message || 'Connecting to WebSocket Feed...' }}</p>
           <p class="text-xs text-slate-400 mt-1 font-mono">Negotiating auth key with {{ previewHost }}</p>
@@ -163,7 +163,7 @@
         <!-- Cyberpunk OSD Telemetry HUD (Over Video) -->
         <div class="absolute top-4 left-4 pointer-events-none flex flex-col space-y-1 z-20">
           <div class="flex items-center space-x-2 bg-slate-950/70 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-mono">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none"></span>
             <span class="text-emerald-400 font-bold">LIVE FEED</span>
             <span class="text-slate-500">|</span>
             <span class="text-slate-300">{{ decodeInfo.width ? `${decodeInfo.width}x${decodeInfo.height}` : (streamType === 0 ? '1920x1080' : '1280x720') }}</span>
@@ -179,26 +179,26 @@
         <!-- Snapshot Flash Notification -->
         <div
           v-if="snapshotNotice"
-          class="absolute bottom-4 right-4 z-30 bg-emerald-500/90 text-white text-xs px-3 py-2 rounded-xl shadow-lg flex items-center space-x-2 animate-bounce"
+          class="absolute bottom-4 right-4 z-30 bg-emerald-500/90 text-white text-xs px-3 py-2 rounded-xl shadow-lg flex items-center space-x-2 animate-bounce motion-reduce:animate-none"
         >
           <span>📸 Snapshot Captured</span>
         </div>
       </div>
 
       <!-- Bottom Control Bar -->
-      <div class="px-6 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between">
-        <div class="flex items-center space-x-4 text-xs text-slate-600 font-mono">
+      <div class="px-6 py-3.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
+        <div class="flex items-center space-x-4 text-xs text-slate-600 dark:text-slate-400 font-mono flex-wrap gap-y-1">
           <span class="flex items-center space-x-1.5">
-            <span class="text-slate-500">Host:</span>
-            <span class="text-slate-800 font-medium">{{ previewHost }}</span>
+            <span class="text-slate-500 dark:text-slate-400">Host:</span>
+            <span class="text-slate-800 dark:text-slate-200 font-medium">{{ previewHost }}</span>
           </span>
           <span class="flex items-center space-x-1.5">
-            <span class="text-slate-500">User:</span>
-            <span class="text-slate-800 font-medium">{{ device?.username || 'admin' }}</span>
+            <span class="text-slate-500 dark:text-slate-400">User:</span>
+            <span class="text-slate-800 dark:text-slate-200 font-medium">{{ device?.username || 'admin' }}</span>
           </span>
           <span class="flex items-center space-x-1.5">
-            <span class="text-slate-500">Codec:</span>
-            <span class="text-emerald-600 font-semibold">H.264/WASM WebGL</span>
+            <span class="text-slate-500 dark:text-slate-400">Codec:</span>
+            <span class="text-emerald-600 dark:text-emerald-400 font-semibold">H.264/WASM WebGL</span>
           </span>
         </div>
 
@@ -206,9 +206,9 @@
           <!-- Capture Snapshot Button -->
           <button
             @click="takeSnapshot"
-            class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-lg text-xs font-semibold border border-slate-200 flex items-center space-x-1.5 transition"
+            class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 flex items-center space-x-1.5 transition cursor-pointer"
           >
-            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
@@ -223,6 +223,7 @@
 <script setup>
 import { ref, watch, nextTick, onMounted, onBeforeUnmount, computed } from 'vue';
 import { CameraHqPlayer } from '../utils/cameraHqPlayer';
+import apiClient from '../api/client';
 
 const props = defineProps({
   isOpen: {
@@ -283,14 +284,14 @@ const previewEndpointUrl = computed(() => {
 const statusBadgeClass = computed(() => {
   switch (playerStatus.value.state) {
     case 'STREAMING':
-      return 'bg-emerald-50 border border-emerald-200 text-emerald-700';
+      return 'bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300';
     case 'AUTHENTICATING':
     case 'HANDSHAKE':
-      return 'bg-indigo-50 border border-indigo-200 text-indigo-700';
+      return 'bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300';
     case 'DISCONNECTED':
-      return 'bg-amber-50 border border-amber-200 text-amber-700';
+      return 'bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300';
     default:
-      return 'bg-slate-100 border border-slate-200 text-slate-600';
+      return 'bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
   }
 });
 
@@ -308,20 +309,52 @@ const statusDotClass = computed(() => {
   }
 });
 
-function initPlayer() {
+async function initPlayer() {
   destroyPlayer();
   errorMessage.value = '';
-  playerStatus.value = { state: 'CONNECTING', message: 'Connecting to camera WebSocket...' };
+  playerStatus.value = { state: 'CONNECTING', message: 'Fetching stream credentials...' };
 
   if (!props.device || !videoCanvas.value) return;
 
+  let streamCreds = {
+    username: props.device.username || 'admin',
+    password: props.device.password || 'admin',
+    scheme: isSecure.value ? 'https' : (props.device.scheme || 'http'),
+    host: previewHost.value,
+    port: (isSecure.value || previewHost.value.includes('.cloud')) ? 443 : (props.device.port || 80),
+  };
+
+  if (props.device.id) {
+    try {
+      const res = await apiClient.get(`/api/devices/${props.device.id}/stream-credentials`, { skip403Notify: true });
+      if (res.data) {
+        streamCreds = {
+          username: res.data.username || streamCreds.username,
+          password: res.data.password || streamCreds.password,
+          scheme: res.data.scheme || streamCreds.scheme,
+          host: res.data.host || streamCreds.host,
+          port: res.data.port || streamCreds.port,
+        };
+      }
+    } catch (err) {
+      if (err?.response?.status === 403 || err?.response?.status === 401) {
+        errorMessage.value = err.response?.data?.message || 'Permission denied to access camera stream credentials.';
+        return;
+      }
+    }
+  }
+
+  if (!props.isOpen || !videoCanvas.value) return;
+
+  playerStatus.value = { state: 'CONNECTING', message: 'Connecting to camera WebSocket...' };
+
   try {
     playerInstance.value = new CameraHqPlayer(videoCanvas.value, {
-      scheme: isSecure.value ? 'https' : (props.device.scheme || 'http'),
-      host: previewHost.value,
-      port: (isSecure.value || previewHost.value.includes('.cloud')) ? 443 : (props.device.port || 80),
-      username: props.device.username || 'admin',
-      password: props.device.password || 'admin',
+      scheme: streamCreds.scheme,
+      host: streamCreds.host,
+      port: streamCreds.port,
+      username: streamCreds.username,
+      password: streamCreds.password,
       streamType: streamType.value,
       channel: 0,
       onStatus: (status) => {

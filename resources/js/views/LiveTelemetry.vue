@@ -1,20 +1,20 @@
 <template>
   <div class="space-y-6">
     <!-- Top Stream Control Bar -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white border border-slate-200/80 p-4 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl shadow-xs">
       <div class="flex items-center gap-3">
         <div class="relative flex h-3.5 w-3.5">
-          <span v-if="store.wsConnected" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span v-if="store.wsConnected" class="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
           <span :class="store.wsConnected ? 'bg-emerald-500' : 'bg-rose-500'" class="relative inline-flex rounded-full h-3.5 w-3.5"></span>
         </div>
         <div>
-          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             Live Vision Telemetry Stream
-            <span class="text-xs px-2.5 py-0.5 rounded-full font-mono font-medium" :class="store.wsConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'">
+            <span class="text-xs px-2.5 py-0.5 rounded-full font-mono font-medium" :class="store.wsConnected ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'">
               {{ store.wsConnected ? 'Reverb Connected' : 'Reconnecting...' }}
             </span>
           </h2>
-          <p class="text-xs text-slate-500">Streaming live biometric verifications and edge AI vision telemetry</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Streaming live biometric verifications and edge AI vision telemetry</p>
         </div>
       </div>
 
@@ -27,7 +27,7 @@
           aria-label="Toggle audio alerts"
           @click="store.soundEnabled = !store.soundEnabled"
           class="px-3 py-1.5 text-xs font-medium rounded-lg border transition-all flex items-center gap-2 cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          :class="store.soundEnabled ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+          :class="store.soundEnabled ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700'"
         >
           <span v-if="store.soundEnabled">🔊 Audio Alert: ON</span>
           <span v-else>🔇 Audio Alert: OFF</span>
@@ -38,7 +38,7 @@
           :value="statusFilter" 
           @change="statusFilter = $event.target.value; onFilterChange()" 
           aria-label="Filter events by verification status"
-          class="bg-white border border-slate-200 text-xs rounded-lg px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs cursor-pointer"
+          class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs cursor-pointer"
         >
           <option value="all">All Events</option>
           <option value="1">Allowed (Whitelisted)</option>
@@ -50,7 +50,7 @@
         <button 
           @click="fetchLogs(currentPage)" 
           aria-label="Refresh telemetry logs"
-          class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
           title="Refresh Logs"
         >
           <span aria-hidden="true">🔄</span>
@@ -61,15 +61,15 @@
     <!-- Main Live Access Telemetry Feed -->
     <div class="space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
           Verification Feed ({{ totalLogs }})
         </h3>
-        <div class="flex items-center gap-3 text-xs text-slate-500">
-          <span v-if="currentPage === 1" class="flex items-center gap-1 text-emerald-600 font-medium">
-            <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+        <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <span v-if="currentPage === 1" class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none"></span>
             Live Auto-Updating
           </span>
-          <span v-else class="text-slate-500 font-mono">Page {{ currentPage }} of {{ lastPage }}</span>
+          <span v-else class="text-slate-500 dark:text-slate-400 font-mono">Page {{ currentPage }} of {{ lastPage }}</span>
         </div>
       </div>
 
@@ -82,31 +82,31 @@
         <div 
           v-for="i in 6" 
           :key="i"
-          class="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4 animate-pulse shadow-xs"
+          class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex items-center justify-between gap-4 animate-pulse motion-reduce:animate-none shadow-xs"
         >
           <div class="flex items-center gap-4 min-w-0 flex-1">
-            <div class="w-16 h-16 rounded-lg bg-slate-200 shrink-0"></div>
+            <div class="w-16 h-16 rounded-lg bg-slate-200 dark:bg-slate-700 shrink-0"></div>
             <div class="space-y-2 flex-1">
-              <div class="h-4 bg-slate-200 rounded w-1/2"></div>
-              <div class="h-3 bg-slate-100 rounded w-3/4"></div>
-              <div class="h-2 bg-slate-100 rounded w-1/3"></div>
+              <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
+              <div class="h-3 bg-slate-100 dark:bg-slate-800 rounded w-3/4"></div>
+              <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded w-1/3"></div>
             </div>
           </div>
-          <div class="h-6 w-20 bg-slate-200 rounded-full"></div>
+          <div class="h-6 w-20 bg-slate-200 dark:bg-slate-700 rounded-full"></div>
         </div>
       </div>
 
-      <div v-else-if="sortedLogs.length === 0" class="bg-white border border-dashed border-slate-300 rounded-xl p-12 text-center text-slate-500 shadow-xs">
+      <div v-else-if="sortedLogs.length === 0" class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-12 text-center text-slate-500 dark:text-slate-400 shadow-xs">
         <div class="text-3xl mb-2">📹</div>
-        <div class="font-medium text-slate-800">Awaiting Telemetry Events</div>
-        <div class="text-xs mt-1 text-slate-500">Events published to MQTT topic <code class="text-indigo-600 font-mono font-semibold">mqtt/face/+/Rec</code> will appear here instantly.</div>
+        <div class="font-medium text-slate-800 dark:text-slate-200">Awaiting Telemetry Events</div>
+        <div class="text-xs mt-1 text-slate-500 dark:text-slate-400">Events published to MQTT topic <code class="text-indigo-600 dark:text-indigo-400 font-mono font-semibold">mqtt/face/+/Rec</code> will appear here instantly.</div>
       </div>
 
       <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div 
           v-for="log in sortedLogs" 
           :key="log.id || log.captured_at"
-          class="bg-white border rounded-xl p-4 transition-all hover:shadow-md flex items-center justify-between gap-4 relative group"
+          class="border rounded-xl p-4 transition-all hover:shadow-md flex items-center justify-between gap-4 relative group"
           :class="getCardBorderClass(log.verify_status)"
         >
           <div class="flex items-center gap-4 min-w-0">
@@ -115,34 +115,34 @@
               type="button"
               @click="openImageModal(log.snap_pic_url, log.scene_pic_url, log.person_name)"
               :aria-label="`Inspect snapshot for ${log.person_name || 'Unregistered Person'}`"
-              class="relative w-16 h-16 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              class="relative w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" :alt="`Snapshot of ${log.person_name || 'person'}`" class="w-full h-full object-cover hover:scale-105 transition-transform" />
-              <div v-else class="w-full h-full flex items-center justify-center text-xs text-slate-400 font-mono">NO PIC</div>
+              <div v-else class="w-full h-full flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 font-mono">NO PIC</div>
               <div v-if="log.is_no_mask === 1" class="absolute bottom-0 right-0 bg-amber-500 text-black text-[9px] px-1 font-bold rounded-tl">NO MASK</div>
             </button>
 
             <!-- Details -->
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <span class="font-semibold text-slate-900 text-base truncate">{{ log.person_name || 'Unregistered Person' }}</span>
-                <span v-if="log.customize_id" class="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-mono shrink-0 border border-slate-200">ID: {{ log.customize_id }}</span>
+                <span class="font-semibold text-slate-900 dark:text-slate-100 text-base truncate">{{ log.person_name || 'Unregistered Person' }}</span>
+                <span v-if="log.customize_id" class="text-xs px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded font-mono shrink-0 border border-slate-200 dark:border-slate-700">ID: {{ log.customize_id }}</span>
               </div>
-              <div class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>Camera: <strong class="text-slate-700 font-mono">{{ log.device_id }}</strong></span>
-                <span>Captured: <span class="text-slate-700 font-mono">{{ formatDateTime(log.captured_at) }}</span></span>
+              <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>Camera: <strong class="text-slate-700 dark:text-slate-300 font-mono">{{ log.device_id }}</strong></span>
+                <span>Captured: <span class="text-slate-700 dark:text-slate-300 font-mono">{{ formatDateTime(log.captured_at) }}</span></span>
               </div>
 
               <!-- Similarity Bar -->
               <div v-if="log.similarity" class="mt-2 flex items-center gap-2">
-                <div class="w-28 bg-slate-100 rounded-full h-1.5 overflow-hidden border border-slate-200">
+                <div class="w-28 bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden border border-slate-200 dark:border-slate-700">
                   <div 
                     class="h-full rounded-full transition-all"
                     :class="log.similarity >= 80 ? 'bg-emerald-500' : 'bg-amber-500'"
                     :style="{ width: `${log.similarity}%` }"
                   ></div>
                 </div>
-                <span class="text-[11px] font-mono font-semibold" :class="log.similarity >= 80 ? 'text-emerald-700' : 'text-amber-700'">
+                <span class="text-[11px] font-mono font-semibold" :class="log.similarity >= 80 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'">
                   {{ log.similarity }}% match
                 </span>
               </div>
@@ -161,7 +161,7 @@
               v-if="log.scene_pic_url"
               @click="openImageModal(log.snap_pic_url, log.scene_pic_url, log.person_name)"
               :aria-label="`View full scene context for ${log.person_name || 'person'}`"
-              class="text-xs text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 px-2.5 py-1 rounded border border-slate-200 transition-colors shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              class="text-xs text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 transition-colors shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               Scene
             </button>
@@ -170,12 +170,12 @@
       </div>
 
       <!-- Pagination Control Bar -->
-      <div v-if="totalLogs > 0" class="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-slate-200/80 p-4 rounded-xl text-xs text-slate-600 shadow-xs mt-4">
+      <div v-if="totalLogs > 0" class="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl text-xs text-slate-600 dark:text-slate-400 shadow-xs mt-4">
         <div class="flex items-center gap-3">
-          <span>Showing <strong class="text-slate-900 font-mono">{{ fromCount }}</strong> to <strong class="text-slate-900 font-mono">{{ toCount }}</strong> of <strong class="text-slate-900 font-mono">{{ totalLogs }}</strong> telemetry logs</span>
-          <div class="flex items-center gap-1.5 text-slate-500">
+          <span>Showing <strong class="text-slate-900 dark:text-slate-100 font-mono">{{ fromCount }}</strong> to <strong class="text-slate-900 dark:text-slate-100 font-mono">{{ toCount }}</strong> of <strong class="text-slate-900 dark:text-slate-100 font-mono">{{ totalLogs }}</strong> telemetry logs</span>
+          <div class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
             <span>Show:</span>
-            <select :value="perPage" @change="perPage = Number($event.target.value); onPerPageChange()" aria-label="Items per page" class="bg-white border border-slate-200 text-xs rounded px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
+            <select :value="perPage" @change="perPage = Number($event.target.value); onPerPageChange()" aria-label="Items per page" class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded px-2 py-1 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
               <option :value="10">10</option>
               <option :value="20">20</option>
               <option :value="50">50</option>
@@ -187,19 +187,19 @@
           <button 
             :disabled="currentPage === 1 || loading" 
             @click="goToPage(currentPage - 1)"
-            class="px-3.5 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white text-slate-700 rounded-lg border border-slate-200 transition-colors flex items-center gap-1.5 font-medium shadow-xs cursor-pointer"
+            class="px-3.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed"
           >
             <span>&larr;</span> Previous
           </button>
           
-          <span class="px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200 font-mono text-slate-700 font-medium">
+          <span class="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-200 font-medium">
             {{ currentPage }} / {{ lastPage }}
           </span>
 
           <button 
             :disabled="currentPage === lastPage || loading" 
             @click="goToPage(currentPage + 1)"
-            class="px-3.5 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white text-slate-700 rounded-lg border border-slate-200 transition-colors flex items-center gap-1.5 font-medium shadow-xs cursor-pointer"
+            class="px-3.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed"
           >
             Next <span>&rarr;</span>
           </button>
@@ -214,30 +214,30 @@
       aria-modal="true"
       aria-labelledby="image-modal-title"
       @keydown.escape="modal.show = false"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" 
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm" 
       @click.self="modal.show = false"
     >
-      <div class="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h3 id="image-modal-title" class="text-base font-bold text-slate-900">{{ modal.title }} - High Resolution Snapshot</h3>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+          <h3 id="image-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">{{ modal.title }} - High Resolution Snapshot</h3>
           <button 
             @click="modal.show = false" 
             aria-label="Close image inspection dialog"
-            class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >&times;</button>
         </div>
         <div class="grid grid-cols-1 gap-4">
           <div v-if="modal.snapUrl" class="space-y-2">
-            <div class="text-xs font-semibold text-slate-500">Face Snapshot (Crop)</div>
-            <img :src="formatMediaUrl(modal.snapUrl)" alt="High resolution facial crop" class="rounded-xl border border-slate-200 w-full max-h-72 object-contain bg-slate-950" />
+            <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Face Snapshot (Crop)</div>
+            <img :src="formatMediaUrl(modal.snapUrl)" alt="High resolution facial crop" class="rounded-xl border border-slate-200 dark:border-slate-800 w-full max-h-72 object-contain bg-slate-950" />
           </div>
           <div v-if="modal.sceneUrl" class="space-y-2">
-            <div class="text-xs font-semibold text-slate-500">Context Scene View</div>
-            <img :src="formatMediaUrl(modal.sceneUrl)" alt="Wide-angle scene context" class="rounded-xl border border-slate-200 w-full max-h-72 object-contain bg-slate-950" />
+            <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Context Scene View</div>
+            <img :src="formatMediaUrl(modal.sceneUrl)" alt="Wide-angle scene context" class="rounded-xl border border-slate-200 dark:border-slate-800 w-full max-h-72 object-contain bg-slate-950" />
           </div>
         </div>
         <div class="flex justify-end pt-2">
-          <button @click="modal.show = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500">Close</button>
+          <button @click="modal.show = false" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500">Close</button>
         </div>
       </div>
     </div>
@@ -252,6 +252,7 @@ import formatMediaUrl from '../utils/media';
 import apiClient from '../api/client';
 
 const store = useCameraStore();
+const MAX_FEED_BUFFER = 50;
 const statusFilter = ref('all');
 const perPage = ref(10);
 const currentPage = ref(1);
@@ -263,6 +264,22 @@ const loading = ref(false);
 let pollTimer = null;
 
 const logs = ref([]);
+
+function revokeLogObjectUrls(item) {
+  if (!item || typeof item !== 'object' || typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+    return;
+  }
+  ['snap_pic_url', 'scene_pic_url', 'objectUrl'].forEach((field) => {
+    const val = item[field];
+    if (typeof val === 'string' && val.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(val);
+      } catch (e) {
+        // ignore
+      }
+    }
+  });
+}
 
 const modal = ref({
   show: false,
@@ -320,9 +337,12 @@ async function fetchLogs(page = 1, silent = false) {
         if (timeB !== timeA) return timeB - timeA;
         return (Number(b.id) || 0) - (Number(a.id) || 0);
       });
-      logs.value = merged.slice(0, perPage.value);
+      const limit = Math.min(perPage.value, MAX_FEED_BUFFER);
+      logs.value.forEach(revokeLogObjectUrls);
+      logs.value = merged.slice(0, limit);
     } else {
-      logs.value = fetchedLogs;
+      logs.value.forEach(revokeLogObjectUrls);
+      logs.value = fetchedLogs.slice(0, MAX_FEED_BUFFER);
     }
 
     currentPage.value = res.data.current_page || 1;
@@ -375,8 +395,10 @@ watch(
       } else {
         logs.value = [latestLog, ...logs.value];
         totalLogs.value++;
-        if (logs.value.length > perPage.value) {
-          logs.value.pop();
+        const limit = Math.min(perPage.value, MAX_FEED_BUFFER);
+        while (logs.value.length > limit) {
+          const evicted = logs.value.pop();
+          revokeLogObjectUrls(evicted);
         }
       }
     }
@@ -395,19 +417,19 @@ function getStatusText(status) {
 
 function getStatusBadgeClass(status) {
   switch (Number(status)) {
-    case 1: return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-    case 2: return 'bg-rose-50 text-rose-700 border border-rose-200';
-    case 3: return 'bg-amber-50 text-amber-700 border border-amber-200';
-    default: return 'bg-slate-100 text-slate-700 border border-slate-200';
+    case 1: return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30';
+    case 2: return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30';
+    case 3: return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30';
+    default: return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
   }
 }
 
 function getCardBorderClass(status) {
   switch (Number(status)) {
-    case 1: return 'border-emerald-200/80 hover:border-emerald-300';
-    case 2: return 'border-rose-200 bg-rose-50/20 hover:border-rose-300';
-    case 3: return 'border-amber-200/80 hover:border-amber-300';
-    default: return 'border-slate-200/80 hover:border-slate-300';
+    case 1: return 'bg-white dark:bg-slate-900 border-emerald-200/80 dark:border-emerald-500/30 hover:border-emerald-300 dark:hover:border-emerald-500/50';
+    case 2: return 'bg-rose-50/20 dark:bg-rose-950/25 border-rose-200 dark:border-rose-500/30 hover:border-rose-300 dark:hover:border-rose-500/50';
+    case 3: return 'bg-white dark:bg-slate-900 border-amber-200/80 dark:border-amber-500/30 hover:border-amber-300 dark:hover:border-amber-500/50';
+    default: return 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700';
   }
 }
 
@@ -441,5 +463,6 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   if (pollTimer) clearInterval(pollTimer);
+  logs.value.forEach(revokeLogObjectUrls);
 });
 </script>

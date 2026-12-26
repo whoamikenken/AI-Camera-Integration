@@ -38,6 +38,8 @@ return [
     'camera' => [
         'webhook_secret' => env('CAMERA_WEBHOOK_SECRET', null),
         'ca_bundle' => env('CAMERA_CA_BUNDLE', null),
+        'allow_self_signed' => filter_var(env('CAMERA_HTTP_ALLOW_SELF_SIGNED', false), FILTER_VALIDATE_BOOLEAN),
+        'subscribe_callback_url' => env('SUBSCRIBE_CALLBACK_URL', env('APP_URL', 'http://localhost:8000')),
     ],
 
 ];

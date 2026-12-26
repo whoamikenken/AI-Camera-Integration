@@ -988,11 +988,12 @@ class AdversarialAuthAndExportTest extends TestCase
         $now = Carbon::create(2026, 10, 1);
         foreach ($employees as $emp) {
             for ($d = 1; $d <= 20; $d++) {
+                $dateStr = $now->copy()->addDays($d - 1)->toDateString();
                 $records[] = [
                     'employee_id' => $emp->id,
-                    'date' => $now->copy()->addDays($d - 1)->toDateString(),
-                    'first_clock_in' => '08:00:00',
-                    'last_clock_out' => '17:00:00',
+                    'date' => $dateStr,
+                    'first_clock_in' => "{$dateStr} 08:00:00",
+                    'last_clock_out' => "{$dateStr} 17:00:00",
                     'status' => 'present',
                     'total_work_hours' => 8.0,
                     'overtime_hours' => 0.5,

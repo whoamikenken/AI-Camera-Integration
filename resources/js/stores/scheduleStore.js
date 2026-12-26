@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { useAuthStore } from './authStore';
 
 export const useScheduleStore = defineStore('schedule', {
     state: () => ({
@@ -184,6 +185,29 @@ export const useScheduleStore = defineStore('schedule', {
             } catch (err) {
                 notify.error('Delete Error', err.response?.data?.message || 'Could not delete holiday.');
                 throw err;
+            }
+        },
+
+        async syncPublicHolidays(year = this.calendarYear, organizationId = null) {
+            this.saving = true;
+            try {
+                const payload = { year };
+                const authStore = useAuthStore();
+                const resolvedOrgId = organizationId ?? authStore.user?.organization_id ?? null;
+                if (resolvedOrgId) {
+                    payload.organization_id = resolvedOrgId;
+                }
+                const res = await apiClient.post('/holidays/sync-public', payload);
+                const data = res.data || {};
+                const title = data.added > 0 ? 'Public Holidays Imported' : 'Calendar Up to Date';
+                notify.success(title, data.message || `Synced Philippine public holidays for ${year}.`);
+                await this.fetchHolidays();
+                return data;
+            } catch (err) {
+                notify.error('Sync Error', err.response?.data?.message || 'Failed to pull Philippine public holidays.');
+                throw err;
+            } finally {
+                this.saving = false;
             }
         },
     },

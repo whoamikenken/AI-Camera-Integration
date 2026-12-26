@@ -15,6 +15,7 @@ class ReviewLeaveRequest extends FormRequest
     {
         return [
             'reason' => 'nullable|string|max:500',
+            'remarks' => 'nullable|string|max:500',
         ];
     }
 }

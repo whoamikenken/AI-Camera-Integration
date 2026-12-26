@@ -99,6 +99,19 @@ class BulkCampaign extends Model
 
         $this->update(['status' => $status]);
 
+        $label = ucwords(str_replace('_', ' ', (string) $this->campaign_type));
+        $level = $status === 'failed' ? 'critical' : ($status === 'partial' ? 'warning' : 'success');
+        \App\Services\NotificationService::notifyRoles(
+            ['super-admin', 'admin'],
+            "Bulk Campaign {$label}: " . ucfirst($status),
+            "Processed {$this->processed_items}/{$this->total_items} items" . ($this->failed_items > 0 ? " ({$this->failed_items} failed)." : '.'),
+            $level,
+            'campaign',
+            '#sync',
+            ['campaign_id' => $this->id, 'campaign_type' => $this->campaign_type, 'status' => $status],
+            $this->user_id ? [$this->user_id] : null
+        );
+
         return $this;
     }
 
@@ -109,6 +122,18 @@ class BulkCampaign extends Model
             'status' => 'failed',
             'error_summary' => $existing . $error,
         ]);
+
+        $label = ucwords(str_replace('_', ' ', (string) $this->campaign_type));
+        \App\Services\NotificationService::notifyRoles(
+            ['super-admin', 'admin'],
+            "Bulk Campaign {$label} Failed",
+            $error,
+            'critical',
+            'campaign',
+            '#sync',
+            ['campaign_id' => $this->id, 'campaign_type' => $this->campaign_type, 'status' => 'failed'],
+            $this->user_id ? [$this->user_id] : null
+        );
 
         return $this;
     }

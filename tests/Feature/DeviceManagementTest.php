@@ -177,5 +177,32 @@ class DeviceManagementTest extends TestCase
         $this->assertEquals('Bob Blocked', $roster[1]['name']);
         $this->assertEquals('MISSING', $roster[1]['status']);
     }
+
+    public function test_device_is_online_rejects_stale_and_far_future_heartbeats(): void
+    {
+        $recent = Device::create([
+            'device_id' => 'CAM-HB-RECENT',
+            'name' => 'Recent Cam',
+            'ip_address' => '192.168.1.221',
+            'last_heartbeat_at' => now()->subSeconds(30),
+        ]);
+        $this->assertTrue($recent->is_online);
+
+        $stale = Device::create([
+            'device_id' => 'CAM-HB-STALE',
+            'name' => 'Stale Cam',
+            'ip_address' => '192.168.1.222',
+            'last_heartbeat_at' => now()->subSeconds(120),
+        ]);
+        $this->assertFalse($stale->is_online);
+
+        $futureSkewed = Device::create([
+            'device_id' => 'CAM-HB-FUTURE',
+            'name' => 'Future Skewed Cam',
+            'ip_address' => '192.168.1.223',
+            'last_heartbeat_at' => now()->addHours(8),
+        ]);
+        $this->assertFalse($futureSkewed->is_online);
+    }
 }
 

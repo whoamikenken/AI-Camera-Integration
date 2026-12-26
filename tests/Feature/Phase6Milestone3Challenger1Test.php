@@ -128,8 +128,8 @@ class Phase6Milestone3Challenger1Test extends TestCase
             $employeeIds[] = $emp->id;
         }
 
-        $date1 = '2026-11-01';
-        $date2 = '2026-11-02';
+        $date1 = '2026-11-02';
+        $date2 = '2026-11-03';
 
         // 2. Warm cache for all 50 employees on 2 distinct dates
         foreach ($employees as $emp) {
@@ -276,7 +276,10 @@ class Phase6Milestone3Challenger1Test extends TestCase
 
         // Verify the raw record in database has time component attached by Eloquent
         $rawRecord = DB::table('employee_shift_assignments')->where('employee_id', $emp->id)->first();
-        $this->assertEquals('2026-11-10 00:00:00', $rawRecord->effective_from);
+        $this->assertEquals(
+            DB::getDriverName() === 'pgsql' ? '2026-11-10' : '2026-11-10 00:00:00',
+            $rawRecord->effective_from
+        );
 
         // On the day after (2026-11-11), string comparison '2026-11-10 00:00:00' <= '2026-11-11' succeeds
         $nextDayShift = $this->attendanceService->resolveEffectiveShift($emp, '2026-11-11');

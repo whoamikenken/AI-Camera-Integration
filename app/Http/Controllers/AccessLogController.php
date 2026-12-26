@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AccessLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AccessLogController extends Controller
 {
@@ -28,10 +29,11 @@ class AccessLogController extends Controller
             $query->where('similarity', '>=', (float) $minSim);
         }
 
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('person_name', 'ilike', "%{$search}%")
-                  ->orWhere('device_id', 'ilike', "%{$search}%");
+        if ($search = trim((string) $request->input('search'))) {
+            $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('person_name', $like, "{$search}%")
+                  ->orWhere('device_id', $like, "{$search}%");
                 if (is_numeric($search)) {
                     $q->orWhere('customize_id', (int) $search);
                 }

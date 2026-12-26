@@ -11,6 +11,7 @@ export const useVisitorStore = defineStore('visitor', {
         saving: false,
         filters: {
             status: '',
+            sync_status: '',
             search: '',
             date: '',
         },
@@ -86,8 +87,9 @@ export const useVisitorStore = defineStore('visitor', {
             const noShow = this.visits.filter(v => v.status === 'no_show').length;
             const overdue = this.visits.filter(v => {
                 if (v.status === 'overstayed' || v.is_overstay) return true;
-                if (v.status === 'checked_in' && v.expected_departure) {
-                    return new Date(v.expected_departure) < new Date();
+                const deadline = v.expires_at || v.expected_departure;
+                if (v.status === 'checked_in' && deadline) {
+                    return new Date(deadline) < new Date();
                 }
                 return false;
             }).length;
@@ -200,6 +202,116 @@ export const useVisitorStore = defineStore('visitor', {
             }
         },
 
+        async searchVisitors(q = '') {
+            try {
+                const res = await apiClient.get('/visitors/search', { params: { q } });
+                return res.data?.data || res.data || [];
+            } catch (err) {
+                console.error('Failed to search visitors:', err);
+                return [];
+            }
+        },
+
+        async fetchVisitorHistory(visitorId) {
+            try {
+                const res = await apiClient.get(`/visitors/${visitorId}/history`);
+                return res.data?.data || res.data;
+            } catch (err) {
+                notify.error('History Load Error', err.response?.data?.message || 'Could not load visitor history.');
+                throw err;
+            }
+        },
+
+        async expressCheckIn(payload) {
+            this.saving = true;
+            try {
+                const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
+                const res = await apiClient.post('/visits/express-check-in', payload, isFormData ? {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                } : {});
+                notify.success('Visitor Checked In', res.data?.message || 'Temporary camera whitelist sync queued.');
+                await this.fetchVisits(1);
+                return res.data?.data || res.data;
+            } catch (err) {
+                notify.error('Check-In Failed', err.response?.data?.message || 'Could not complete visitor check-in.');
+                throw err;
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async retryVisitSync(visitId) {
+            try {
+                const res = await apiClient.post(`/visits/${visitId}/retry-sync`);
+                notify.toast('Camera whitelist sync re-queued via Sync Outbox.', 'info');
+                const updated = res.data?.data;
+                if (updated) {
+                    const idx = this.visits.findIndex(v => v.id === updated.id);
+                    if (idx !== -1) this.visits[idx] = { ...this.visits[idx], ...updated };
+                } else {
+                    await this.fetchVisits(this.pagination.current_page);
+                }
+                return updated;
+            } catch (err) {
+                notify.error('Retry Failed', err.response?.data?.message || 'Could not retry camera sync.');
+                throw err;
+            }
+        },
+
+        handleLiveVisitorDetected(eventData) {
+            if (!eventData) return;
+            const idx = this.visits.findIndex(
+                v => (eventData.visit_id && v.id === eventData.visit_id) ||
+                     (eventData.visitor_id && v.visitor_id === eventData.visitor_id && (v.status === 'checked_in' || v.status === 'overstayed'))
+            );
+            if (idx !== -1) {
+                const current = this.visits[idx];
+                this.visits[idx] = {
+                    ...current,
+                    access_logs_count: (Number(current.access_logs_count) || 0) + 1,
+                    latest_access_log: {
+                        id: eventData.access_log_id,
+                        device_id: eventData.device_id,
+                        device: { name: eventData.device_name || eventData.device_id },
+                        similarity: eventData.similarity,
+                        snap_pic_url: eventData.snap_pic_url,
+                        captured_at: eventData.captured_at,
+                    },
+                };
+            }
+            const score = eventData.similarity ? ` (${Number(eventData.similarity).toFixed(1)}%)` : '';
+            notify.toast(`Visitor detected: ${eventData.visitor_name || 'Guest'} at ${eventData.device_name || eventData.device_id}${score}`, 'info');
+        },
+
+        handleLiveVisitorSyncUpdated(eventData) {
+            if (!eventData) return;
+            const targetId = eventData.visit_id || eventData.id;
+            const idx = this.visits.findIndex(v => v.id === targetId);
+            if (idx !== -1) {
+                const existing = this.visits[idx];
+                this.visits[idx] = {
+                    ...existing,
+                    status: eventData.status ?? existing.status,
+                    sync_status: eventData.sync_status ?? existing.sync_status,
+                    sync_error: eventData.sync_error !== undefined ? eventData.sync_error : existing.sync_error,
+                    synced_at: eventData.synced_at ?? existing.synced_at,
+                    revoked_at: eventData.revoked_at ?? existing.revoked_at,
+                    overstay_alerted_at: eventData.overstay_alerted_at ?? existing.overstay_alerted_at,
+                    visitor: existing.visitor ? {
+                        ...existing.visitor,
+                        camera_person_sn: eventData.camera_person_sn ?? existing.visitor.camera_person_sn,
+                    } : existing.visitor,
+                };
+            }
+            this.fetchStats();
+
+            if (eventData.status === 'overstayed' && eventData.overstay_alerted_at) {
+                notify.warning('Visitor Overstay Alert', `${eventData.visitor_name || 'Visitor'} has exceeded their pass expiry time.`);
+            } else if (eventData.sync_status === 'failed' && eventData.sync_error) {
+                notify.error('Visitor Camera Sync Failed', `${eventData.visitor_name || 'Visitor'}: ${eventData.sync_error}`);
+            }
+        },
+
         handleLiveVisitorCheckIn(visitData) {
             if (!visitData) return;
             const idx = this.visits.findIndex(v => v.id === visitData.id);
@@ -208,7 +320,7 @@ export const useVisitorStore = defineStore('visitor', {
             } else {
                 this.visits.unshift(visitData);
             }
-            this.computeVisitorStats();
+            this.fetchStats();
             notify.toast(`Visitor Check-in: ${visitData.visitor_name || 'Guest'} arrived.`, 'info');
         },
 
@@ -218,7 +330,7 @@ export const useVisitorStore = defineStore('visitor', {
             if (idx !== -1) {
                 this.visits[idx] = { ...this.visits[idx], ...visitData };
             }
-            this.computeVisitorStats();
+            this.fetchStats();
             notify.toast(`Visitor Check-out: ${visitData.visitor_name || 'Guest'} departed.`, 'info');
         },
 

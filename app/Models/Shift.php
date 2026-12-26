@@ -28,6 +28,15 @@ class Shift extends Model
         'is_flexible',
         'color',
         'is_active',
+        'pairing_mode',
+        'paid_break',
+        'break_deduction_after_hours',
+        'pre_shift_window_minutes',
+        'post_shift_cutoff_minutes',
+        'overtime_threshold_minutes',
+        'overtime_eligible',
+        'night_diff_eligible',
+        'late_calculation_mode',
     ];
 
     protected $casts = [
@@ -39,6 +48,13 @@ class Shift extends Model
         'break_duration_minutes' => 'integer',
         'is_flexible' => 'boolean',
         'is_active' => 'boolean',
+        'paid_break' => 'boolean',
+        'break_deduction_after_hours' => 'float',
+        'pre_shift_window_minutes' => 'integer',
+        'post_shift_cutoff_minutes' => 'integer',
+        'overtime_threshold_minutes' => 'integer',
+        'overtime_eligible' => 'boolean',
+        'night_diff_eligible' => 'boolean',
     ];
 
     // Compatibility accessors for M3 interface contract

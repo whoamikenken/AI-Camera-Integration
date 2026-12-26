@@ -10,12 +10,13 @@ export const useNotificationStore = defineStore('notification', {
     }),
 
     actions: {
-        async fetchNotifications() {
+        async fetchNotifications(filter = null) {
             this.loading = true;
             try {
-                const res = await apiClient.get('/notifications');
+                const params = filter === 'unread' ? { filter: 'unread' } : {};
+                const res = await apiClient.get('/notifications', { params });
                 this.notifications = res.data.data || [];
-                this.unreadCount = res.data.unread_count || 0;
+                this.unreadCount = res.data.unread_count ?? 0;
             } catch (err) {
                 console.error('Failed to load notifications:', err);
             } finally {
@@ -38,8 +39,12 @@ export const useNotificationStore = defineStore('notification', {
 
         async markAllAsRead() {
             try {
-                await apiClient.put('/notifications/mark-all-read');
-                this.notifications.forEach(n => { n.read_at = new Date().toISOString(); });
+                await apiClient.post('/notifications/mark-all-read');
+                this.notifications.forEach(n => {
+                    if (!n.read_at) {
+                        n.read_at = new Date().toISOString();
+                    }
+                });
                 this.unreadCount = 0;
                 notify.toast('All notifications marked as read.', 'info');
             } catch (err) {
@@ -49,9 +54,30 @@ export const useNotificationStore = defineStore('notification', {
 
         handleLiveNotification(notif) {
             if (!notif) return;
-            this.notifications.unshift(notif);
+            if (notif.id && this.notifications.some(n => n.id === notif.id)) {
+                return;
+            }
+            const decoded = typeof notif.data === 'string'
+                ? (() => { try { return JSON.parse(notif.data); } catch { return {}; } })()
+                : (notif.data || {});
+
+            const normalized = {
+                ...notif,
+                title: notif.title || decoded.title || 'System Notification',
+                message: notif.message || decoded.message || '',
+                level: notif.level || decoded.level || 'info',
+                category: notif.category || decoded.category || 'system',
+                action_url: notif.action_url || decoded.action_url || null,
+                meta: notif.meta || decoded.meta || {},
+            };
+
+            this.notifications.unshift(normalized);
             this.unreadCount++;
-            notify.toast(notif.title || 'New Notification', 'info');
+
+            const toastType = normalized.level === 'critical'
+                ? 'error'
+                : (normalized.level === 'warning' ? 'warning' : (normalized.level === 'success' ? 'success' : 'info'));
+            notify.toast(normalized.title, toastType);
         },
     },
 });

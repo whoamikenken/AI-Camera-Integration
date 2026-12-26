@@ -21,8 +21,9 @@ export const useBulkCampaignStore = defineStore('bulkCampaign', {
             return Math.min(100, Math.max(0, Math.round((processed / total) * 100)));
         },
         isCompleted: (state) => state.activeCampaign?.status === 'completed',
+        isPartial: (state) => state.activeCampaign?.status === 'partial',
         isFailed: (state) => state.activeCampaign?.status === 'failed',
-        isFinished: (state) => state.activeCampaign?.status === 'completed' || state.activeCampaign?.status === 'failed',
+        isFinished: (state) => ['completed', 'partial', 'failed'].includes(state.activeCampaign?.status),
     },
 
     actions: {

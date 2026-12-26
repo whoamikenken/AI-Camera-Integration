@@ -1,10 +1,10 @@
 <template>
   <div class="space-y-6">
     <!-- Header with Action Buttons -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white border border-slate-200/80 p-4 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl shadow-xs">
       <div>
-        <h2 class="text-lg font-bold text-slate-900">Personnel & Face Library</h2>
-        <p class="text-xs text-slate-500">Manage whitelisted employees, blacklisted individuals, schedules, and biometric templates</p>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Personnel & Face Library</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Manage whitelisted employees, blacklisted individuals, schedules, and biometric templates</p>
       </div>
 
       <div class="flex items-center gap-3">
@@ -18,7 +18,7 @@
     </div>
 
     <!-- Filter & Search Bar -->
-    <div class="flex flex-col sm:flex-row items-center gap-3 bg-white border border-slate-200 p-3 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-xl shadow-xs">
       <div class="relative flex-1 w-full">
         <input 
           v-model="search" 
@@ -26,18 +26,18 @@
           type="text" 
           aria-label="Search personnel by name, ID number, phone, or custom ID"
           placeholder="Search by name, ID number, phone, or custom ID..."
-          class="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
+          class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
         />
-        <span class="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
+        <span class="absolute left-3 top-2.5 text-slate-400 dark:text-slate-500 text-xs">🔍</span>
       </div>
 
-      <select v-model="personTypeFilter" @change="fetchPersonnel" aria-label="Filter personnel by category" class="w-full sm:w-44 bg-white border border-slate-200 text-xs rounded-lg px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
+      <select v-model="personTypeFilter" @change="fetchPersonnel" aria-label="Filter personnel by category" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
         <option value="">All Categories</option>
         <option value="0">Whitelist (Allow)</option>
         <option value="1">Blacklist (Block)</option>
       </select>
 
-      <select v-model="validityFilter" @change="fetchPersonnel" aria-label="Filter personnel by validity schedule" class="w-full sm:w-44 bg-white border border-slate-200 text-xs rounded-lg px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
+      <select v-model="validityFilter" @change="fetchPersonnel" aria-label="Filter personnel by validity schedule" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
         <option value="">All Validity</option>
         <option value="0">Permanent</option>
         <option value="1">Temporary Schedule</option>
@@ -50,7 +50,7 @@
         v-if="selectedPersonnelCount > 0"
         role="region"
         aria-label="Personnel batch actions toolbar"
-        class="sticky top-4 z-40 bg-slate-900 text-white p-3.5 rounded-2xl shadow-xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3"
+        class="sticky top-4 z-40 bg-slate-900 dark:bg-slate-800 text-white p-3.5 rounded-2xl shadow-xl border border-slate-800 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3"
       >
         <div class="flex items-center gap-3">
           <div class="flex items-center gap-2">
@@ -61,7 +61,7 @@
               {{ selectedPersonnelCount === 1 ? '1 person selected' : `${selectedPersonnelCount} personnel selected` }}
             </span>
           </div>
-          <span class="text-slate-600 text-xs hidden sm:inline">|</span>
+          <span class="text-slate-600 dark:text-slate-500 text-xs hidden sm:inline">|</span>
           <span class="text-[11px] text-slate-400 hidden sm:inline">Bulk Personnel Operations</span>
         </div>
 
@@ -91,7 +91,7 @@
           <!-- Clear Selection -->
           <button 
             @click="clearPersonnelSelection"
-            class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+            class="px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-slate-300 dark:text-slate-200 border border-transparent dark:border-slate-600 text-xs font-medium rounded-lg transition-colors cursor-pointer"
             aria-label="Clear personnel selection"
           >
             ✕ Clear
@@ -101,10 +101,10 @@
     </transition>
 
     <!-- Personnel Data Table -->
-    <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs text-slate-700">
-          <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
+        <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+          <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
             <tr>
               <th scope="col" class="py-3 px-4 w-10 text-center">
                 <input 
@@ -113,7 +113,7 @@
                   :indeterminate.prop="isPersonnelIndeterminate"
                   @change="toggleSelectAllPersonnel"
                   aria-label="Select all personnel on this page"
-                  class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
+                  class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
                 />
               </th>
               <th scope="col" class="py-3 px-4">Photo</th>
@@ -125,26 +125,26 @@
               <th scope="col" class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <template v-if="loading">
-              <tr v-for="i in 5" :key="i" class="animate-pulse" aria-busy="true">
-                <td class="py-3 px-4 text-center"><div class="h-4 w-4 bg-slate-200 rounded mx-auto"></div></td>
-                <td class="py-3 px-4"><div class="w-10 h-10 rounded-full bg-slate-200"></div></td>
-                <td class="py-3 px-4"><div class="h-4 bg-slate-200 rounded w-16"></div></td>
-                <td class="py-3 px-4"><div class="h-4 bg-slate-200 rounded w-28"></div></td>
-                <td class="py-3 px-4"><div class="h-5 bg-slate-200 rounded-full w-20"></div></td>
-                <td class="py-3 px-4"><div class="h-4 bg-slate-200 rounded w-24"></div></td>
-                <td class="py-3 px-4"><div class="h-4 bg-slate-200 rounded w-20"></div></td>
-                <td class="py-3 px-4 text-right"><div class="h-6 bg-slate-200 rounded w-24 ml-auto"></div></td>
+              <tr v-for="i in 5" :key="i" class="animate-pulse motion-reduce:animate-none" aria-busy="true">
+                <td class="py-3 px-4 text-center"><div class="h-4 w-4 bg-slate-200 dark:bg-slate-700 rounded mx-auto"></div></td>
+                <td class="py-3 px-4"><div class="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700"></div></td>
+                <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-16"></div></td>
+                <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div></td>
+                <td class="py-3 px-4"><div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-full w-20"></div></td>
+                <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24"></div></td>
+                <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20"></div></td>
+                <td class="py-3 px-4 text-right"><div class="h-6 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto"></div></td>
               </tr>
             </template>
             <tr v-else-if="records.length === 0">
-              <td colspan="8" class="py-12 text-center text-slate-500">No personnel records found. Click "Enroll New Person" to add one.</td>
+              <td colspan="8" class="py-12 text-center text-slate-500 dark:text-slate-400">No personnel records found. Click "Enroll New Person" to add one.</td>
             </tr>
             <tr 
               v-for="person in records" 
               :key="person.id" 
-              :class="selectedPersonnelIds.includes(person.id) ? 'bg-indigo-50/40' : 'hover:bg-slate-50'"
+              :class="selectedPersonnelIds.includes(person.id) ? 'bg-indigo-50/40 dark:bg-indigo-500/15' : 'hover:bg-slate-50 dark:hover:bg-slate-800/80'"
               class="transition-colors"
             >
               <td class="py-3 px-4 text-center">
@@ -153,29 +153,29 @@
                   :value="person.id" 
                   v-model="selectedPersonnelIds"
                   :aria-label="`Select ${person.name}`"
-                  class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
+                  class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
                 />
               </td>
               <td class="py-3 px-4">
-                <div class="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
                   <img v-if="person.photo_url || person.photo_base64" :src="person.photo_url || person.photo_base64" class="w-full h-full object-cover" />
-                  <div v-else class="w-full h-full flex items-center justify-center text-slate-400 text-[10px]">No Pic</div>
+                  <div v-else class="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-[10px]">No Pic</div>
                 </div>
               </td>
-              <td class="py-3 px-4 font-mono text-slate-900 font-medium">#{{ person.customize_id }}</td>
-              <td class="py-3 px-4 font-bold text-slate-900">{{ person.name }}</td>
+              <td class="py-3 px-4 font-mono text-slate-900 dark:text-slate-100 font-medium">#{{ person.customize_id }}</td>
+              <td class="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">{{ person.name }}</td>
               <td class="py-3 px-4">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider" :class="person.person_type === 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider" :class="person.person_type === 0 ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'">
                   {{ person.person_type === 0 ? 'Whitelist' : 'Blacklist' }}
                 </span>
               </td>
-              <td class="py-3 px-4 text-slate-600">
-                <div class="font-mono text-slate-800">{{ person.id_card || '--' }}</div>
-                <div class="text-[11px] text-slate-500 font-mono">{{ person.tel_num || '--' }}</div>
+              <td class="py-3 px-4 text-slate-600 dark:text-slate-300">
+                <div class="font-mono text-slate-800 dark:text-slate-200">{{ person.id_card || '--' }}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{{ person.tel_num || '--' }}</div>
               </td>
               <td class="py-3 px-4">
-                <span v-if="person.temp_valid === 0" class="text-slate-600 font-medium">Permanent</span>
-                <span v-else class="text-amber-700 font-semibold text-[11px]">
+                <span v-if="person.temp_valid === 0" class="text-slate-600 dark:text-slate-300 font-medium">Permanent</span>
+                <span v-else class="text-amber-700 dark:text-amber-400 font-semibold text-[11px]">
                   Temp ({{ formatDate(person.valid_begin) }} ~ {{ formatDate(person.valid_end) }})
                 </span>
               </td>
@@ -186,7 +186,7 @@
                     @click="convertToEmployee(person)" 
                     :disabled="convertingId === person.id"
                     :aria-label="`Add ${person.name} as employee in workforce directory`"
-                    class="px-2.5 py-1 text-[11px] bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold border border-emerald-200 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                    class="px-2.5 py-1 text-[11px] bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-500/30 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50 flex items-center gap-1"
                     title="Add to Employee Directory using Custom ID as Employee ID"
                   >
                     <span>👔</span>
@@ -194,7 +194,7 @@
                   </button>
                   <span 
                     v-else 
-                    class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1"
+                    class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 inline-flex items-center gap-1"
                     title="Enrolled in Employee Directory"
                   >
                     <span>👔</span>
@@ -205,7 +205,7 @@
                     @click="triggerSync(person)" 
                     :disabled="syncingId === person.id" 
                     :aria-label="`Sync ${person.name} to cameras`"
-                    class="px-2.5 py-1 text-[11px] bg-white hover:bg-slate-50 text-indigo-600 font-semibold border border-slate-200 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50" 
+                    class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 font-semibold border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50" 
                     title="Sync to cameras"
                   >
                     {{ syncingId === person.id ? 'Syncing...' : '⚡ Sync' }}
@@ -213,14 +213,14 @@
                   <button 
                     @click="openEditModal(person)" 
                     :aria-label="`Edit personnel record for ${person.name}`"
-                    class="px-2.5 py-1 text-[11px] bg-white hover:bg-slate-50 text-slate-700 font-medium border border-slate-200 rounded transition-colors shadow-2xs cursor-pointer"
+                    class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-2xs cursor-pointer"
                   >
                     Edit
                   </button>
                   <button 
                     @click="deletePerson(person)" 
                     :aria-label="`Delete personnel record for ${person.name}`"
-                    class="px-2.5 py-1 text-[11px] bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 rounded transition-colors shadow-2xs cursor-pointer"
+                    class="px-2.5 py-1 text-[11px] bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-500/30 rounded transition-colors shadow-2xs cursor-pointer"
                   >
                     Delete
                   </button>
@@ -232,12 +232,12 @@
       </div>
 
       <!-- Pagination -->
-      <div v-if="pagination.total > pagination.per_page" class="p-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+      <div v-if="pagination.total > pagination.per_page" class="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
         <div>Showing {{ pagination.from }} to {{ pagination.to }} of {{ pagination.total }} records</div>
         <div class="flex items-center gap-1">
-          <button @click="changePage(pagination.current_page - 1)" :disabled="pagination.current_page === 1" class="px-3 py-1 bg-white hover:bg-slate-50 rounded border border-slate-200 disabled:opacity-50 text-slate-700 font-medium shadow-xs cursor-pointer">Prev</button>
-          <span class="px-2 font-mono text-slate-700 font-medium">{{ pagination.current_page }} / {{ pagination.last_page }}</span>
-          <button @click="changePage(pagination.current_page + 1)" :disabled="pagination.current_page === pagination.last_page" class="px-3 py-1 bg-white hover:bg-slate-50 rounded border border-slate-200 disabled:opacity-50 text-slate-700 font-medium shadow-xs cursor-pointer">Next</button>
+          <button @click="changePage(pagination.current_page - 1)" :disabled="pagination.current_page === 1" class="px-3 py-1 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed">Prev</button>
+          <span class="px-2 font-mono text-slate-700 dark:text-slate-200 font-medium">{{ pagination.current_page }} / {{ pagination.last_page }}</span>
+          <button @click="changePage(pagination.current_page + 1)" :disabled="pagination.current_page === pagination.last_page" class="px-3 py-1 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed">Next</button>
         </div>
       </div>
     </div>
@@ -249,16 +249,16 @@
       aria-modal="true"
       aria-labelledby="personnel-modal-title"
       @keydown.escape="modal.show = false"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" 
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm" 
       @click.self="modal.show = false"
     >
-      <div class="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h3 id="personnel-modal-title" class="text-base font-bold text-slate-900">{{ modal.isEdit ? 'Edit Person Record' : 'Enroll New Person & Face' }}</h3>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+          <h3 id="personnel-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">{{ modal.isEdit ? 'Edit Person Record' : 'Enroll New Person & Face' }}</h3>
           <button 
             @click="modal.show = false" 
             aria-label="Close personnel modal"
-            class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >&times;</button>
         </div>
 
@@ -266,14 +266,14 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <!-- Full Name -->
             <div>
-              <label for="person_name" class="block text-xs font-medium text-slate-700 mb-1">Full Name *</label>
-              <input id="person_name" v-model="form.name" required type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="person_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
+              <input id="person_name" v-model="form.name" required type="text" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
 
             <!-- Person Type (Whitelist / Blacklist) -->
             <div>
-              <label for="person_type" class="block text-xs font-medium text-slate-700 mb-1">Category *</label>
-              <select id="person_type" v-model="form.person_type" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs cursor-pointer">
+              <label for="person_type" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Category *</label>
+              <select id="person_type" v-model="form.person_type" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs cursor-pointer">
                 <option :value="0">Whitelist (Allowed Access)</option>
                 <option :value="1">Blacklist (Denied / Alarm)</option>
               </select>
@@ -281,82 +281,82 @@
 
             <!-- ID Card -->
             <div>
-              <label for="person_id_card" class="block text-xs font-medium text-slate-700 mb-1">National ID / Badge Number</label>
-              <input id="person_id_card" v-model="form.id_card" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="person_id_card" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">National ID / Badge Number</label>
+              <input id="person_id_card" v-model="form.id_card" type="text" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
 
             <!-- Phone Number -->
             <div>
-              <label for="person_tel_num" class="block text-xs font-medium text-slate-700 mb-1">Phone Number</label>
-              <input id="person_tel_num" v-model="form.tel_num" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="person_tel_num" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
+              <input id="person_tel_num" v-model="form.tel_num" type="text" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
 
             <!-- Gender & Birthday -->
             <div>
-              <label for="person_gender" class="block text-xs font-medium text-slate-700 mb-1">Gender</label>
-              <select id="person_gender" v-model="form.gender" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs cursor-pointer">
+              <label for="person_gender" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Gender</label>
+              <select id="person_gender" v-model="form.gender" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs cursor-pointer">
                 <option :value="0">Male</option>
                 <option :value="1">Female</option>
               </select>
             </div>
 
             <div>
-              <label for="person_birthday" class="block text-xs font-medium text-slate-700 mb-1">Birthday</label>
-              <input id="person_birthday" v-model="form.birthday" type="date" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="person_birthday" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Birthday</label>
+              <input id="person_birthday" v-model="form.birthday" type="date" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
           </div>
 
           <!-- Schedule & Validity -->
-          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-700">Access Schedule & Validity</span>
+          <div class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3 shadow-xs">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Access Schedule & Validity</span>
               <div class="flex items-center gap-4 text-xs">
                 <label class="flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" :value="0" v-model="form.temp_valid" class="text-indigo-600" />
-                  <span class="text-slate-800 font-medium">Permanent</span>
+                  <span class="text-slate-800 dark:text-slate-200 font-medium">Permanent</span>
                 </label>
                 <label class="flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" :value="1" v-model="form.temp_valid" class="text-indigo-600" />
-                  <span class="text-slate-800 font-medium">Temporary Period</span>
+                  <span class="text-slate-800 dark:text-slate-200 font-medium">Temporary Period</span>
                 </label>
               </div>
             </div>
 
             <div v-if="form.temp_valid === 1" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div>
-                <label for="valid_begin" class="block text-[11px] text-slate-500 mb-1">Valid Start Time</label>
-                <input id="valid_begin" v-model="form.valid_begin" type="datetime-local" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+                <label for="valid_begin" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Valid Start Time</label>
+                <input id="valid_begin" v-model="form.valid_begin" type="datetime-local" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
               </div>
               <div>
-                <label for="valid_end" class="block text-[11px] text-slate-500 mb-1">Valid End Time</label>
-                <input id="valid_end" v-model="form.valid_end" type="datetime-local" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+                <label for="valid_end" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Valid End Time</label>
+                <input id="valid_end" v-model="form.valid_end" type="datetime-local" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
               </div>
             </div>
           </div>
 
           <!-- Face Photo Upload & Preview -->
           <div class="space-y-2">
-            <label for="person_photo" class="block text-xs font-medium text-slate-700">Biometric Face Image *</label>
+            <label for="person_photo" class="block text-xs font-medium text-slate-700 dark:text-slate-300">Biometric Face Image *</label>
             <div class="flex items-center gap-4">
-              <div class="w-20 h-20 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+              <div class="w-20 h-20 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
                 <img v-if="previewPhoto" :src="previewPhoto" alt="Biometric photo preview" class="w-full h-full object-cover" />
-                <span v-else class="text-2xl text-slate-400" aria-hidden="true">👤</span>
+                <span v-else class="text-2xl text-slate-400 dark:text-slate-500" aria-hidden="true">👤</span>
               </div>
               <div class="flex-1">
-                <input id="person_photo" type="file" accept="image/*" aria-label="Upload personnel biometric photo" @change="onFileSelected" class="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer" />
-                <p class="text-[11px] text-slate-500 mt-1">Recommended: Clear frontal facial photo (&lt; 2MB). Auto-encoded to Base64 for edge device synchronization.</p>
+                <input id="person_photo" type="file" accept="image/*" aria-label="Upload personnel biometric photo" @change="onFileSelected" class="text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer" />
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Recommended: Clear frontal facial photo (&lt; 2MB). Auto-encoded to Base64 for edge device synchronization.</p>
               </div>
             </div>
           </div>
 
-          <div class="flex justify-end gap-3 pt-3 border-t border-slate-200">
-            <button type="button" @click="modal.show = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 transition-colors cursor-pointer">Cancel</button>
+          <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" @click="modal.show = false" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer">Cancel</button>
             <button 
               type="submit" 
               :disabled="saving" 
               class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm disabled:opacity-50 transition-all cursor-pointer flex items-center gap-1.5"
             >
-              <span v-if="saving" class="animate-spin inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" aria-hidden="true"></span>
+              <span v-if="saving" class="animate-spin motion-reduce:animate-none inline-block w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" aria-hidden="true"></span>
               <span>{{ saving ? 'Saving & Enrolling...' : (modal.isEdit ? 'Update Personnel' : 'Enroll Personnel') }}</span>
             </button>
           </div>
@@ -680,14 +680,14 @@ function handleGlobalKeydown(e) {
 onMounted(() => {
   fetchPersonnel();
   window.addEventListener('keydown', handleGlobalKeydown);
-  echo.channel('personnel')
+  echo.private('personnel')
     .listen('.PersonnelUpdated', handleLivePersonnelUpdated)
     .listen('PersonnelUpdated', handleLivePersonnelUpdated);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
-  echo.channel('personnel')
+  echo.private('personnel')
     .stopListening('.PersonnelUpdated')
     .stopListening('PersonnelUpdated');
 });

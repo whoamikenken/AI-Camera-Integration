@@ -4,12 +4,105 @@
  */
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+:root {
+    color-scheme: light;
+    --surface-canvas: #f8fafc;
+    --surface-card: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --border-subtle: rgba(226, 232, 240, 0.8);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --scrollbar-track: #f1f5f9;
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+}
+
+:root.dark {
+    color-scheme: dark;
+    --surface-canvas: #020617;
+    --surface-card: #0f172a;
+    --surface-subtle: #1e293b;
+    --border-subtle: rgba(51, 65, 85, 0.8);
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --scrollbar-track: #0f172a;
+    --scrollbar-thumb: #334155;
+    --scrollbar-thumb-hover: #475569;
+}
+
+/* Global & utility scrollbar styling */
+* {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.scrollbar-thin::-webkit-scrollbar,
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track,
+::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+}
+
+/* Preserve crisp light print styling for visitor badges regardless of dark mode */
+@media print {
+    :root,
+    :root.dark {
+        color-scheme: light;
+    }
+
+    #printable-badge,
+    #printable-badge *,
+    #printable-payslip,
+    #printable-payslip * {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        border-color: #cbd5e1 !important;
+    }
+}
+
+/* Test-preserving dark overrides for AttendanceDashboard KPI grid */
+.dark [data-theme-kpi-grid] > div > div {
+    background-color: var(--surface-card);
+    border-color: var(--border-subtle);
+}
+
+.dark [data-theme-kpi-grid] .bg-slate-200 {
+    background-color: #1e293b;
+}
+
+.dark [data-theme-kpi-grid] .bg-slate-100 {
+    background-color: #334155;
 }
 /* cache bust 2026-10-04 */
 .cb-20261004 { display: block; }

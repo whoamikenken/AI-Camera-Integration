@@ -2,10 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Organization;
+use App\Models\Role;
 use App\Models\User;
+use App\Services\AuditService;
+use App\Services\SettingService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -56,7 +63,10 @@ class AuthController extends Controller
         $deviceName = $request->input('device_name', 'web-spa');
         $token = $user->createToken($deviceName)->plainTextToken;
 
-        $user->load('roles.permissions');
+        $user->load([
+            'roles.permissions',
+            'employee:id,user_id,employee_code,first_name,last_name,department_id,organization_id',
+        ]);
 
         return response()->json([
             'success' => true,
@@ -69,6 +79,9 @@ class AuthController extends Controller
                 'email' => $user->email,
                 'phone' => $user->phone,
                 'avatar' => $user->avatar,
+                'organization_id' => $user->organization_id,
+                'employee_id' => $user->employee?->id,
+                'employee' => $user->employee,
                 'roles' => $user->roles->pluck('slug'),
                 'permissions' => $user->getAllPermissions(),
             ],
@@ -97,7 +110,10 @@ class AuthController extends Controller
     {
         $user = $request->user();
         if ($user) {
-            $user->load('roles.permissions');
+            $user->load([
+                'roles.permissions',
+                'employee:id,user_id,employee_code,first_name,last_name,department_id,organization_id',
+            ]);
         }
 
         return response()->json([
@@ -109,6 +125,9 @@ class AuthController extends Controller
                 'phone' => $user->phone,
                 'avatar' => $user->avatar,
                 'is_active' => $user->is_active,
+                'organization_id' => $user->organization_id,
+                'employee_id' => $user->employee?->id,
+                'employee' => $user->employee,
                 'roles' => $user->roles->pluck('slug'),
                 'permissions' => $user->getAllPermissions(),
                 'created_at' => $user->created_at,
@@ -199,6 +218,172 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Password updated successfully.',
+        ]);
+    }
+
+    /**
+     * Self-registration endpoint (gated by auth.allow_self_registration setting).
+     */
+    public function register(Request $request): JsonResponse
+    {
+        $allowed = filter_var(SettingService::get('auth.allow_self_registration', false), FILTER_VALIDATE_BOOLEAN);
+        if (! $allowed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Self-registration is currently disabled. Contact an administrator.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string|min:8|confirmed',
+            'phone' => 'nullable|string|max:32',
+            'device_name' => 'nullable|string|max:64',
+        ]);
+
+        $orgId = Organization::where('is_active', true)->value('id') ?? Organization::value('id');
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'phone' => $validated['phone'] ?? null,
+            'organization_id' => $orgId,
+            'is_active' => true,
+        ]);
+
+        $employeeRole = Role::where('slug', 'employee')->first();
+        if ($employeeRole) {
+            $user->syncRoles([$employeeRole->id]);
+        }
+
+        $user->load([
+            'roles.permissions',
+            'employee:id,user_id,employee_code,first_name,last_name,department_id,organization_id',
+        ]);
+
+        $token = $user->createToken($validated['device_name'] ?? 'web-spa')->plainTextToken;
+
+        AuditService::log(
+            'auth.register',
+            $user,
+            "User self-registered: {$user->email}",
+            null,
+            ['email' => $user->email],
+            $user->organization_id
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Account registered successfully.',
+            'token' => $token,
+            'token_type' => 'Bearer',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'avatar' => $user->avatar,
+                'organization_id' => $user->organization_id,
+                'employee_id' => $user->employee?->id,
+                'employee' => $user->employee,
+                'roles' => $user->roles->pluck('slug'),
+                'permissions' => $user->getAllPermissions(),
+            ],
+        ], 201);
+    }
+
+    /**
+     * Issue password reset token into password_reset_tokens.
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+        ]);
+
+        $email = Str::lower(trim($validated['email']));
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if ($user && $user->is_active) {
+            $plainToken = Str::random(64);
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $user->email],
+                [
+                    'token' => Hash::make($plainToken),
+                    'created_at' => now(),
+                ]
+            );
+
+            // Log safely without exposing secret token in production logs
+            Log::info('Password reset requested.', [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'token_preview' => app()->environment('local', 'testing') ? substr($plainToken, 0, 8).'...' : 'redacted',
+            ]);
+
+            AuditService::log(
+                'auth.forgot_password',
+                $user,
+                "Password reset token issued for {$user->email}",
+                null,
+                null,
+                $user->organization_id
+            );
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'If an account matches that email address, password reset instructions have been issued.',
+        ]);
+    }
+
+    /**
+     * Complete password reset using token from password_reset_tokens.
+     */
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'token' => 'required|string',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        $email = Str::lower(trim($validated['email']));
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        $record = $user
+            ? DB::table('password_reset_tokens')->where('email', $user->email)->first()
+            : null;
+
+        $isExpired = ! $record || ! $record->created_at || Carbon::parse($record->created_at)->lte(now()->subMinutes(60));
+        if (! $user || ! $record || $isExpired || ! Hash::check($validated['token'], $record->token)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid or expired password reset token.',
+                'errors' => ['token' => ['Invalid or expired password reset token.']],
+            ], 422);
+        }
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+        $user->tokens()->delete();
+
+        DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+
+        AuditService::log(
+            'auth.reset_password',
+            $user,
+            "Password reset completed for {$user->email}",
+            null,
+            null,
+            $user->organization_id
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password has been reset successfully. Please sign in with your new password.',
         ]);
     }
 

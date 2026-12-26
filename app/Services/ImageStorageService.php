@@ -274,7 +274,7 @@ class ImageStorageService
      */
     public function getDisk(): string
     {
-        return config('filesystems.biometrics_disk', env('BIOMETRICS_DISK', 'biometrics'));
+        return config('filesystems.biometrics_disk', 'biometrics');
     }
 
     /**

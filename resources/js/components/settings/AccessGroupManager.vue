@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-6">
     <!-- Top Header Bar -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white border border-slate-200/80 p-4 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl shadow-xs">
       <div>
-        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+        <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <span aria-hidden="true">🛡️</span>
           <span>Access Control Groups &amp; Security Zones</span>
         </h3>
-        <p class="text-xs text-slate-500 mt-0.5">
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Configure security perimeters, assign edge cameras, and scope biometric dispatching to departments and personnel
         </p>
       </div>
@@ -15,7 +15,7 @@
       <div class="flex items-center gap-2">
         <button
           @click="openModal(null)"
-          class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+          class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           aria-label="Create new access group"
         >
           <span aria-hidden="true">➕</span>
@@ -25,7 +25,7 @@
     </div>
 
     <!-- Filters and Search Toolbar -->
-    <div class="bg-white border border-slate-200/80 p-3 rounded-xl shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 rounded-xl shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between">
       <div class="flex flex-1 w-full sm:w-auto items-center gap-2">
         <div class="relative flex-1 max-w-sm">
           <input
@@ -33,16 +33,16 @@
             @input="filterGroups"
             type="text"
             placeholder="Search by zone name or code..."
-            class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             aria-label="Search access groups by name or code"
           />
-          <span class="absolute left-2.5 top-2 text-slate-400 text-xs" aria-hidden="true">🔍</span>
+          <span class="absolute left-2.5 top-2 text-slate-400 dark:text-slate-500 text-xs" aria-hidden="true">🔍</span>
         </div>
 
         <select
           v-model="statusFilter"
           @change="filterGroups"
-          class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+          class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
           aria-label="Filter access groups by status"
         >
           <option value="all">All Statuses</option>
@@ -55,20 +55,20 @@
         <button
           @click="fetchGroups"
           :disabled="loading"
-          class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           aria-label="Refresh access groups list"
         >
-          <span :class="{ 'animate-spin': loading }" aria-hidden="true">🔄</span>
+          <span :class="{ 'animate-spin motion-reduce:animate-none': loading }" aria-hidden="true">🔄</span>
           <span>Refresh</span>
         </button>
       </div>
     </div>
 
     <!-- Access Groups Table -->
-    <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs text-slate-700">
-          <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
+        <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+          <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
             <tr>
               <th scope="col" class="py-3 px-4">Zone Code</th>
               <th scope="col" class="py-3 px-4">Group Name</th>
@@ -80,60 +80,60 @@
               <th scope="col" class="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <!-- 5-Row Skeleton Loader -->
             <template v-if="loading">
               <tr v-for="n in 5" :key="'skeleton-' + n" class="animate-pulse motion-reduce:animate-none">
-                <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-20"></div></td>
-                <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-36"></div></td>
-                <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 rounded w-48"></div></td>
-                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 rounded w-8 mx-auto"></div></td>
-                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 rounded w-8 mx-auto"></div></td>
-                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 rounded w-8 mx-auto"></div></td>
-                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 rounded w-14 mx-auto"></div></td>
-                <td class="py-3.5 px-4 text-right"><div class="h-4 bg-slate-200 rounded w-28 ml-auto"></div></td>
+                <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20"></div></td>
+                <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36"></div></td>
+                <td class="py-3.5 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-48"></div></td>
+                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-8 mx-auto"></div></td>
+                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-8 mx-auto"></div></td>
+                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-8 mx-auto"></div></td>
+                <td class="py-3.5 px-4 text-center"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-14 mx-auto"></div></td>
+                <td class="py-3.5 px-4 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto"></div></td>
               </tr>
             </template>
 
             <!-- Empty State -->
             <tr v-else-if="filteredGroups.length === 0">
-              <td colspan="8" class="py-12 text-center text-slate-500">
+              <td colspan="8" class="py-12 text-center text-slate-500 dark:text-slate-400">
                 <div class="flex flex-col items-center justify-center gap-2">
                   <span class="text-2xl" aria-hidden="true">🛡️</span>
-                  <span class="font-medium text-slate-700">No access groups found</span>
-                  <span class="text-slate-400 text-xs">Create your first access control zone to start scoping camera deployments</span>
+                  <span class="font-medium text-slate-700 dark:text-slate-200">No access groups found</span>
+                  <span class="text-slate-400 dark:text-slate-500 text-xs">Create your first access control zone to start scoping camera deployments</span>
                 </div>
               </td>
             </tr>
 
             <!-- Data Rows -->
-            <tr v-for="group in filteredGroups" :key="group.id" class="hover:bg-slate-50 transition-colors">
-              <td class="py-3 px-4 font-mono font-semibold text-slate-900">
-                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+            <tr v-for="group in filteredGroups" :key="group.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
+              <td class="py-3 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                   {{ group.code }}
                 </span>
               </td>
-              <td class="py-3 px-4 font-bold text-slate-900">{{ group.name }}</td>
-              <td class="py-3 px-4 text-slate-600 max-w-xs truncate">{{ group.description || '--' }}</td>
+              <td class="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">{{ group.name }}</td>
+              <td class="py-3 px-4 text-slate-600 dark:text-slate-300 max-w-xs truncate">{{ group.description || '--' }}</td>
               <td class="py-3 px-4 text-center">
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
                   {{ group.devices_count ?? group.devices?.length ?? 0 }}
                 </span>
               </td>
               <td class="py-3 px-4 text-center">
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30">
                   {{ group.departments_count ?? group.departments?.length ?? 0 }}
                 </span>
               </td>
               <td class="py-3 px-4 text-center">
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
                   {{ group.personnel_count ?? group.personnel?.length ?? 0 }}
                 </span>
               </td>
               <td class="py-3 px-4 text-center">
                 <span
                   class="px-2 py-0.5 rounded-full text-[10px] font-semibold border"
-                  :class="group.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'"
+                  :class="group.is_active ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'"
                 >
                   {{ group.is_active ? 'Active' : 'Inactive' }}
                 </span>
@@ -143,7 +143,7 @@
                   type="button"
                   @click="syncZone(group)"
                   :disabled="syncingId === group.id"
-                  class="px-2.5 py-1 text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 rounded transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+                  class="px-2.5 py-1 text-[11px] bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-semibold border border-indigo-200 dark:border-indigo-500/30 rounded transition-colors shadow-xs cursor-pointer disabled:opacity-50"
                   :aria-label="`Synchronize personnel roster for zone ${group.name} (${group.code})`"
                 >
                   <span v-if="syncingId === group.id">Syncing...</span>
@@ -152,7 +152,7 @@
                 <button
                   type="button"
                   @click="openModal(group)"
-                  class="px-2.5 py-1 text-[11px] bg-white hover:bg-slate-50 text-slate-700 font-medium border border-slate-200 rounded transition-colors shadow-xs cursor-pointer"
+                  class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-xs cursor-pointer"
                   :aria-label="`Edit access group ${group.name} (${group.code})`"
                 >
                   Edit
@@ -160,7 +160,7 @@
                 <button
                   type="button"
                   @click="deleteGroup(group)"
-                  class="px-2.5 py-1 text-[11px] bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 rounded transition-colors shadow-xs cursor-pointer"
+                  class="px-2.5 py-1 text-[11px] bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-500/30 rounded transition-colors shadow-xs cursor-pointer"
                   :aria-label="`Delete access group ${group.name} (${group.code})`"
                 >
                   Delete
@@ -179,19 +179,19 @@
       aria-modal="true"
       aria-labelledby="group-modal-title"
       tabindex="-1"
-      class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       @keydown.escape="showModal = false"
     >
-      <div class="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 shadow-2xl space-y-4 my-8">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h3 id="group-modal-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 max-w-xl w-full p-6 shadow-2xl space-y-4 my-8">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h3 id="group-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <span aria-hidden="true">🛡️</span>
             <span>{{ editingGroupId ? 'Edit Access Control Group' : 'Create Access Control Group' }}</span>
           </h3>
           <button
             type="button"
             @click="showModal = false"
-            class="text-slate-400 hover:text-slate-600 text-lg p-1 cursor-pointer"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg p-1 cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
             aria-label="Close dialog"
           >
             ✕
@@ -201,7 +201,7 @@
         <form @submit.prevent="saveGroup" novalidate class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="group-name" class="block text-xs font-semibold text-slate-700">Group / Zone Name <span class="text-rose-500">*</span></label>
+              <label for="group-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Group / Zone Name <span class="text-rose-500">*</span></label>
               <input
                 id="group-name"
                 v-model="form.name"
@@ -211,19 +211,19 @@
                 :aria-invalid="errors.name ? 'true' : 'false'"
                 :aria-describedby="errors.name ? 'group-name-error' : undefined"
                 placeholder="e.g. Data Center Secure Zone"
-                class="w-full mt-1 bg-white border rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2"
-                :class="errors.name ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/20'"
+                class="w-full mt-1 bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2"
+                :class="errors.name ? 'border-rose-400 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-indigo-500/20'"
                 @input="errors.name = ''"
                 @blur="validateField('name')"
               />
-              <p v-if="errors.name" id="group-name-error" class="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium" role="alert">
+              <p v-if="errors.name" id="group-name-error" class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 font-medium" role="alert">
                 <span aria-hidden="true">⚠️</span>
                 <span>{{ errors.name }}</span>
               </p>
             </div>
 
             <div>
-              <label for="group-code" class="block text-xs font-semibold text-slate-700">Zone Code <span class="text-rose-500">*</span></label>
+              <label for="group-code" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Zone Code <span class="text-rose-500">*</span></label>
               <input
                 id="group-code"
                 v-model="form.code"
@@ -233,12 +233,12 @@
                 :aria-invalid="errors.code ? 'true' : 'false'"
                 :aria-describedby="errors.code ? 'group-code-error' : undefined"
                 placeholder="e.g. ZONE-DC-01"
-                class="w-full mt-1 bg-white border rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2"
-                :class="errors.code ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/20'"
+                class="w-full mt-1 bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono focus:outline-none focus:ring-2"
+                :class="errors.code ? 'border-rose-400 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-indigo-500/20'"
                 @input="errors.code = ''"
                 @blur="validateField('code')"
               />
-              <p v-if="errors.code" id="group-code-error" class="text-[11px] text-rose-600 mt-1 flex items-center gap-1 font-medium" role="alert">
+              <p v-if="errors.code" id="group-code-error" class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 font-medium" role="alert">
                 <span aria-hidden="true">⚠️</span>
                 <span>{{ errors.code }}</span>
               </p>
@@ -246,13 +246,13 @@
           </div>
 
           <div>
-            <label for="group-description" class="block text-xs font-semibold text-slate-700">Description</label>
+            <label for="group-description" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Description</label>
             <textarea
               id="group-description"
               v-model="form.description"
               rows="2"
               placeholder="Physical perimeter boundaries, security requirements..."
-              class="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              class="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             ></textarea>
           </div>
 
@@ -261,23 +261,23 @@
               id="group-is-active"
               v-model="form.is_active"
               type="checkbox"
-              class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+              class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
             />
-            <label for="group-is-active" class="text-xs font-semibold text-slate-700 cursor-pointer">
+            <label for="group-is-active" class="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
               Active Zone (dispatches facial records to linked hardware)
             </label>
           </div>
 
           <!-- Section: Camera Hardware Assignment -->
-          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100">
-            <legend class="block text-xs font-semibold text-slate-700 w-full">
+          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <legend class="block text-xs font-semibold text-slate-700 dark:text-slate-300 w-full">
               <div class="flex items-center justify-between">
                 <span>Attached Hardware Cameras ({{ form.device_ids.length }} selected)</span>
-                <span class="text-[11px] text-slate-400 font-normal">Check cameras in this zone</span>
+                <span class="text-[11px] text-slate-400 dark:text-slate-500 font-normal">Check cameras in this zone</span>
               </div>
             </legend>
             <div
-              class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50"
+              class="max-h-32 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg p-2 space-y-1 bg-slate-50 dark:bg-slate-800/60"
               role="group"
               aria-label="Available camera hardware"
               :aria-busy="loadingOptions ? 'true' : 'false'"
@@ -287,45 +287,45 @@
                 <div
                   v-for="i in 3"
                   :key="`skel-device-${i}`"
-                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 border border-slate-200/60 shadow-xs animate-pulse motion-reduce:animate-none"
+                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 shadow-xs animate-pulse motion-reduce:animate-none"
                   aria-hidden="true"
                 >
-                  <div class="w-3.5 h-3.5 rounded bg-slate-200 shrink-0"></div>
-                  <div class="h-3.5 bg-slate-200 rounded" :class="i === 1 ? 'w-28' : i === 2 ? 'w-36' : 'w-24'"></div>
-                  <div class="h-2.5 bg-slate-200 rounded w-16"></div>
+                  <div class="w-3.5 h-3.5 rounded bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+                  <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded" :class="i === 1 ? 'w-28' : i === 2 ? 'w-36' : 'w-24'"></div>
+                  <div class="h-2.5 bg-slate-200 dark:bg-slate-700 rounded w-16"></div>
                 </div>
               </template>
-              <div v-else-if="availableDevices.length === 0" class="text-xs text-slate-400 p-2 text-center">
+              <div v-else-if="availableDevices.length === 0" class="text-xs text-slate-400 dark:text-slate-500 p-2 text-center">
                 No active devices available
               </div>
               <label
                 v-else
                 v-for="device in availableDevices"
                 :key="device.id"
-                class="flex items-center gap-2 p-1 rounded hover:bg-white text-xs cursor-pointer"
+                class="flex items-center gap-2 p-1 rounded hover:bg-white dark:hover:bg-slate-800 text-xs cursor-pointer"
               >
                 <input
                   type="checkbox"
                   :value="device.id"
                   v-model="form.device_ids"
-                  class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
+                  class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
                 />
-                <span class="font-medium text-slate-800">{{ device.name }}</span>
-                <span class="font-mono text-[10px] text-slate-500">({{ device.device_id }})</span>
+                <span class="font-medium text-slate-800 dark:text-slate-200">{{ device.name }}</span>
+                <span class="font-mono text-[10px] text-slate-500 dark:text-slate-400">({{ device.device_id }})</span>
               </label>
             </div>
           </fieldset>
 
           <!-- Section: Department Assignment -->
-          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100">
-            <legend class="block text-xs font-semibold text-slate-700 w-full">
+          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <legend class="block text-xs font-semibold text-slate-700 dark:text-slate-300 w-full">
               <div class="flex items-center justify-between">
                 <span>Authorized Departments ({{ form.department_ids.length }} selected)</span>
-                <span class="text-[11px] text-slate-400 font-normal">All members auto-granted access</span>
+                <span class="text-[11px] text-slate-400 dark:text-slate-500 font-normal">All members auto-granted access</span>
               </div>
             </legend>
             <div
-              class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50"
+              class="max-h-32 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg p-2 space-y-1 bg-slate-50 dark:bg-slate-800/60"
               role="group"
               aria-label="Available departments"
               :aria-busy="loadingOptions ? 'true' : 'false'"
@@ -335,45 +335,45 @@
                 <div
                   v-for="i in 3"
                   :key="`skel-dept-${i}`"
-                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 border border-slate-200/60 shadow-xs animate-pulse motion-reduce:animate-none"
+                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 shadow-xs animate-pulse motion-reduce:animate-none"
                   aria-hidden="true"
                 >
-                  <div class="w-3.5 h-3.5 rounded bg-slate-200 shrink-0"></div>
-                  <div class="h-3.5 bg-slate-200 rounded" :class="i === 1 ? 'w-32' : i === 2 ? 'w-24' : 'w-28'"></div>
-                  <div class="h-2.5 bg-slate-200 rounded w-12"></div>
+                  <div class="w-3.5 h-3.5 rounded bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+                  <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded" :class="i === 1 ? 'w-32' : i === 2 ? 'w-24' : 'w-28'"></div>
+                  <div class="h-2.5 bg-slate-200 dark:bg-slate-700 rounded w-12"></div>
                 </div>
               </template>
-              <div v-else-if="availableDepartments.length === 0" class="text-xs text-slate-400 p-2 text-center">
+              <div v-else-if="availableDepartments.length === 0" class="text-xs text-slate-400 dark:text-slate-500 p-2 text-center">
                 No departments available
               </div>
               <label
                 v-else
                 v-for="dept in availableDepartments"
                 :key="dept.id"
-                class="flex items-center gap-2 p-1 rounded hover:bg-white text-xs cursor-pointer"
+                class="flex items-center gap-2 p-1 rounded hover:bg-white dark:hover:bg-slate-800 text-xs cursor-pointer"
               >
                 <input
                   type="checkbox"
                   :value="dept.id"
                   v-model="form.department_ids"
-                  class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
+                  class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
                 />
-                <span class="font-medium text-slate-800">{{ dept.name }}</span>
-                <span class="font-mono text-[10px] text-slate-500">({{ dept.code }})</span>
+                <span class="font-medium text-slate-800 dark:text-slate-200">{{ dept.name }}</span>
+                <span class="font-mono text-[10px] text-slate-500 dark:text-slate-400">({{ dept.code }})</span>
               </label>
             </div>
           </fieldset>
 
           <!-- Section: Direct Personnel Assignment -->
-          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100">
-            <legend class="block text-xs font-semibold text-slate-700 w-full">
+          <fieldset class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <legend class="block text-xs font-semibold text-slate-700 dark:text-slate-300 w-full">
               <div class="flex items-center justify-between">
                 <span>Direct Individual Personnel ({{ form.personnel_ids.length }} selected)</span>
-                <span class="text-[11px] text-slate-400 font-normal">Specific personnel grants</span>
+                <span class="text-[11px] text-slate-400 dark:text-slate-500 font-normal">Specific personnel grants</span>
               </div>
             </legend>
             <div
-              class="max-h-32 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1 bg-slate-50"
+              class="max-h-32 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg p-2 space-y-1 bg-slate-50 dark:bg-slate-800/60"
               role="group"
               aria-label="Available personnel"
               :aria-busy="loadingOptions ? 'true' : 'false'"
@@ -383,47 +383,47 @@
                 <div
                   v-for="i in 3"
                   :key="`skel-person-${i}`"
-                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 border border-slate-200/60 shadow-xs animate-pulse motion-reduce:animate-none"
+                  class="flex items-center gap-2 p-1.5 rounded bg-white/70 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 shadow-xs animate-pulse motion-reduce:animate-none"
                   aria-hidden="true"
                 >
-                  <div class="w-3.5 h-3.5 rounded bg-slate-200 shrink-0"></div>
-                  <div class="h-3.5 bg-slate-200 rounded" :class="i === 1 ? 'w-28' : i === 2 ? 'w-36' : 'w-24'"></div>
-                  <div class="h-2.5 bg-slate-200 rounded w-16"></div>
+                  <div class="w-3.5 h-3.5 rounded bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+                  <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded" :class="i === 1 ? 'w-28' : i === 2 ? 'w-36' : 'w-24'"></div>
+                  <div class="h-2.5 bg-slate-200 dark:bg-slate-700 rounded w-16"></div>
                 </div>
               </template>
-              <div v-else-if="availablePersonnel.length === 0" class="text-xs text-slate-400 p-2 text-center">
+              <div v-else-if="availablePersonnel.length === 0" class="text-xs text-slate-400 dark:text-slate-500 p-2 text-center">
                 No personnel records available
               </div>
               <label
                 v-else
                 v-for="person in availablePersonnel"
                 :key="person.id"
-                class="flex items-center gap-2 p-1 rounded hover:bg-white text-xs cursor-pointer"
+                class="flex items-center gap-2 p-1 rounded hover:bg-white dark:hover:bg-slate-800 text-xs cursor-pointer"
               >
                 <input
                   type="checkbox"
                   :value="person.id"
                   v-model="form.personnel_ids"
-                  class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
+                  class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
                 />
-                <span class="font-medium text-slate-800">{{ person.name }}</span>
-                <span class="font-mono text-[10px] text-slate-500">(#{{ person.customize_id }})</span>
+                <span class="font-medium text-slate-800 dark:text-slate-200">{{ person.name }}</span>
+                <span class="font-mono text-[10px] text-slate-500 dark:text-slate-400">(#{{ person.customize_id }})</span>
               </label>
             </div>
           </fieldset>
 
-          <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+          <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
             <button
               type="button"
               @click="showModal = false"
-              class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
+              class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-lg cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               :disabled="saving"
-              class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-50"
+              class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-50"
             >
               {{ saving ? 'Saving...' : (editingGroupId ? 'Update Group' : 'Create Group') }}
             </button>

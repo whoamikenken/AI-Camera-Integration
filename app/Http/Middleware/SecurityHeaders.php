@@ -2,8 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Device;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
@@ -87,20 +90,32 @@ class SecurityHeaders
             'ws://*.philyra.cloud',
             'http://*.philyra.cloud',
         ];
-        $reverbHost = config('broadcasting.connections.reverb.options.host') ?: env('VITE_REVERB_HOST');
-        $reverbPort = config('broadcasting.connections.reverb.options.port') ?: env('VITE_REVERB_PORT', 8080);
-
-        $hosts = array_filter(array_unique([
-            $reverbHost,
+        $hosts = array_values(array_filter(array_unique([
+            config('broadcasting.connections.reverb.options.host'),
+            config('broadcasting.connections.reverb.options.public_host'),
             $request->getHost(),
-        ]));
+        ]), static fn ($h) => is_string($h) && trim($h) !== ''));
+
+        $ports = array_values(array_filter(array_unique([
+            config('broadcasting.connections.reverb.options.port'),
+            config('broadcasting.connections.reverb.options.public_port', 8080),
+        ]), static fn ($p) => $p !== null && $p !== '' && (int) $p > 0));
 
         foreach ($hosts as $host) {
-            if (! empty($host)) {
-                $connectSrc[] = "ws://{$host}:{$reverbPort}";
-                $connectSrc[] = "wss://{$host}:{$reverbPort}";
-                $connectSrc[] = "ws://{$host}";
-                $connectSrc[] = "wss://{$host}";
+            $host = trim($host);
+            $connectSrc[] = "ws://{$host}";
+            $connectSrc[] = "wss://{$host}";
+
+            foreach ($ports as $port) {
+                $portInt = (int) $port;
+                $connectSrc[] = "ws://{$host}:{$portInt}";
+                $connectSrc[] = "wss://{$host}:{$portInt}";
+            }
+        }
+
+        if (! $request->is('api/*') && ! $request->expectsJson()) {
+            foreach ($this->getRegisteredDeviceOrigins() as $origin) {
+                $connectSrc[] = $origin;
             }
         }
 
@@ -143,5 +158,98 @@ class SecurityHeaders
         $response->headers->set('Content-Security-Policy', $csp);
 
         return $response;
+    }
+
+    /**
+     * Dynamically collect registered active Device ws/wss origins for CSP connect-src
+     * without ever introducing bare 'ws:' or 'wss:' wildcards.
+     *
+     * @return array<int, string>
+     */
+    protected function getRegisteredDeviceOrigins(): array
+    {
+        try {
+            return Cache::remember('csp_active_device_origins', 30, function (): array {
+                if (! Schema::hasTable('devices')) {
+                    return [];
+                }
+
+                $origins = [];
+                $devices = Device::where('is_active', true)->get(['ip_address', 'port', 'scheme']);
+
+                foreach ($devices as $device) {
+                    $raw = trim((string) $device->ip_address);
+                    if ($raw === '') {
+                        continue;
+                    }
+
+                    $cleaned = preg_replace('#^(https?|wss?)://#i', '', rtrim($raw, '/'));
+                    $authority = explode('/', (string) $cleaned, 2)[0];
+                    if ($authority === '' || preg_match('/[\s;]/', $authority)) {
+                        continue;
+                    }
+
+                    $host = '';
+                    $inlinePort = 0;
+
+                    if (str_starts_with($authority, '[')) {
+                        $closePos = strpos($authority, ']');
+                        if ($closePos === false) {
+                            continue;
+                        }
+
+                        $innerHost = substr($authority, 1, $closePos - 1);
+                        if ($innerHost === '' || filter_var($innerHost, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+                            continue;
+                        }
+
+                        $afterBracket = substr($authority, $closePos + 1);
+                        if ($afterBracket !== '') {
+                            if (! preg_match('/^:(\d+)$/', $afterBracket, $portMatch)) {
+                                continue;
+                            }
+                            $inlinePort = (int) $portMatch[1];
+                        }
+
+                        $host = "[{$innerHost}]";
+                    } elseif (filter_var($authority, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+                        $host = "[{$authority}]";
+                    } else {
+                        $parts = explode(':', $authority, 2);
+                        $host = $parts[0];
+                        if ($host === '' || str_contains($host, '[') || str_contains($host, ']')) {
+                            continue;
+                        }
+                        if (isset($parts[1]) && $parts[1] !== '') {
+                            if (! ctype_digit($parts[1])) {
+                                continue;
+                            }
+                            $inlinePort = (int) $parts[1];
+                        }
+                    }
+
+                    $origins[] = "ws://{$host}";
+                    $origins[] = "wss://{$host}";
+
+                    $ports = [];
+                    $devicePort = (int) ($device->port ?? 0);
+                    if ($devicePort > 0 && $devicePort <= 65535) {
+                        $ports[] = $devicePort;
+                    }
+                    if ($inlinePort > 0 && $inlinePort <= 65535) {
+                        $ports[] = $inlinePort;
+                    }
+
+                    foreach (array_unique($ports) as $port) {
+                        $origins[] = "ws://{$host}:{$port}";
+                        $origins[] = "wss://{$host}:{$port}";
+                    }
+                }
+
+                return array_values(array_unique($origins));
+            });
+        } catch (\Throwable) {
+            return [];
+        }
     }
 }

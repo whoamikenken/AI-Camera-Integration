@@ -14,7 +14,7 @@ class StoreAttendancePunchRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'employee_id' => 'required',
+            'employee_id' => 'required|integer',
             'punch_time' => 'required|date',
             'direction' => 'required|string|in:in,out',
             'reason' => 'required|string|max:255',

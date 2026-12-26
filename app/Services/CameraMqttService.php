@@ -20,8 +20,8 @@ class CameraMqttService
 
     public function __construct(?CameraGatewayInterface $gateway = null)
     {
-        $this->host = config('mqtt.host', env('MQTT_HOST', '127.0.0.1'));
-        $this->port = (int) config('mqtt.port', env('MQTT_PORT', 1883));
+        $this->host = (string) config('mqtt.host', '127.0.0.1');
+        $this->port = (int) config('mqtt.port', 1883);
         $this->gateway = $gateway ?? app(CameraGatewayInterface::class);
     }
 
@@ -68,10 +68,10 @@ class CameraMqttService
     /**
      * Build MQTT personnel info structure from a Personnel model.
      */
-    public function buildPersonnelInfo(Personnel $person): array
+    public function buildPersonnelInfo(Personnel $person, bool $preferUri = true): array
     {
         if ($this->gateway instanceof \App\Gateways\MqttCameraGateway) {
-            return $this->gateway->buildPersonnelInfo($person);
+            return $this->gateway->buildPersonnelInfo($person, $preferUri);
         }
 
         $info = [
@@ -102,11 +102,16 @@ class CameraMqttService
             $info['address'] = $person->address;
         }
 
-        if (!empty($person->photo_base64)) {
+        $photoUrl = !empty($person->photo_path) ? $person->photo_url : null;
+        $hasHttpUri = is_string($photoUrl) && preg_match('#^https?://#i', $photoUrl);
+
+        if ($preferUri && $hasHttpUri) {
+            $info['picURI'] = $photoUrl;
+        } elseif (!empty($person->photo_base64)) {
             $info['pic'] = $person->photo_base64;
             $info['picinfo'] = $person->photo_base64;
-        } elseif (!empty($person->photo_path)) {
-            $info['picURI'] = $person->photo_url;
+        } elseif ($hasHttpUri) {
+            $info['picURI'] = $photoUrl;
         }
 
         return $info;
@@ -226,23 +231,24 @@ class CameraMqttService
 
     protected function createConnectionSettings(int $keepAlive = 10, int $timeout = 3): ConnectionSettings
     {
-        $useTls = (bool) env('MQTT_TLS', false);
+        $useTls = (bool) config('mqtt.tls.enabled', false);
         $settings = (new ConnectionSettings)
             ->setKeepAliveInterval($keepAlive)
             ->setConnectTimeout($timeout)
             ->setUseTls($useTls);
 
-        if ($useTls && env('MQTT_TLS_CA_CERT')) {
-            $settings->setTlsCertificateAuthorityFile((string) env('MQTT_TLS_CA_CERT'));
+        if ($useTls && config('mqtt.tls.ca_cert')) {
+            $settings->setTlsCertificateAuthorityFile((string) config('mqtt.tls.ca_cert'));
         }
 
-        if ($useTls && env('MQTT_TLS_ALLOW_SELF_SIGNED', false)) {
+        if ($useTls && config('mqtt.tls.allow_self_signed', false)) {
             $settings->setTlsVerifyPeer(false);
         }
 
-        if ((env('MQTT_AUTH', false) || env('MQTT_USERNAME')) && env('MQTT_USERNAME')) {
-            $settings->setUsername((string) env('MQTT_USERNAME'))
-                     ->setPassword((string) env('MQTT_PASSWORD'));
+        $username = (string) config('mqtt.username', '');
+        if ((config('mqtt.auth') || $username !== '') && $username !== '') {
+            $settings->setUsername($username)
+                     ->setPassword((string) config('mqtt.password', ''));
         }
 
         return $settings;
@@ -251,6 +257,11 @@ class CameraMqttService
     public function dispatchCommandAsync(Device $device, string $operator, array $params = []): DeviceCommand
     {
         return $this->gateway->dispatchCommandAsync($device, $operator, $params);
+    }
+
+    public function upgradeFirmware(Device $device, string $firmwareName, string $firmwareUrl, int $upgradeType = 1): array
+    {
+        return $this->gateway->upgradeFirmware($device, $firmwareName, $firmwareUrl, $upgradeType);
     }
 
     public function handleCommandAck(array $data): ?DeviceCommand

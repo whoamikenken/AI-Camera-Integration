@@ -30,14 +30,20 @@ class SyncPersonnelJob implements ShouldQueue
         Personnel|int|null $personnel = null,
         public string $action = 'ADD', // 'ADD', 'EDIT', 'DELETE'
         public ?int $targetDeviceId = null,
-        public ?int $customizeIdToDelete = null
+        public ?int $customizeIdToDelete = null,
+        public ?int $existingSyncTaskId = null,
+        public ?string $personName = null
     ) {
         if ($personnel instanceof Personnel) {
             $this->personnel = $personnel;
             $this->personnelId = $personnel->id;
+            $this->personName = $this->personName ?? $personnel->name;
         } else {
             $this->personnelId = $personnel;
             $this->personnel = $personnel ? Personnel::find($personnel) : null;
+            if ($this->personnel) {
+                $this->personName = $this->personName ?? $this->personnel->name;
+            }
         }
 
         $this->onQueue('camera-sync');
@@ -56,19 +62,33 @@ class SyncPersonnelJob implements ShouldQueue
             $devices = Device::where('is_active', true)->get();
         }
 
+        $cId = (int) ($this->customizeIdToDelete ?? ($person ? $person->customize_id : $this->personnelId));
+
         if ($devices->isEmpty()) {
             Log::info("SyncPersonnelJob: No active devices found for personnel {$this->personnelId}");
+            try {
+                app(\App\Services\VisitorSyncService::class)->handleSyncTaskOutcome(
+                    null,
+                    $this->action,
+                    strtoupper($this->action) === 'DELETE',
+                    strtoupper($this->action) === 'DELETE' ? null : 'No active camera devices configured',
+                    null,
+                    $cId
+                );
+            } catch (\Throwable $e) {
+                Log::warning("SyncPersonnelJob visitor no-device callback error: " . $e->getMessage());
+            }
             return;
         }
-
-        $cId = (int) ($this->customizeIdToDelete ?? ($person ? $person->customize_id : $this->personnelId));
 
         foreach ($devices as $device) {
             SyncDevicePersonnelJob::dispatch(
                 $device->id,
                 $this->personnelId,
                 $this->action,
-                $cId
+                $cId,
+                $this->existingSyncTaskId,
+                $this->personName
             );
         }
     }

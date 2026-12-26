@@ -17,12 +17,15 @@ class Holiday extends Model
         'name',
         'date',
         'type',
+        'payroll_type',
+        'is_paid_if_unworked',
         'is_recurring',
         'applies_to',
     ];
 
     protected $casts = [
         'date' => 'date',
+        'is_paid_if_unworked' => 'boolean',
         'is_recurring' => 'boolean',
         'applies_to' => 'array',
     ];

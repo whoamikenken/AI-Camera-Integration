@@ -37,6 +37,15 @@ class StoreShiftRequest extends FormRequest
             'is_flexible' => 'nullable|boolean',
             'color' => 'nullable|string|max:32',
             'is_active' => 'nullable|boolean',
+            'pairing_mode' => 'nullable|string|in:first_in_last_out,multi_segment_pairs',
+            'paid_break' => 'nullable|boolean',
+            'break_deduction_after_hours' => 'nullable|numeric|min:0',
+            'pre_shift_window_minutes' => 'nullable|integer|min:0',
+            'post_shift_cutoff_minutes' => 'nullable|integer|min:0',
+            'overtime_threshold_minutes' => 'nullable|integer|min:0',
+            'overtime_eligible' => 'nullable|boolean',
+            'night_diff_eligible' => 'nullable|boolean',
+            'late_calculation_mode' => 'nullable|string|in:from_shift_start,after_grace',
         ];
     }
 }

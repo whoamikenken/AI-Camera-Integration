@@ -75,6 +75,22 @@ class SettingsSeeder extends Seeder
                 'description' => 'Ignore duplicate clock punches within this time window',
                 'is_public' => false,
             ],
+            [
+                'group' => 'attendance',
+                'key' => 'attendance.min_similarity_threshold',
+                'value' => '75.00',
+                'type' => 'float',
+                'description' => 'Minimum facial recognition similarity percentage required for attendance punches',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'attendance',
+                'key' => 'attendance.min_turnaround_seconds',
+                'value' => '30',
+                'type' => 'integer',
+                'description' => 'Minimum elapsed seconds between distinct entry and exit camera scans',
+                'is_public' => false,
+            ],
 
             // Visitor Management Group
             [
@@ -184,6 +200,64 @@ class SettingsSeeder extends Seeder
                 'type' => 'string',
                 'description' => 'Frontend time display format (12h or 24h)',
                 'is_public' => true,
+            ],
+            [
+                'group' => 'auth',
+                'key' => 'auth.allow_self_registration',
+                'value' => '0',
+                'type' => 'boolean',
+                'description' => 'Allow new users to self-register on the login page',
+                'is_public' => true,
+            ],
+
+            // Payroll Cycle & Cut-Off Group
+            [
+                'group' => 'payroll',
+                'key' => 'payroll.cycle_type',
+                'value' => 'bi-monthly',
+                'type' => 'string',
+                'description' => 'Default payroll cycle type (monthly or bi-monthly)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'payroll',
+                'key' => 'payroll.cutoff_1_end_day',
+                'value' => '15',
+                'type' => 'integer',
+                'description' => 'First bi-monthly cut-off end day (1 to 27)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'payroll',
+                'key' => 'payroll.cutoff_2_end_day',
+                'value' => '31',
+                'type' => 'integer',
+                'description' => 'Second bi-monthly cut-off end day (D1+1 to 31; 31 auto-clamps to month end)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'payroll',
+                'key' => 'payroll.tax_regime',
+                'value' => 'PH_TRAIN_2023',
+                'type' => 'string',
+                'description' => 'Default withholding tax regime identifier',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'payroll',
+                'key' => 'payroll.working_days_per_year',
+                'value' => '261',
+                'type' => 'integer',
+                'description' => 'Annual working days factor for monthly-to-daily rate conversion',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'payroll',
+                'key' => 'payroll.standard_hours_per_day',
+                'value' => '8.0',
+                'type' => 'float',
+                'description' => 'Standard paid hours per regular workday',
+                'is_public' => false,
             ],
         ];
 

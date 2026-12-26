@@ -7,17 +7,17 @@
         aria-labelledby="calendar-modal-title"
         aria-describedby="calendar-modal-desc"
         tabindex="-1"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm"
         @click.self="close"
         @keydown.escape="close"
     >
-        <div class="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div>
-                    <h3 id="calendar-modal-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <h3 id="calendar-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                         <span aria-hidden="true">📅</span> Employee Attendance Calendar
                     </h3>
-                    <p id="calendar-modal-desc" class="text-xs text-slate-500 mt-0.5">
+                    <p id="calendar-modal-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {{ employee?.first_name }} {{ employee?.last_name || '' }} ({{ employee?.employee_code }}) — {{ currentMonthName }} {{ currentYear }}
                     </p>
                 </div>
@@ -25,25 +25,25 @@
                     type="button"
                     @click="close"
                     aria-label="Close dialog"
-                    class="text-slate-400 hover:text-slate-700 font-bold p-1 cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-bold p-1 cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                     <span aria-hidden="true">✕</span>
                 </button>
             </div>
 
             <!-- Month Navigator & Summary Stats (CAL-02) -->
-            <div class="flex items-center justify-between bg-slate-50 border border-slate-200 p-3 rounded-xl">
+            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 p-3 rounded-xl">
                 <button
                     type="button"
                     @click="prevMonth"
                     :disabled="loading"
                     aria-label="Previous month"
-                    class="px-3 py-1 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="px-3 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 dark:text-slate-200 rounded-lg cursor-pointer transition-colors shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                     <span aria-hidden="true">←</span> Prev
                 </button>
                 <div
-                    class="text-sm font-bold text-slate-900"
+                    class="text-sm font-bold text-slate-900 dark:text-slate-100"
                     aria-live="polite"
                     aria-atomic="true"
                 >
@@ -54,32 +54,32 @@
                     @click="nextMonth"
                     :disabled="loading"
                     aria-label="Next month"
-                    class="px-3 py-1 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="px-3 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 dark:text-slate-200 rounded-lg cursor-pointer transition-colors shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                     Next <span aria-hidden="true">→</span>
                 </button>
             </div>
 
             <div class="grid grid-cols-4 gap-3 text-center text-xs">
-                <div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl text-emerald-800">
-                    <div v-if="loading" class="h-6 w-8 bg-emerald-200/60 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
+                <div class="bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 p-2.5 rounded-xl text-emerald-800 dark:text-emerald-300">
+                    <div v-if="loading" class="h-6 w-8 bg-emerald-200/60 dark:bg-emerald-500/30 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
                     <div v-else class="text-xl font-bold font-mono">{{ stats.present }}</div>
-                    <div class="text-[11px] font-medium text-emerald-700">Present Days</div>
+                    <div class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Present Days</div>
                 </div>
-                <div class="bg-rose-50 border border-rose-200 p-2.5 rounded-xl text-rose-800">
-                    <div v-if="loading" class="h-6 w-8 bg-rose-200/60 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
+                <div class="bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 p-2.5 rounded-xl text-rose-800 dark:text-rose-300">
+                    <div v-if="loading" class="h-6 w-8 bg-rose-200/60 dark:bg-rose-500/30 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
                     <div v-else class="text-xl font-bold font-mono">{{ stats.absent }}</div>
-                    <div class="text-[11px] font-medium text-rose-700">Absent Days</div>
+                    <div class="text-[11px] font-medium text-rose-700 dark:text-rose-300">Absent Days</div>
                 </div>
-                <div class="bg-amber-50 border border-amber-200 p-2.5 rounded-xl text-amber-800">
-                    <div v-if="loading" class="h-6 w-8 bg-amber-200/60 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
+                <div class="bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 p-2.5 rounded-xl text-amber-800 dark:text-amber-300">
+                    <div v-if="loading" class="h-6 w-8 bg-amber-200/60 dark:bg-amber-500/30 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
                     <div v-else class="text-xl font-bold font-mono">{{ stats.late }}</div>
-                    <div class="text-[11px] font-medium text-amber-700">Late Arrivals</div>
+                    <div class="text-[11px] font-medium text-amber-700 dark:text-amber-300">Late Arrivals</div>
                 </div>
-                <div class="bg-indigo-50 border border-indigo-200 p-2.5 rounded-xl text-indigo-800">
-                    <div v-if="loading" class="h-6 w-8 bg-indigo-200/60 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
+                <div class="bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 p-2.5 rounded-xl text-indigo-800 dark:text-indigo-300">
+                    <div v-if="loading" class="h-6 w-8 bg-indigo-200/60 dark:bg-indigo-500/30 rounded mx-auto my-0.5 animate-pulse motion-reduce:animate-none"></div>
                     <div v-else class="text-xl font-bold font-mono">{{ stats.leave }}</div>
-                    <div class="text-[11px] font-medium text-indigo-700">Leave Days</div>
+                    <div class="text-[11px] font-medium text-indigo-700 dark:text-indigo-300">Leave Days</div>
                 </div>
             </div>
 
@@ -91,7 +91,7 @@
                 class="space-y-1"
             >
                 <!-- Day Headers Row -->
-                <div role="row" class="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-500 pb-1 uppercase tracking-wider">
+                <div role="row" class="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 pb-1 uppercase tracking-wider">
                     <div role="columnheader" aria-label="Sunday">Sun</div>
                     <div role="columnheader" aria-label="Monday">Mon</div>
                     <div role="columnheader" aria-label="Tuesday">Tue</div>
@@ -110,13 +110,13 @@
                             :key="`skel-cell-${w}-${d}`"
                             role="gridcell"
                             aria-hidden="true"
-                            class="h-16 p-1.5 rounded-lg border border-slate-200/70 bg-slate-50/80 flex flex-col justify-between animate-pulse motion-reduce:animate-none"
+                            class="h-16 p-1.5 rounded-lg border border-slate-200/70 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-800/70 flex flex-col justify-between animate-pulse motion-reduce:animate-none"
                         >
                             <div class="flex justify-between items-center">
-                                <div class="h-3 w-4 bg-slate-200 rounded"></div>
-                                <div v-if="(w + d) % 2 === 0" class="h-2 w-10 bg-slate-200/70 rounded"></div>
+                                <div class="h-3 w-4 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                                <div v-if="(w + d) % 2 === 0" class="h-2 w-10 bg-slate-200/70 dark:bg-slate-700/70 rounded"></div>
                             </div>
-                            <div v-if="(w + d) % 3 === 0" class="h-2 w-12 bg-slate-200/60 rounded"></div>
+                            <div v-if="(w + d) % 3 === 0" class="h-2 w-12 bg-slate-200/60 dark:bg-slate-700/60 rounded"></div>
                         </div>
                     </div>
                 </div>
@@ -138,7 +138,7 @@
                             :aria-hidden="!day.isCurrentMonth ? 'true' : undefined"
                             :class="[
                                 'h-16 p-1.5 rounded-lg border text-xs flex flex-col justify-between transition focus:outline-none focus:ring-2 focus:ring-indigo-500',
-                                day.isCurrentMonth ? getStatusClass(day.status) : 'bg-slate-50/50 border-slate-100 text-slate-300'
+                                day.isCurrentMonth ? getStatusClass(day.status) : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800 text-slate-300 dark:text-slate-600'
                             ]"
                         >
                             <div class="flex justify-between items-center font-bold">
@@ -153,7 +153,7 @@
                             </div>
                             <div
                                 v-if="day.firstIn && day.isCurrentMonth"
-                                class="text-[10px] text-slate-600 font-mono truncate font-medium"
+                                class="text-[10px] text-slate-600 dark:text-slate-300 font-mono truncate font-medium"
                                 aria-hidden="true"
                             >
                                 In: {{ day.firstIn }}
@@ -163,11 +163,11 @@
                 </div>
             </div>
 
-            <div class="flex justify-end pt-3 border-t border-slate-100">
+            <div class="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                     type="button"
                     @click="close"
-                    class="px-5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="px-5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                     Close
                 </button>
@@ -404,14 +404,14 @@ const getDayAriaLabel = (day) => {
 
 const getStatusClass = (status) => {
     switch (status) {
-        case 'present': return 'bg-emerald-50 border-emerald-200 text-emerald-800';
-        case 'late': case 'late_and_early_out': return 'bg-amber-50 border-amber-200 text-amber-800';
-        case 'early_out': return 'bg-amber-50 border-amber-200 text-amber-800';
-        case 'half_day': return 'bg-sky-50 border-sky-200 text-sky-800';
-        case 'absent': return 'bg-rose-50 border-rose-200 text-rose-800';
-        case 'on_leave': return 'bg-indigo-50 border-indigo-200 text-indigo-800';
-        case 'holiday': return 'bg-purple-50 border-purple-200 text-purple-800';
-        default: return 'bg-slate-50 border-slate-200 text-slate-500';
+        case 'present': return 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300';
+        case 'late': case 'late_and_early_out': return 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300';
+        case 'early_out': return 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300';
+        case 'half_day': return 'bg-sky-50 dark:bg-sky-500/15 border-sky-200 dark:border-sky-500/30 text-sky-800 dark:text-sky-300';
+        case 'absent': return 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-300';
+        case 'on_leave': return 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-800 dark:text-indigo-300';
+        case 'holiday': return 'bg-purple-50 dark:bg-purple-500/15 border-purple-200 dark:border-purple-500/30 text-purple-800 dark:text-purple-300';
+        default: return 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400';
     }
 };
 

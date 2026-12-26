@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class Device extends Model
 {
@@ -32,6 +33,7 @@ class Device extends Model
         'device_id',
         'name',
         'scheme',
+        'protocol_mode',
         'ip_address',
         'port',
         'username',
@@ -57,6 +59,17 @@ class Device extends Model
         'last_heartbeat_at' => 'datetime',
         'department_ids' => 'array',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            Cache::forget('csp_active_device_origins');
+        });
+
+        static::deleted(function () {
+            Cache::forget('csp_active_device_origins');
+        });
+    }
 
     public function getPasswordAttribute($value): ?string
     {
@@ -147,6 +160,11 @@ class Device extends Model
             return false;
         }
 
-        return $this->last_heartbeat_at->diffInSeconds(now()) <= 90;
+        return abs($this->last_heartbeat_at->diffInSeconds(now())) <= 90;
+    }
+
+    public function isWanReversePoll(): bool
+    {
+        return $this->protocol_mode === 'wan_http' || $this->scheme === 'wan_http';
     }
 }

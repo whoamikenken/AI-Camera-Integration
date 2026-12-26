@@ -17,6 +17,7 @@ class LeaveRequest extends Model
         'leave_type_id',
         'start_date',
         'end_date',
+        'day_portion',
         'total_days',
         'reason',
         'status',

@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CancelVisitRequest;
 use App\Http\Requests\CheckInVisitRequest;
 use App\Http\Requests\CreateVisitRequest;
+use App\Http\Requests\ExpressCheckInRequest;
 use App\Http\Requests\StoreVisitorRequest;
 use App\Http\Requests\UpdateVisitorRequest;
+use App\Models\AccessLog;
 use App\Models\Employee;
 use App\Models\Visit;
 use App\Models\Visitor;
@@ -14,6 +16,7 @@ use App\Services\VisitorSyncService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -29,16 +32,19 @@ class VisitorController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Visitor::with('organization');
+        $query = Visitor::with(['organization', 'latestVisit'])->withCount('visits');
 
         if ($request->filled('search')) {
-            $search = $request->query('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                  ->orWhere('last_name', 'like', "%{$search}%")
-                  ->orWhere('company', 'like', "%{$search}%")
-                  ->orWhere('id_number', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+            $search = strtolower(trim((string) $request->query('search')));
+            $like = "%{$search}%";
+            $query->where(function ($q) use ($like) {
+                $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
+                  ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(first_name || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(company, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(id_number, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$like]);
             });
         }
 
@@ -50,11 +56,60 @@ class VisitorController extends Controller
         return response()->json($query->orderBy('first_name')->paginate($perPage));
     }
 
+    /**
+     * Fast returning-visitor search by name, phone, company, or email.
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $term = strtolower(trim((string) ($request->query('q') ?? $request->query('search') ?? '')));
+        $query = Visitor::with(['latestVisit'])->withCount('visits');
+
+        if ($term !== '') {
+            $like = "%{$term}%";
+            $query->where(function ($q) use ($like) {
+                $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
+                  ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(first_name || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(company, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$like]);
+            });
+        }
+
+        $visitors = $query->orderByDesc('updated_at')->limit(15)->get();
+
+        return response()->json([
+            'data' => $visitors,
+        ]);
+    }
+
     public function store(StoreVisitorRequest $request): JsonResponse
     {
         $validated = $request->validated();
 
+        if (empty($validated['first_name']) && !empty($validated['full_name'])) {
+            $parts = preg_split('/\s+/', trim((string) $validated['full_name']), 2);
+            $validated['first_name'] = $parts[0] ?: 'Visitor';
+            $validated['last_name'] = $validated['last_name'] ?? ($parts[1] ?? '');
+        }
+
+        $photoBase64 = $validated['photo_base64'] ?? null;
+        $photoUrl = $validated['photo_url'] ?? null;
+        $snapId = !empty($validated['source_stranger_snap_id']) ? (int) $validated['source_stranger_snap_id'] : null;
+
+        unset($validated['full_name'], $validated['photo'], $validated['photo_base64'], $validated['photo_url']);
+
         $visitor = Visitor::create($validated);
+
+        if ($request->hasFile('photo') || !empty($photoBase64) || !empty($photoUrl) || $snapId) {
+            $visitor = $this->visitorSyncService->attachFace(
+                $visitor,
+                $request->file('photo'),
+                $photoBase64,
+                $photoUrl,
+                $snapId
+            );
+        }
 
         return response()->json([
             'message' => 'Visitor profile created successfully.',
@@ -64,9 +119,39 @@ class VisitorController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $visitor = Visitor::with(['visits.host', 'visits.personnel'])->findOrFail($id);
+        $visitor = Visitor::with([
+            'visits.host',
+            'visits.personnel',
+            'visits.latestAccessLog.device',
+            'sourceStrangerSnap',
+        ])->withCount(['visits', 'accessLogs'])->findOrFail($id);
 
         return response()->json(['data' => $visitor]);
+    }
+
+    /**
+     * Full visitor biometric profile, visit log history, and linked camera access scans.
+     */
+    public function history(int $id): JsonResponse
+    {
+        $visitor = Visitor::with([
+            'sourceStrangerSnap',
+            'visits' => fn ($q) => $q->with(['host', 'latestAccessLog.device'])->withCount('accessLogs')->orderByDesc('id'),
+        ])->withCount(['visits', 'accessLogs'])->findOrFail($id);
+
+        $accessLogs = AccessLog::with(['device', 'visit'])
+            ->where('visitor_id', $visitor->id)
+            ->orderByDesc('captured_at')
+            ->limit(100)
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'visitor' => $visitor,
+                'visits' => $visitor->visits,
+                'access_logs' => $accessLogs,
+            ],
+        ]);
     }
 
     public function update(UpdateVisitorRequest $request, int $id): JsonResponse
@@ -75,7 +160,29 @@ class VisitorController extends Controller
 
         $validated = $request->validated();
 
+        if (!empty($validated['full_name']) && empty($validated['first_name'])) {
+            $parts = preg_split('/\s+/', trim((string) $validated['full_name']), 2);
+            $validated['first_name'] = $parts[0] ?: $visitor->first_name;
+            $validated['last_name'] = $parts[1] ?? '';
+        }
+
+        $photoBase64 = $validated['photo_base64'] ?? null;
+        $photoUrl = $validated['photo_url'] ?? null;
+        $snapId = !empty($validated['source_stranger_snap_id']) ? (int) $validated['source_stranger_snap_id'] : null;
+
+        unset($validated['full_name'], $validated['photo'], $validated['photo_base64'], $validated['photo_url']);
+
         $visitor->update($validated);
+
+        if ($request->hasFile('photo') || !empty($photoBase64) || !empty($photoUrl) || $snapId) {
+            $visitor = $this->visitorSyncService->attachFace(
+                $visitor,
+                $request->file('photo'),
+                $photoBase64,
+                $photoUrl,
+                $snapId
+            );
+        }
 
         return response()->json([
             'message' => 'Visitor profile updated successfully.',
@@ -94,6 +201,36 @@ class VisitorController extends Controller
 
         $visitor->update($validated);
 
+        if ($visitor->is_blocked) {
+            $activeVisits = Visit::where('visitor_id', $visitor->id)
+                ->whereIn('status', ['checked_in', 'overstayed'])
+                ->get();
+
+            foreach ($activeVisits as $activeVisit) {
+                $this->visitorSyncService->revokeVisitorFace($activeVisit);
+                $activeVisit->update([
+                    'status' => 'cancelled',
+                    'cancellation_reason' => 'Visitor added to security watchlist',
+                    'cancelled_by' => $request->user()?->id,
+                    'cancelled_at' => now(),
+                ]);
+                \App\Events\VisitorSyncUpdated::dispatch($activeVisit->fresh(['visitor']));
+            }
+
+            VisitorSyncService::invalidateStatsCache();
+
+            $vName = trim("{$visitor->first_name} {$visitor->last_name}") ?: "Visitor #{$visitor->id}";
+            \App\Services\NotificationService::notifyRoles(
+                ['super-admin', 'admin', 'security', 'receptionist'],
+                'Visitor Added to Watchlist',
+                "{$vName} was flagged on the security watchlist." . (!empty($validated['block_reason']) ? " Reason: {$validated['block_reason']}" : ''),
+                'critical',
+                'visitor',
+                '#visitors',
+                ['visitor_id' => $visitor->id]
+            );
+        }
+
         return response()->json([
             'message' => $visitor->is_blocked ? 'Visitor added to security watchlist.' : 'Visitor removed from security watchlist.',
             'data' => $visitor,
@@ -106,10 +243,15 @@ class VisitorController extends Controller
 
     public function listVisits(Request $request): JsonResponse
     {
-        $query = Visit::with(['visitor', 'host', 'personnel']);
+        $query = Visit::with(['visitor', 'host', 'personnel', 'latestAccessLog.device'])
+            ->withCount('accessLogs');
 
         if ($request->filled('status')) {
             $query->where('status', $request->query('status'));
+        }
+
+        if ($request->filled('sync_status')) {
+            $query->where('sync_status', $request->query('sync_status'));
         }
 
         if ($request->filled('visitor_id')) {
@@ -118,6 +260,22 @@ class VisitorController extends Controller
 
         if ($request->filled('host_employee_id')) {
             $query->where('host_employee_id', $request->query('host_employee_id'));
+        }
+
+        if ($request->filled('search')) {
+            $search = strtolower(trim((string) $request->query('search')));
+            $like = "%{$search}%";
+            $query->where(function ($q) use ($like) {
+                $q->whereRaw("LOWER(COALESCE(badge_number, '')) LIKE ?", [$like])
+                  ->orWhereRaw("LOWER(COALESCE(purpose, '')) LIKE ?", [$like])
+                  ->orWhereHas('visitor', function ($vq) use ($like) {
+                      $vq->whereRaw('LOWER(first_name) LIKE ?', [$like])
+                         ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$like])
+                         ->orWhereRaw("LOWER(first_name || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
+                         ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$like])
+                         ->orWhereRaw("LOWER(COALESCE(company, '')) LIKE ?", [$like]);
+                  });
+            });
         }
 
         if ($request->filled('date')) {
@@ -132,7 +290,7 @@ class VisitorController extends Controller
         }
 
         $perPage = (int) $request->query('per_page', 20);
-        $paginated = $query->orderBy('expected_arrival', 'desc')->paginate($perPage);
+        $paginated = $query->orderByDesc('id')->paginate($perPage);
 
         $stats = $this->calculateVisitorStats($request);
         $response = $paginated->toArray();
@@ -161,7 +319,7 @@ class VisitorController extends Controller
     }
 
     /**
-     * Calculate facility-wide visitor aggregate statistics.
+     * Calculate facility-wide visitor aggregate statistics via single conditional aggregation + 15s cache.
      */
     protected function calculateVisitorStats(Request $request): array
     {
@@ -173,6 +331,7 @@ class VisitorController extends Controller
                 $targetDate = Carbon::parse($request->query('date'));
                 $startOfDay = $targetDate->copy()->startOfDay();
                 $endOfDay = $targetDate->copy()->endOfDay();
+                $dateKey = $targetDate->toDateString();
             } catch (\Throwable) {
                 return [
                     'expected_today' => 0,
@@ -186,52 +345,41 @@ class VisitorController extends Controller
         } else {
             $startOfDay = $today->copy()->startOfDay();
             $endOfDay = $today->copy()->endOfDay();
+            $dateKey = 'all:' . $today->toDateString();
         }
 
-        $now = Carbon::now();
+        $version = (int) Cache::get('visitor_stats:version', 1);
+        $cacheKey = "visitor_stats:{$dateKey}:v{$version}";
 
-        $expectedCount = Visit::where('status', 'expected')
-            ->whereBetween('expected_arrival', [$startOfDay, $endOfDay])
-            ->count();
+        return Cache::remember($cacheKey, 15, function () use ($startOfDay, $endOfDay) {
+            $startStr = $startOfDay->format('Y-m-d H:i:s');
+            $endStr = $endOfDay->format('Y-m-d H:i:s');
+            $nowStr = Carbon::now()->format('Y-m-d H:i:s');
 
-        $checkedInCount = Visit::where('status', 'checked_in')->count();
+            $row = Visit::query()->selectRaw("
+                COUNT(CASE WHEN status = 'expected' AND expected_arrival BETWEEN ? AND ? THEN 1 END) as expected_today,
+                COUNT(CASE WHEN status = 'checked_in' THEN 1 END) as checked_in,
+                COUNT(CASE WHEN status = 'checked_out' AND (check_out_time BETWEEN ? AND ? OR (check_out_time IS NULL AND updated_at BETWEEN ? AND ?)) THEN 1 END) as checked_out,
+                COUNT(CASE WHEN status = 'overstayed' OR (status = 'checked_in' AND ((expires_at IS NOT NULL AND expires_at < ?) OR (expires_at IS NULL AND expected_departure IS NOT NULL AND expected_departure < ?))) THEN 1 END) as overdue,
+                COUNT(CASE WHEN status = 'no_show' AND (expected_arrival BETWEEN ? AND ? OR updated_at BETWEEN ? AND ?) THEN 1 END) as no_show,
+                COUNT(CASE WHEN expected_arrival BETWEEN ? AND ? THEN 1 END) as total
+            ", [
+                $startStr, $endStr,
+                $startStr, $endStr, $startStr, $endStr,
+                $nowStr, $nowStr,
+                $startStr, $endStr, $startStr, $endStr,
+                $startStr, $endStr,
+            ])->first();
 
-        $checkedOutCount = Visit::where('status', 'checked_out')
-            ->where(function ($q) use ($startOfDay, $endOfDay) {
-                $q->whereBetween('check_out_time', [$startOfDay, $endOfDay])
-                  ->orWhere(function ($sub) use ($startOfDay, $endOfDay) {
-                      $sub->whereNull('check_out_time')
-                          ->whereBetween('updated_at', [$startOfDay, $endOfDay]);
-                  });
-            })
-            ->count();
-
-        $overdueCount = Visit::where(function ($q) use ($now) {
-            $q->where('status', 'overstayed')
-              ->orWhere(function ($sub) use ($now) {
-                  $sub->where('status', 'checked_in')
-                      ->whereNotNull('expected_departure')
-                      ->where('expected_departure', '<', $now);
-              });
-        })->count();
-
-        $noShowCount = Visit::where('status', 'no_show')
-            ->where(function ($q) use ($startOfDay, $endOfDay) {
-                $q->whereBetween('expected_arrival', [$startOfDay, $endOfDay])
-                  ->orWhereBetween('updated_at', [$startOfDay, $endOfDay]);
-            })
-            ->count();
-
-        $totalCount = Visit::whereBetween('expected_arrival', [$startOfDay, $endOfDay])->count();
-
-        return [
-            'expected_today' => $expectedCount,
-            'checked_in' => $checkedInCount,
-            'checked_out' => $checkedOutCount,
-            'overdue' => $overdueCount,
-            'no_show' => $noShowCount,
-            'total' => $totalCount,
-        ];
+            return [
+                'expected_today' => (int) ($row->expected_today ?? 0),
+                'checked_in' => (int) ($row->checked_in ?? 0),
+                'checked_out' => (int) ($row->checked_out ?? 0),
+                'overdue' => (int) ($row->overdue ?? 0),
+                'no_show' => (int) ($row->no_show ?? 0),
+                'total' => (int) ($row->total ?? 0),
+            ];
+        });
     }
 
     public function preRegister(CreateVisitRequest $request): JsonResponse
@@ -266,24 +414,102 @@ class VisitorController extends Controller
             'status' => 'expected',
         ]);
 
+        VisitorSyncService::invalidateStatsCache();
+        $visit->load(['visitor', 'host']);
+
+        if ($visit->host?->user_id) {
+            $vName = trim("{$visitor->first_name} {$visitor->last_name}") ?: "Visitor #{$visitor->id}";
+            $eta = $visit->expected_arrival ? $visit->expected_arrival->format('M j, H:i') : 'today';
+            \App\Services\NotificationService::notifyUser(
+                (int) $visit->host->user_id,
+                'Visitor Pre-Registered',
+                "{$vName} has been pre-registered to visit you ({$eta}).",
+                'info',
+                'visitor',
+                '#visitors',
+                ['visit_id' => $visit->id, 'visitor_id' => $visitor->id]
+            );
+        }
+
         return response()->json([
             'message' => 'Visit pre-registered successfully.',
-            'data' => $visit->load(['visitor', 'host']),
+            'data' => $visit,
         ], 201);
+    }
+
+    /**
+     * Atomic Express Desk check-in (returning visitor or new visitor + face + immediate camera whitelist sync).
+     */
+    public function expressCheckIn(ExpressCheckInRequest $request): JsonResponse
+    {
+        try {
+            $visit = $this->visitorSyncService->expressCheckIn(
+                $request->validated(),
+                $request->file('photo')
+            );
+
+            return response()->json([
+                'message' => 'Visitor checked in successfully. Temporary camera whitelist sync queued.',
+                'data' => $visit,
+            ], 201);
+        } catch (HttpException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+        }
     }
 
     public function checkIn(CheckInVisitRequest $request, int $id): JsonResponse
     {
-        $visit = Visit::findOrFail($id);
+        $visit = Visit::with('visitor')->findOrFail($id);
 
         $validated = $request->validated();
 
         try {
+            if ($visit->visitor && ($request->hasFile('photo') || !empty($validated['photo_base64']) || !empty($validated['photo_url']) || !empty($validated['source_stranger_snap_id']))) {
+                $this->visitorSyncService->attachFace(
+                    $visit->visitor,
+                    $request->file('photo'),
+                    $validated['photo_base64'] ?? null,
+                    $validated['photo_url'] ?? null,
+                    !empty($validated['source_stranger_snap_id']) ? (int) $validated['source_stranger_snap_id'] : null
+                );
+                $visit->refresh();
+            }
+
             $checkedIn = $this->visitorSyncService->checkIn($visit, $validated);
+
+            $vName = trim(($visit->visitor?->first_name ?? '') . ' ' . ($visit->visitor?->last_name ?? '')) ?: "Visitor";
+            \App\Services\NotificationService::notifyRoles(
+                ['super-admin', 'admin', 'security', 'receptionist'],
+                'Visitor Checked In',
+                "{$vName} checked in and biometric access is provisioning.",
+                'info',
+                'visitor',
+                '#visitors',
+                ['visit_id' => $visit->id, 'visitor_id' => $visit->visitor_id]
+            );
 
             return response()->json([
                 'message' => 'Visitor checked in successfully. Biometric access provisioned.',
                 'data' => $checkedIn,
+            ]);
+        } catch (HttpException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+        }
+    }
+
+    /**
+     * Retry a failed/pending camera sync task for a visit.
+     */
+    public function retrySync(int $id): JsonResponse
+    {
+        $visit = Visit::with(['visitor', 'personnel'])->findOrFail($id);
+
+        try {
+            $updated = $this->visitorSyncService->retrySync($visit);
+
+            return response()->json([
+                'message' => 'Camera whitelist sync re-queued via Sync Outbox.',
+                'data' => $updated,
             ]);
         } catch (HttpException $e) {
             return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
@@ -299,9 +525,9 @@ class VisitorController extends Controller
             ], 404);
         }
 
-        if ($visit->status === 'checked_out') {
+        if (!in_array($visit->status, ['checked_in', 'overstayed'], true)) {
             return response()->json([
-                'message' => 'Visit is already checked out.',
+                'message' => "Cannot check out visit with status '{$visit->status}'.",
             ], 422);
         }
 
@@ -352,16 +578,24 @@ class VisitorController extends Controller
 
     public function overstayed(Request $request): JsonResponse
     {
-        $query = Visit::with(['visitor', 'host.department', 'personnel'])
+        $query = Visit::with(['visitor', 'host.department', 'personnel', 'latestAccessLog.device'])
             ->where(function ($q) {
                 $q->where('status', 'overstayed')
                   ->orWhere(function ($sub) {
                       $sub->where('status', 'checked_in')
-                          ->whereNotNull('expected_departure')
-                          ->where('expected_departure', '<=', now()->subMinutes(15));
+                          ->where(function ($timeQ) {
+                              $timeQ->where(function ($exp) {
+                                  $exp->whereNotNull('expires_at')
+                                      ->where('expires_at', '<=', now());
+                              })->orWhere(function ($dep) {
+                                  $dep->whereNull('expires_at')
+                                      ->whereNotNull('expected_departure')
+                                      ->where('expected_departure', '<=', now()->subMinutes(15));
+                              });
+                          });
                   });
             })
-            ->orderBy('expected_departure', 'asc');
+            ->orderByRaw('COALESCE(expires_at, expected_departure) ASC');
 
         $perPage = (int) $request->query('per_page', 20);
         return response()->json($query->paginate($perPage));

@@ -130,8 +130,9 @@ class PersonnelSyncTest extends TestCase
 
         $this->assertDatabaseHas('sync_tasks', [
             'id' => $task->id,
-            'status' => 'PENDING',
+            'status' => 'COMPLETED',
             'attempts' => 2,
         ]);
+        $this->assertDatabaseCount('sync_tasks', 1);
     }
 }

@@ -5,18 +5,56 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Setting;
 use App\Services\SettingService;
+use App\Traits\ResolvesTenantOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class SettingController extends Controller
 {
+    use ResolvesTenantOrganization;
+
+    /**
+     * Resolve effective organization_id for settings/audit actions.
+     * Non-super-admin users with an organization_id cannot read/mutate global (null) or foreign org settings.
+     *
+     * @return array{0: int|null, 1: JsonResponse|null}
+     */
+    private function resolveSettingsOrgContext(Request $request, bool $isMutation = false): array
+    {
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id) {
+            if ($request->exists('organization_id')) {
+                $raw = $request->input('organization_id');
+                if ($raw === null || $raw === '' || (int) $raw !== (int) $user->organization_id) {
+                    return [null, response()->json([
+                        'success' => false,
+                        'message' => $isMutation
+                            ? 'Unauthorized to modify global or another organization\'s settings.'
+                            : 'Unauthorized access to settings outside your organization.',
+                    ], 403)];
+                }
+            }
+
+            return [(int) $user->organization_id, null];
+        }
+
+        $orgId = $this->resolveTenantOrganizationId($request);
+
+        return [$orgId, null];
+    }
+
     /**
      * List all settings grouped by category.
      */
     public function index(Request $request): JsonResponse
     {
-        $orgId = $request->has('organization_id') ? (int) $request->organization_id : null;
+        [$orgId, $errorResponse] = $this->resolveSettingsOrgContext($request, false);
+        if ($errorResponse) {
+            return $errorResponse;
+        }
+
         $grouped = SettingService::getAllGrouped($orgId);
 
         return response()->json([
@@ -54,7 +92,10 @@ class SettingController extends Controller
      */
     public function update(Request $request): JsonResponse
     {
-        $orgId = $request->has('organization_id') ? (int) $request->organization_id : null;
+        [$orgId, $errorResponse] = $this->resolveSettingsOrgContext($request, true);
+        if ($errorResponse) {
+            return $errorResponse;
+        }
 
         $payload = $request->all();
         $settingsData = $payload['settings'] ?? $payload;
@@ -100,7 +141,10 @@ class SettingController extends Controller
      */
     public function reset(Request $request): JsonResponse
     {
-        $orgId = $request->has('organization_id') ? (int) $request->organization_id : null;
+        [$orgId, $errorResponse] = $this->resolveSettingsOrgContext($request, true);
+        if ($errorResponse) {
+            return $errorResponse;
+        }
         $group = $request->input('group');
 
         SettingService::reset($group, $orgId);
@@ -116,23 +160,31 @@ class SettingController extends Controller
      */
     public function auditLogs(Request $request): JsonResponse
     {
+        [$orgId, $errorResponse] = $this->resolveSettingsOrgContext($request, false);
+        if ($errorResponse) {
+            return $errorResponse;
+        }
+
         $query = AuditLog::with(['user:id,name,email', 'organization:id,name,code'])
             ->orderByDesc('created_at');
 
-        if ($request->has('organization_id')) {
-            $query->where('organization_id', $request->organization_id);
+        if ($orgId !== null) {
+            $query->where('organization_id', $orgId);
         }
 
         if ($request->has('action') && $request->action) {
             $query->where('action', $request->action);
         }
 
+        $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+
         if ($request->has('auditable_type') && $request->auditable_type) {
-            $type = $request->auditable_type;
-            if (! str_contains($type, '\\')) {
-                $type = "App\\Models\\{$type}";
-            }
-            $query->where('auditable_type', 'like', "%{$request->auditable_type}%");
+            $raw = (string) $request->auditable_type;
+            $type = str_contains($raw, '\\') ? $raw : "App\\Models\\{$raw}";
+            $query->where(function ($q) use ($raw, $type, $like) {
+                $q->where('auditable_type', $like, "%{$raw}%")
+                    ->orWhere('auditable_type', $type);
+            });
         }
 
         if ($request->has('user_id') && $request->user_id) {
@@ -149,10 +201,10 @@ class SettingController extends Controller
 
         if ($request->has('search') && $request->search) {
             $term = $request->search;
-            $query->where(function ($q) use ($term) {
-                $q->where('description', 'like', "%{$term}%")
-                    ->orWhere('auditable_id', 'like', "%{$term}%")
-                    ->orWhere('ip_address', 'like', "%{$term}%");
+            $query->where(function ($q) use ($term, $like) {
+                $q->where('description', $like, "%{$term}%")
+                    ->orWhere('auditable_id', $like, "%{$term}%")
+                    ->orWhere('ip_address', $like, "%{$term}%");
             });
         }
 
@@ -165,8 +217,15 @@ class SettingController extends Controller
     /**
      * Show single audit log entry.
      */
-    public function showAuditLog(AuditLog $auditLog): JsonResponse
+    public function showAuditLog(Request $request, AuditLog $auditLog): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $auditLog->organization_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to audit log outside your organization.',
+            ], 403);
+        }
+
         $auditLog->load(['user', 'organization']);
 
         return response()->json([

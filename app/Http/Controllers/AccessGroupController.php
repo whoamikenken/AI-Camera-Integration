@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreAccessGroupRequest;
 use App\Http\Requests\UpdateAccessGroupRequest;
+use App\Jobs\SyncDevicePersonnelJob;
 use App\Models\AccessGroup;
 use App\Services\AccessControlService;
 use Illuminate\Http\JsonResponse;
@@ -102,6 +103,11 @@ class AccessGroupController extends Controller
     public function update(UpdateAccessGroupRequest $request, $id): JsonResponse
     {
         $group = AccessGroup::findOrFail($id);
+        $accessControlService = app(AccessControlService::class);
+
+        $wasActive = (bool) $group->is_active;
+        $oldDevices = $group->devices()->where('is_active', true)->get(['devices.id', 'devices.device_id']);
+        $oldPersonnel = $wasActive ? $accessControlService->getAuthorizedPersonnelForGroup($group) : collect();
 
         $validated = $request->validated();
 
@@ -122,6 +128,57 @@ class AccessGroupController extends Controller
         $group->load(['devices', 'personnel', 'departments', 'organization']);
         $group->loadCount(['devices', 'personnel', 'departments']);
 
+        $newDevices = $group->is_active ? $group->devices->where('is_active', true)->values() : collect();
+        $newPersonnel = $group->is_active ? $accessControlService->getAuthorizedPersonnelForGroup($group) : collect();
+
+        $oldPairs = [];
+        foreach ($oldDevices as $dev) {
+            foreach ($oldPersonnel as $pers) {
+                $oldPairs["{$dev->id}:{$pers->id}"] = [$dev, $pers];
+            }
+        }
+
+        $newPairs = [];
+        foreach ($newDevices as $dev) {
+            foreach ($newPersonnel as $pers) {
+                $newPairs["{$dev->id}:{$pers->id}"] = [$dev, $pers];
+            }
+        }
+
+        $affectedPersonnel = $oldPersonnel->merge($newPersonnel)->unique('id')->values();
+        if ($affectedPersonnel->isNotEmpty()) {
+            $batchResolved = $accessControlService->resolveAuthorizedDevicesBatch($affectedPersonnel);
+
+            foreach ($oldPairs as $key => [$dev, $pers]) {
+                if (!isset($newPairs[$key])) {
+                    $allowedDeviceIds = $batchResolved['personnel_device_map'][$pers->id] ?? [];
+                    if (!in_array($dev->id, $allowedDeviceIds, true)) {
+                        SyncDevicePersonnelJob::dispatch(
+                            $dev->id,
+                            $pers->id,
+                            'DELETE',
+                            $pers->customize_id,
+                            null,
+                            $pers->name
+                        );
+                    }
+                }
+            }
+        }
+
+        foreach ($newPairs as $key => [$dev, $pers]) {
+            if (!isset($oldPairs[$key])) {
+                SyncDevicePersonnelJob::dispatch(
+                    $dev->id,
+                    $pers->id,
+                    'ADD',
+                    $pers->customize_id,
+                    null,
+                    $pers->name
+                );
+            }
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Access group updated successfully.',
@@ -132,6 +189,11 @@ class AccessGroupController extends Controller
     public function destroy($id): JsonResponse
     {
         $group = AccessGroup::findOrFail($id);
+        $accessControlService = app(AccessControlService::class);
+
+        $wasActive = (bool) $group->is_active;
+        $oldDevices = $group->devices()->where('is_active', true)->get(['devices.id', 'devices.device_id']);
+        $oldPersonnel = $wasActive ? $accessControlService->getAuthorizedPersonnelForGroup($group) : collect();
 
         DB::transaction(function () use ($group) {
             $group->devices()->detach();
@@ -139,6 +201,29 @@ class AccessGroupController extends Controller
             $group->departments()->detach();
             $group->delete();
         });
+
+        if ($oldDevices->isNotEmpty() && $oldPersonnel->isNotEmpty()) {
+            $hasRemainingGroups = AccessGroup::where('is_active', true)->exists();
+            $batchResolved = $hasRemainingGroups
+                ? $accessControlService->resolveAuthorizedDevicesBatch($oldPersonnel)
+                : ['personnel_device_map' => []];
+
+            foreach ($oldDevices as $dev) {
+                foreach ($oldPersonnel as $pers) {
+                    $allowedDeviceIds = $batchResolved['personnel_device_map'][$pers->id] ?? [];
+                    if (!in_array($dev->id, $allowedDeviceIds, true)) {
+                        SyncDevicePersonnelJob::dispatch(
+                            $dev->id,
+                            $pers->id,
+                            'DELETE',
+                            $pers->customize_id,
+                            null,
+                            $pers->name
+                        );
+                    }
+                }
+            }
+        }
 
         return response()->json([
             'success' => true,

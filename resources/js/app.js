@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
+import { useThemeStore } from './stores/themeStore';
 import '../css/app.css';
 
 console.info('Intelligent AI Camera Hub v1.0.2');
@@ -9,6 +10,7 @@ const app = createApp(App);
 const pinia = createPinia();
 
 app.use(pinia);
+useThemeStore(pinia).init();
 app.mount('#app');
 // cb 213900
 // version 214100

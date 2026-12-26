@@ -11,6 +11,8 @@ use Tests\TestCase;
 
 class AdversarialMilestone3CspDependencyTest extends TestCase
 {
+    public bool $disableAutoAuth = true;
+
     /**
      * Helper to run SecurityHeaders middleware on a given Request.
      */

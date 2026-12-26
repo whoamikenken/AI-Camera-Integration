@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\BulkCampaign;
 use App\Models\Device;
+use App\Models\DeviceCommand;
 use App\Models\Personnel;
 use App\Models\SyncTask;
 use App\Services\AccessControlService;
@@ -13,7 +14,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class BulkPersonnelSyncJob implements ShouldQueue
 {
@@ -58,28 +61,89 @@ class BulkPersonnelSyncJob implements ShouldQueue
     {
         $personnelRecords = Personnel::whereIn('id', $this->personnelIds)->get();
 
-        // 1. Resolve target devices per personnel based on Access Control groups
-        $deviceToPersonnelMap = []; // device_id => [Personnel...]
+        // Perf Task 7.3: Batch-resolve target devices for all personnel in O(1) SQL queries
+        $deviceToPersonnelMap = [];
+        $activeDevices = collect();
 
-        foreach ($personnelRecords as $person) {
-            if ($this->targetDeviceId) {
-                $devices = Device::where('id', $this->targetDeviceId)->where('is_active', true)->get();
-            } else {
-                $devices = $accessControlService->getAuthorizedDevicesForPersonnel($person);
+        if ($this->targetDeviceId) {
+            $targetDevice = Device::where('id', $this->targetDeviceId)->where('is_active', true)->first();
+            if ($targetDevice) {
+                $activeDevices->put($targetDevice->id, $targetDevice);
+                $deviceToPersonnelMap[$targetDevice->id] = $personnelRecords->all();
             }
+        } else {
+            $batch = $accessControlService->resolveAuthorizedDevicesBatch($personnelRecords);
+            $activeDevices = $batch['devices'];
+            $personnelMap = $personnelRecords->keyBy('id');
 
-            foreach ($devices as $device) {
-                $deviceToPersonnelMap[$device->id][] = $person;
+            foreach ($batch['personnel_device_map'] as $personId => $deviceIds) {
+                $person = $personnelMap->get($personId);
+                if (!$person) {
+                    continue;
+                }
+                foreach ($deviceIds as $devId) {
+                    $deviceToPersonnelMap[$devId][] = $person;
+                }
             }
         }
 
         $processedIds = [];
         $failedIds = [];
 
-        // 2. For each device, chunk personnel into packets of at most 50
+        // 2. For each device, chunk personnel into packets (500 for WAN reverse poll, 50 for MQTT)
         foreach ($deviceToPersonnelMap as $deviceId => $persons) {
-            $device = Device::find($deviceId);
+            $device = $activeDevices->get($deviceId) ?? Device::find($deviceId);
             if (!$device || !$device->is_active) {
+                continue;
+            }
+
+            if ($device->isWanReversePoll()) {
+                $chunks = array_chunk($persons, 500);
+                foreach ($chunks as $chunk) {
+                    $operatorInfo = [
+                        'Total' => count($chunk),
+                        'DeviceID' => (string) $device->device_id,
+                        'operator' => 'AddPersons',
+                    ];
+                    $syncTaskIds = [];
+                    $customizeIds = [];
+
+                    foreach (array_values($chunk) as $idx => $person) {
+                        $operatorInfo["Personinfo_{$idx}"] = SyncDevicePersonnelJob::formatWanPersonInfo($person, $cameraService);
+                        $task = SyncTask::create([
+                            'device_id' => $device->device_id,
+                            'personnel_id' => $person->id,
+                            'action' => 'ADD',
+                            'status' => 'PROCESSING',
+                            'attempts' => 1,
+                            'payload' => [
+                                'person_name' => $person->name,
+                                'customize_id' => $person->customize_id,
+                            ],
+                        ]);
+                        $syncTaskIds[] = $task->id;
+                        $customizeIds[] = (int) $person->customize_id;
+                        $processedIds[$person->id] = true;
+                    }
+
+                    DB::transaction(function () use ($device, $operatorInfo, $syncTaskIds, $customizeIds) {
+                        $nextTaskId = ((int) DeviceCommand::max('task_id')) + 1;
+                        DeviceCommand::create([
+                            'device_id' => $device->id,
+                            'message_id' => 'WAN-' . strtoupper(Str::random(10)),
+                            'task_id' => $nextTaskId,
+                            'operator' => 'AddPersons',
+                            'transport' => 'wan_reverse_poll',
+                            'status' => 'pending',
+                            'payload' => [
+                                'OperatorInfo' => $operatorInfo,
+                                'sync_task_ids' => $syncTaskIds,
+                                'customize_ids' => $customizeIds,
+                            ],
+                            'dispatched_at' => now(),
+                        ]);
+                    });
+                }
                 continue;
             }
 
@@ -88,23 +152,71 @@ class BulkPersonnelSyncJob implements ShouldQueue
             foreach ($chunks as $chunk) {
                 $payloadItems = [];
                 foreach ($chunk as $person) {
-                    $payloadItems[] = $cameraService->buildPersonnelInfo($person);
+                    $payloadItems[] = $cameraService->buildPersonnelInfo($person, true);
                 }
 
                 try {
                     $res = $cameraService->addPersons($device, $payloadItems);
+                    $info = is_array($res['data']['info'] ?? null) ? $res['data']['info'] : [];
+
+                    // Parse AddErrInfo & AddSucInfo per-person results from AddPersons-Ack
+                    $errByCustomId = [];
+                    $addErrInfo = $info['AddErrInfo'] ?? $info['errorInfo'] ?? [];
+                    if (is_array($addErrInfo)) {
+                        foreach ($addErrInfo as $errItem) {
+                            if (!is_array($errItem)) {
+                                continue;
+                            }
+                            $errCid = (string) ($errItem['customId'] ?? $errItem['CustomizeID'] ?? $errItem['errorItem'] ?? '');
+                            if ($errCid !== '') {
+                                $errDesc = (string) ($errItem['errordesc'] ?? $errItem['errdesc'] ?? $errItem['detail'] ?? '');
+                                $errCode = (string) ($errItem['errcode'] ?? '');
+                                $errByCustomId[$errCid] = trim(($errCode !== '' ? "Code {$errCode}: " : '') . ($errDesc !== '' ? $errDesc : 'Device rejected person enrollment'));
+                            }
+                        }
+                    }
+
+                    $sucCustomIds = [];
+                    $addSucInfo = $info['AddSucInfo'] ?? $info['SuccessInfo'] ?? [];
+                    if (is_array($addSucInfo)) {
+                        foreach ($addSucInfo as $sucItem) {
+                            if (is_array($sucItem)) {
+                                $sucCid = (string) ($sucItem['customId'] ?? $sucItem['CustomizeID'] ?? '');
+                                if ($sucCid !== '') {
+                                    $sucCustomIds[$sucCid] = true;
+                                }
+                            } elseif (is_scalar($sucItem)) {
+                                $sucCustomIds[(string) $sucItem] = true;
+                            }
+                        }
+                    }
 
                     foreach ($chunk as $person) {
+                        $cIdStr = (string) $person->customize_id;
+                        $personFailed = empty($res['success'])
+                            || isset($errByCustomId[$cIdStr])
+                            || (!empty($sucCustomIds) && !empty($errByCustomId) && !isset($sucCustomIds[$cIdStr]));
+
+                        $errMsg = null;
+                        if ($personFailed) {
+                            $errMsg = $errByCustomId[$cIdStr]
+                                ?? ($res['error'] ?? 'AddPersons failed');
+                        }
+
                         SyncTask::create([
                             'device_id' => $device->device_id,
                             'personnel_id' => $person->id,
                             'action' => 'ADD',
-                            'status' => !empty($res['success']) ? 'COMPLETED' : 'FAILED',
+                            'status' => $personFailed ? 'FAILED' : 'COMPLETED',
                             'attempts' => 1,
-                            'error_message' => empty($res['success']) ? ($res['error'] ?? 'AddPersons failed') : null,
+                            'error_message' => $errMsg,
+                            'payload' => [
+                                'person_name' => $person->name,
+                                'customize_id' => $person->customize_id,
+                            ],
                         ]);
 
-                        if (!empty($res['success'])) {
+                        if (!$personFailed) {
                             $processedIds[$person->id] = true;
                         } else {
                             $failedIds[$person->id] = true;
@@ -117,6 +229,11 @@ class BulkPersonnelSyncJob implements ShouldQueue
                     }
                 }
             }
+        }
+
+        // If a person failed on any device, classify them in failedIds rather than processedIds
+        foreach (array_keys($failedIds) as $fid) {
+            unset($processedIds[$fid]);
         }
 
         // Account for personnel that had no active devices assigned
@@ -138,28 +255,67 @@ class BulkPersonnelSyncJob implements ShouldQueue
     protected function handleBulkDelete(CameraMqttService $cameraService, AccessControlService $accessControlService, ?BulkCampaign $campaign): void
     {
         $personnelRecords = Personnel::whereIn('id', $this->personnelIds)->get();
-        $deviceToCustomIdsMap = []; // device_id => [customize_id...]
+        $deviceToCustomIdsMap = [];
+        $activeDevices = collect();
 
-        foreach ($personnelRecords as $person) {
-            if ($this->targetDeviceId) {
-                $devices = Device::where('id', $this->targetDeviceId)->where('is_active', true)->get();
-            } else {
-                $devices = $accessControlService->getAuthorizedDevicesForPersonnel($person);
+        if ($this->targetDeviceId) {
+            $targetDevice = Device::where('id', $this->targetDeviceId)->where('is_active', true)->first();
+            if ($targetDevice) {
+                $activeDevices->put($targetDevice->id, $targetDevice);
+                foreach ($personnelRecords as $person) {
+                    $deviceToCustomIdsMap[$targetDevice->id][] = (int) $person->customize_id;
+                }
             }
+        } else {
+            $batch = $accessControlService->resolveAuthorizedDevicesBatch($personnelRecords);
+            $activeDevices = $batch['devices'];
+            $personnelMap = $personnelRecords->keyBy('id');
 
-            foreach ($devices as $device) {
-                $deviceToCustomIdsMap[$device->id][] = (int) $person->customize_id;
+            foreach ($batch['personnel_device_map'] as $personId => $deviceIds) {
+                $person = $personnelMap->get($personId);
+                if (!$person) {
+                    continue;
+                }
+                foreach ($deviceIds as $devId) {
+                    $deviceToCustomIdsMap[$devId][] = (int) $person->customize_id;
+                }
             }
         }
 
         // 1. Dispatch deletion packets to edge devices
         foreach ($deviceToCustomIdsMap as $deviceId => $customIds) {
-            $device = Device::find($deviceId);
+            $device = $activeDevices->get($deviceId) ?? Device::find($deviceId);
             if (!$device || !$device->is_active) {
                 continue;
             }
 
             $uniqueCustomIds = array_values(array_unique($customIds));
+            if ($device->isWanReversePoll()) {
+                DB::transaction(function () use ($device, $uniqueCustomIds) {
+                    $nextTaskId = ((int) DeviceCommand::max('task_id')) + 1;
+                    DeviceCommand::create([
+                        'device_id' => $device->id,
+                        'message_id' => 'WAN-' . strtoupper(Str::random(10)),
+                        'task_id' => $nextTaskId,
+                        'operator' => 'DeletePerson',
+                        'transport' => 'wan_reverse_poll',
+                        'status' => 'pending',
+                        'payload' => [
+                            'OperatorInfo' => [
+                                'TotalNum' => count($uniqueCustomIds),
+                                'IdType' => 0,
+                                'DeviceID' => (string) $device->device_id,
+                                'operator' => 'DeletePerson',
+                                'CustomizeID' => $uniqueCustomIds,
+                            ],
+                            'customize_ids' => $uniqueCustomIds,
+                        ],
+                        'dispatched_at' => now(),
+                    ]);
+                });
+                continue;
+            }
+
             try {
                 $cameraService->deletePerson($device, $uniqueCustomIds);
             } catch (\Throwable $e) {

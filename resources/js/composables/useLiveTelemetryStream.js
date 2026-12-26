@@ -1,5 +1,5 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import echo from '../echo';
+import echo from '../echo.js';
 
 let sharedAudioCtx = null;
 
@@ -81,7 +81,55 @@ export function useLiveTelemetryStream(channelOrOptions = 'access-logs', maybeOp
         deduplicateBy = null,
         autoConnect = true,
         onEvent = null,
+        echo: customEcho = null,
     } = options;
+
+    const effectiveMaxBufferSize = Math.min(Math.max(Number(maxBufferSize) || 50, 1), 50);
+    const trackedObjectUrls = new Set();
+
+    function revokeItemObjectUrls(item) {
+        if (!item || typeof item !== 'object' || typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+            return;
+        }
+        ['snap_pic_url', 'scene_pic_url', 'objectUrl', 'blobUrl'].forEach((field) => {
+            const val = item[field];
+            if (typeof val === 'string' && val.startsWith('blob:')) {
+                try {
+                    URL.revokeObjectURL(val);
+                    trackedObjectUrls.delete(val);
+                } catch (e) {
+                    // ignore
+                }
+            }
+        });
+    }
+
+    function trackItemObjectUrls(item) {
+        if (!item || typeof item !== 'object') return;
+        ['snap_pic_url', 'scene_pic_url', 'objectUrl', 'blobUrl'].forEach((field) => {
+            const val = item[field];
+            if (typeof val === 'string' && val.startsWith('blob:')) {
+                trackedObjectUrls.add(val);
+            }
+        });
+    }
+
+    function revokeAllTrackedObjectUrls() {
+        if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+            trackedObjectUrls.clear();
+            return;
+        }
+        trackedObjectUrls.forEach((url) => {
+            try {
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                // ignore
+            }
+        });
+        trackedObjectUrls.clear();
+    }
+
+    const echoInstance = customEcho || (typeof globalThis !== 'undefined' && globalThis.Echo) || echo;
 
     const stream = ref([]);
     const lastEvent = ref(null);
@@ -110,12 +158,15 @@ export function useLiveTelemetryStream(channelOrOptions = 'access-logs', maybeOp
         const index = stream.value.findIndex(item => keyResolver(item) === key);
 
         if (index !== -1) {
+            trackItemObjectUrls(payload);
             stream.value[index] = { ...stream.value[index], ...payload };
             stream.value = [...stream.value];
         } else {
+            trackItemObjectUrls(payload);
             stream.value = [payload, ...stream.value];
-            if (stream.value.length > maxBufferSize) {
-                stream.value.pop();
+            while (stream.value.length > effectiveMaxBufferSize) {
+                const evicted = stream.value.pop();
+                revokeItemObjectUrls(evicted);
             }
         }
 
@@ -138,7 +189,7 @@ export function useLiveTelemetryStream(channelOrOptions = 'access-logs', maybeOp
         if (!channelName || channelInstance) return;
 
         try {
-            channelInstance = isPrivate ? echo.private(channelName) : echo.channel(channelName);
+            channelInstance = isPrivate ? echoInstance.private(channelName) : echoInstance.channel(channelName);
             isConnected.value = true;
 
             const eventList = Array.isArray(events) ? [...events] : Object.keys(events);
@@ -167,7 +218,7 @@ export function useLiveTelemetryStream(channelOrOptions = 'access-logs', maybeOp
     function unsubscribe() {
         if (!channelInstance) return;
         try {
-            echo.leave(channelName);
+            echoInstance.leave(channelName);
         } catch (err) {
             // ignore
         }
@@ -180,13 +231,18 @@ export function useLiveTelemetryStream(channelOrOptions = 'access-logs', maybeOp
     }
 
     function clearBuffer() {
+        stream.value.forEach(revokeItemObjectUrls);
+        revokeAllTrackedObjectUrls();
         stream.value = [];
         lastEvent.value = null;
     }
 
     if (autoConnect) {
         onMounted(() => subscribe());
-        onUnmounted(() => unsubscribe());
+        onUnmounted(() => {
+            clearBuffer();
+            unsubscribe();
+        });
     }
 
     return {

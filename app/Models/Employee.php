@@ -135,6 +135,26 @@ class Employee extends Model
         return $this->hasMany(EmployeeShiftAssignment::class);
     }
 
+    public function compensationProfiles(): HasMany
+    {
+        return $this->hasMany(EmployeeCompensationProfile::class);
+    }
+
+    public function payComponents(): HasMany
+    {
+        return $this->hasMany(EmployeePayComponent::class);
+    }
+
+    public function overtimeRequests(): HasMany
+    {
+        return $this->hasMany(OvertimeRequest::class);
+    }
+
+    public function payslips(): HasMany
+    {
+        return $this->hasMany(Payslip::class);
+    }
+
     // =========================================================================
     // CONTRACT METHODS FOR M3 (ATTENDANCE & SCHEDULING ENGINE)
     // =========================================================================

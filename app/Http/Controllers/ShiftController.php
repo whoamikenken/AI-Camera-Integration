@@ -9,6 +9,8 @@ use App\Http\Requests\UpdateShiftRequest;
 use App\Models\Employee;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\Shift;
+use App\Services\AttendanceProcessingService;
+use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,13 +20,13 @@ use Illuminate\Validation\ValidationException;
 
 class ShiftController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function index(Request $request): JsonResponse
     {
         $query = Shift::with(['organization'])->withCount('employees');
 
-        if ($request->filled('organization_id')) {
-            $query->where('organization_id', $request->query('organization_id'));
-        }
+        $this->scopeQueryToTenantOrGlobal($query, $request);
 
         if ($request->has('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
@@ -32,9 +34,10 @@ class ShiftController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->query('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%");
+            $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('name', $like, "%{$search}%")
+                  ->orWhere('code', $like, "%{$search}%");
             });
         }
 
@@ -58,7 +61,16 @@ class ShiftController extends Controller
         $validated['shift_start'] = $startNorm;
         $validated['shift_end'] = $endNorm;
 
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id) {
+            if (! empty($validated['organization_id']) && (int) $validated['organization_id'] !== (int) $user->organization_id) {
+                return response()->json(['message' => 'Unauthorized to create shifts in another organization.'], 403);
+            }
+            $validated['organization_id'] = (int) $user->organization_id;
+        }
+
         $shift = Shift::create($validated);
+        AttendanceProcessingService::invalidateAllShiftsCache();
 
         return response()->json([
             'message' => 'Shift created successfully.',
@@ -66,9 +78,13 @@ class ShiftController extends Controller
         ], 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $shift = Shift::with(['organization', 'employees'])->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $shift->organization_id, true)) {
+            return response()->json(['message' => 'Unauthorized access to shift outside your organization.'], 403);
+        }
 
         return response()->json(['data' => $shift]);
     }
@@ -77,7 +93,19 @@ class ShiftController extends Controller
     {
         $shift = Shift::findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $shift->organization_id)) {
+            return response()->json(['message' => 'Unauthorized to update shift outside your organization.'], 403);
+        }
+
         $validated = $request->validated();
+
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id) {
+            if (array_key_exists('organization_id', $validated) && (int) $validated['organization_id'] !== (int) $user->organization_id) {
+                return response()->json(['message' => 'Unauthorized to move shift to another organization.'], 403);
+            }
+            unset($validated['organization_id']);
+        }
 
         $start = $validated['shift_start'] ?? $shift->shift_start;
         $end = $validated['shift_end'] ?? $shift->shift_end;
@@ -100,6 +128,7 @@ class ShiftController extends Controller
         }
 
         $shift->update($validated);
+        AttendanceProcessingService::invalidateAllShiftsCache();
 
         return response()->json([
             'message' => 'Shift updated successfully.',
@@ -107,10 +136,16 @@ class ShiftController extends Controller
         ]);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $shift = Shift::findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $shift->organization_id)) {
+            return response()->json(['message' => 'Unauthorized to delete shift outside your organization.'], 403);
+        }
+
         $shift->delete();
+        AttendanceProcessingService::invalidateAllShiftsCache();
 
         return response()->json([
             'message' => 'Shift deleted successfully.',
@@ -122,11 +157,28 @@ class ShiftController extends Controller
     {
         $shift = Shift::findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $shift->organization_id, true)) {
+            return response()->json(['message' => 'Unauthorized access to shift outside your organization.'], 403);
+        }
+
         $validated = $request->validated();
+
+        $targetQuery = Employee::whereIn('id', $validated['employee_ids']);
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId !== null) {
+            $hasForeign = (clone $targetQuery)->where(function ($q) use ($tenantOrgId) {
+                $q->where('organization_id', '!=', $tenantOrgId)->orWhereNull('organization_id');
+            })->exists();
+            if ($hasForeign) {
+                return response()->json(['message' => 'Unauthorized to assign shift to employees outside your organization.'], 403);
+            }
+            $targetQuery->where('organization_id', $tenantOrgId);
+        }
+        $scopedEmpIds = $targetQuery->pluck('id')->all();
 
         $assignments = $this->performShiftAssignment(
             $shift,
-            $validated['employee_ids'],
+            $scopedEmpIds,
             $validated['effective_from'],
             $validated['effective_to'] ?? null,
             $validated['assigned_days'] ?? null,
@@ -145,13 +197,30 @@ class ShiftController extends Controller
         $validated = $request->validated();
 
         $shift = Shift::findOrFail($validated['shift_id']);
+        if (! $this->canAccessTenantOrg($request, $shift->organization_id, true)) {
+            return response()->json(['message' => 'Unauthorized access to shift outside your organization.'], 403);
+        }
+
         $targetIds = $validated['employee_ids'] ?? [];
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId !== null && ! empty($targetIds)) {
+            $hasForeign = Employee::whereIn('id', $targetIds)->where(function ($q) use ($tenantOrgId) {
+                $q->where('organization_id', '!=', $tenantOrgId)->orWhereNull('organization_id');
+            })->exists();
+            if ($hasForeign) {
+                return response()->json(['message' => 'Unauthorized to assign shift to employees outside your organization.'], 403);
+            }
+            $targetIds = Employee::whereIn('id', $targetIds)
+                ->where('organization_id', $tenantOrgId)
+                ->pluck('id')
+                ->all();
+        }
 
         if (!empty($validated['department_ids'])) {
-            $deptEmpIds = Employee::whereIn('department_id', $validated['department_ids'])
-                ->where('employment_status', 'active')
-                ->pluck('id')
-                ->toArray();
+            $deptQuery = Employee::whereIn('department_id', $validated['department_ids'])
+                ->whereIn('employment_status', ['active', 'probation']);
+            $this->scopeQueryToTenant($deptQuery, $request);
+            $deptEmpIds = $deptQuery->pluck('id')->toArray();
             $targetIds = array_values(array_unique(array_merge($targetIds, $deptEmpIds)));
         }
 

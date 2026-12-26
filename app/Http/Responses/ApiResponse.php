@@ -124,6 +124,6 @@ class ApiResponse
      */
     public static function noContent(): JsonResponse
     {
-        return response()->json(null, 204);
+        return new JsonResponse('', 204, [], 0, true);
     }
 }

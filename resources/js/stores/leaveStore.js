@@ -121,9 +121,9 @@ export const useLeaveStore = defineStore('leave', {
             }
         },
 
-        async fetchRegularizations(page = 1) {
+        async fetchRegularizations(page = 1, params = {}) {
             try {
-                const res = await apiClient.get('/regularization-requests', { params: { page } });
+                const res = await apiClient.get('/regularization-requests', { params: { page, ...params } });
                 this.regularizationRequests = res.data.data || res.data || [];
             } catch (err) {
                 console.error('Failed to load regularizations:', err);
@@ -154,6 +154,78 @@ export const useLeaveStore = defineStore('leave', {
             } catch (err) {
                 notify.error('Approval Failed', err.response?.data?.message || 'Could not approve regularization.');
                 throw err;
+            }
+        },
+
+        async rejectRegularization(id, remarks = '') {
+            try {
+                const res = await apiClient.put(`/regularization-requests/${id}/reject`, {
+                    remarks,
+                    reason: remarks,
+                });
+                notify.toast('Regularization request rejected.', 'info');
+                await this.fetchRegularizations();
+                return res.data;
+            } catch (err) {
+                notify.error('Rejection Failed', err.response?.data?.message || 'Could not reject regularization.');
+                throw err;
+            }
+        },
+
+        async createLeaveType(payload) {
+            this.saving = true;
+            try {
+                const res = await apiClient.post('/leave-types', payload);
+                notify.success('Leave Type Created', 'Leave type has been added.');
+                await this.fetchLeaveTypes();
+                return res.data;
+            } catch (err) {
+                notify.error('Creation Failed', err.response?.data?.message || 'Could not create leave type.');
+                throw err;
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async updateLeaveType(id, payload) {
+            this.saving = true;
+            try {
+                const res = await apiClient.put(`/leave-types/${id}`, payload);
+                notify.success('Leave Type Updated', 'Leave type changes saved.');
+                await this.fetchLeaveTypes();
+                return res.data;
+            } catch (err) {
+                notify.error('Update Failed', err.response?.data?.message || 'Could not update leave type.');
+                throw err;
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async deleteLeaveType(id) {
+            try {
+                const res = await apiClient.delete(`/leave-types/${id}`);
+                notify.toast('Leave type deleted.', 'info');
+                await this.fetchLeaveTypes();
+                return res.data;
+            } catch (err) {
+                notify.error('Delete Failed', err.response?.data?.message || 'Could not delete leave type.');
+                throw err;
+            }
+        },
+
+        async allocateLeaveBalance(payload) {
+            this.saving = true;
+            try {
+                const res = await apiClient.post('/leave-balances/allocate', payload);
+                notify.success('Balance Allocated', 'Employee leave balance has been updated.');
+                await this.fetchLeaveBalances();
+                return res.data;
+            } catch (err) {
+                notify.error('Allocation Failed', err.response?.data?.message || 'Could not allocate leave balance.');
+                throw err;
+            } finally {
+                this.saving = false;
             }
         },
 

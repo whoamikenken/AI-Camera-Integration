@@ -16,6 +16,7 @@ use App\Services\ImageStorageService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PhpMqtt\Client\ConnectionSettings;
 use PhpMqtt\Client\MqttClient;
@@ -25,12 +26,24 @@ class MqttListenCommand extends Command
     protected $signature = 'mqtt:listen {--topic=mqtt/face/# : The MQTT wildcard topic to listen on}';
     protected $description = 'Listen to camera MQTT streams and dispatch vision telemetry events';
 
+    protected int $processedMessageCount = 0;
+    protected float $lastMaintenanceAt = 0.0;
+
     public function handle(ImageStorageService $storageService): void
     {
-        $server   = config('mqtt.host', env('MQTT_HOST', 'mqtt'));
-        $port     = (int) config('mqtt.port', env('MQTT_PORT', 1883));
-        $clientId = 'camera_hub_daemon_' . uniqid();
-        $topic    = $this->option('topic');
+        DB::connection()->disableQueryLog();
+        $this->lastMaintenanceAt = microtime(true);
+
+        $server    = (string) config('mqtt.host', '127.0.0.1');
+        $port      = (int) config('mqtt.port', 1883);
+        $keepAlive = (int) config('mqtt.keep_alive', 60);
+        $timeout   = (int) config('mqtt.timeout', 10);
+        $clientId  = 'camera_hub_daemon_' . uniqid();
+        $topic     = $this->option('topic');
+
+        if (app()->environment('production') && ! config('mqtt.auth')) {
+            Log::critical('MQTT broker authentication is disabled in production! Configure MQTT_AUTH=true and credentials.');
+        }
 
         $this->info("Connecting to MQTT Broker {$server}:{$port} as {$clientId}...");
 
@@ -38,23 +51,24 @@ class MqttListenCommand extends Command
             try {
                 $mqtt = new MqttClient($server, $port, $clientId);
 
-                $useTls = (bool) env('MQTT_TLS', false);
+                $useTls = (bool) config('mqtt.tls.enabled', false);
                 $settings = (new ConnectionSettings)
-                    ->setKeepAliveInterval(60)
-                    ->setConnectTimeout(10)
+                    ->setKeepAliveInterval($keepAlive)
+                    ->setConnectTimeout($timeout)
                     ->setUseTls($useTls);
 
-                if ($useTls && env('MQTT_TLS_CA_CERT')) {
-                    $settings->setTlsCertificateAuthorityFile((string) env('MQTT_TLS_CA_CERT'));
+                if ($useTls && config('mqtt.tls.ca_cert')) {
+                    $settings->setTlsCertificateAuthorityFile((string) config('mqtt.tls.ca_cert'));
                 }
 
-                if ($useTls && env('MQTT_TLS_ALLOW_SELF_SIGNED', false)) {
+                if ($useTls && config('mqtt.tls.allow_self_signed', false)) {
                     $settings->setTlsVerifyPeer(false);
                 }
 
-                if ((env('MQTT_AUTH', false) || env('MQTT_USERNAME')) && env('MQTT_USERNAME')) {
-                    $settings->setUsername((string) env('MQTT_USERNAME'))
-                             ->setPassword((string) env('MQTT_PASSWORD'));
+                $username = (string) config('mqtt.username', '');
+                if ((config('mqtt.auth') || $username !== '') && $username !== '') {
+                    $settings->setUsername($username)
+                             ->setPassword((string) config('mqtt.password', ''));
                 }
 
                 $mqtt->connect($settings, true);
@@ -76,6 +90,22 @@ class MqttListenCommand extends Command
 
     protected function handleMessage(string $topic, string $rawMessage, MqttClient $mqtt, ImageStorageService $storageService): void
     {
+        $this->processedMessageCount++;
+        $nowMicro = microtime(true);
+        if ($this->processedMessageCount >= 500 || ($this->lastMaintenanceAt > 0 && ($nowMicro - $this->lastMaintenanceAt) >= 600)) {
+            $this->processedMessageCount = 0;
+            $this->lastMaintenanceAt = $nowMicro;
+            if (function_exists('gc_collect_cycles')) {
+                gc_collect_cycles();
+            }
+            try {
+                DB::reconnect();
+                DB::connection()->disableQueryLog();
+            } catch (\Throwable $e) {
+                Log::warning('MQTT Daemon DB reconnect warning: ' . $e->getMessage());
+            }
+        }
+
         $data = json_decode($rawMessage, true);
         if (!$data || !isset($data['operator'])) {
             return;
@@ -167,6 +197,8 @@ class MqttListenCommand extends Command
             case 'UpMQTTconfig-Ack':
             case 'GetSysParam-Ack':
             case 'UpSysParam-Ack':
+            case 'SetSysParam-Ack':
+            case 'Upgrade-Ack':
             case 'GetCount-Ack':
             case 'GetHandSharkData-Ack':
             case 'SetHandSharkData-Ack':
@@ -186,6 +218,8 @@ class MqttListenCommand extends Command
             case 'UpMQTTconfig':
             case 'GetSysParam':
             case 'UpSysParam':
+            case 'SetSysParam':
+            case 'Upgrade':
             case 'SetSysTime':
             case 'RebootDevice':
             case 'EditPerson':
@@ -290,9 +324,12 @@ class MqttListenCommand extends Command
         }
 
         // 2. Dedup cache check
-        $dedupKey = $snapId 
-            ? "mqtt_dedup:snap:{$deviceId}:{$snapId}" 
-            : "mqtt_dedup:snap:{$deviceId}:" . md5(($timeStr ?? '') . ($info['targetPosInScene'] ?? ''));
+        $posKey = is_array($info['targetPosInScene'] ?? null)
+            ? json_encode($info['targetPosInScene'])
+            : (string) ($info['targetPosInScene'] ?? '');
+        $dedupKey = $snapId
+            ? "mqtt_dedup:snap:{$deviceId}:{$snapId}"
+            : "mqtt_dedup:snap:{$deviceId}:" . md5((string) ($timeStr ?? '') . $posKey);
 
         if (!Cache::add($dedupKey, true, 60)) {
             Log::info("Duplicate stranger snap ignored for device {$deviceId}, snapId: " . ($snapId ?? 'N/A'));
@@ -332,9 +369,12 @@ class MqttListenCommand extends Command
         }
 
         // 2. Dedup cache check
+        $alarmKey = is_array($info['AlarmAction'] ?? null)
+            ? json_encode($info['AlarmAction'])
+            : (string) ($info['AlarmAction'] ?? '');
         $dedupKey = $alertId
             ? "mqtt_dedup:alert:{$deviceId}:{$operator}:{$alertId}"
-            : "mqtt_dedup:alert:{$deviceId}:{$operator}:" . md5(($timeStr ?? '') . ($info['AlarmAction'] ?? ''));
+            : "mqtt_dedup:alert:{$deviceId}:{$operator}:" . md5((string) ($timeStr ?? '') . $alarmKey);
 
         if (!Cache::add($dedupKey, true, 60)) {
             Log::info("Duplicate device alert ignored for device {$deviceId}, operator: {$operator}");
@@ -370,7 +410,7 @@ class MqttListenCommand extends Command
                     'name' => $info['facesname'] ?? $info['Name'] ?? "Camera {$deviceId}",
                     'ip_address' => $info['ip'] ?? '192.168.1.100',
                     'mqtt_topic' => "mqtt/face/{$deviceId}",
-                    'is_active' => true,
+                    'is_active' => false,
                 ]
             );
 
@@ -384,7 +424,9 @@ class MqttListenCommand extends Command
             $device->update($updates);
             Cache::put($throttleKey, true, 60);
 
-            if ($device->is_active) {
+            if (! (bool) $device->is_active) {
+                Cache::put("device_registered:{$deviceId}", false, 600);
+            } else {
                 broadcast(new DeviceStatusUpdated($device));
             }
         }
@@ -404,9 +446,14 @@ class MqttListenCommand extends Command
                 'name' => $info['facesname'] ?? $info['Name'] ?? "Camera {$deviceId}",
                 'ip_address' => $ip,
                 'mqtt_topic' => "mqtt/face/{$deviceId}",
-                'is_active' => true,
+                'is_active' => false,
             ]
         );
+
+        $isActive = (bool) $device->is_active;
+        if (! $isActive) {
+            Cache::put("device_registered:{$deviceId}", false, 600);
+        }
 
         if ($operator === 'Online') {
             $updates = ['last_heartbeat_at' => now()];
@@ -419,28 +466,54 @@ class MqttListenCommand extends Command
             $device->update($updates);
             Cache::put("device_hb_throttle:{$deviceId}", true, 60);
 
-            if ($this->output) {
-                $this->info("Device {$deviceId} came ONLINE at {$ip}");
-            }
+            if ($isActive) {
+                if ($this->output) {
+                    $this->info("Device {$deviceId} came ONLINE at {$ip}");
+                }
 
-            // Reply Online-Ack
-            $onlineAck = json_encode([
-                'messageId' => '10201',
-                'operator' => 'Online-Ack',
-                'info' => [
-                    'facesluiceId' => $deviceId,
-                    'result' => 'ok',
-                ],
-            ]);
-            $mqtt->publish("mqtt/face/{$deviceId}", $onlineAck, 0);
-            $mqtt->publish("mqtt/face/basic", $onlineAck, 0);
-        } else {
+                \App\Services\NotificationService::notifyRolesThrottled(
+                    "dev_online:{$deviceId}",
+                    180,
+                    ['super-admin', 'admin', 'security'],
+                    "Camera Online: {$device->name}",
+                    "Camera [{$device->name}] ({$deviceId}) reconnected at {$ip}.",
+                    'success',
+                    'device',
+                    '#devices',
+                    ['device_id' => $deviceId, 'status' => 'online']
+                );
+
+                // Reply Online-Ack
+                $onlineAck = json_encode([
+                    'messageId' => '10201',
+                    'operator' => 'Online-Ack',
+                    'info' => [
+                        'facesluiceId' => $deviceId,
+                        'result' => 'ok',
+                    ],
+                ]);
+                $mqtt->publish("mqtt/face/{$deviceId}", $onlineAck, 0);
+                $mqtt->publish("mqtt/face/basic", $onlineAck, 0);
+            }
+        } elseif ($isActive) {
             if ($this->output) {
                 $this->warn("Device {$deviceId} went OFFLINE (LWT)");
             }
+
+            \App\Services\NotificationService::notifyRolesThrottled(
+                "dev_offline:{$deviceId}",
+                180,
+                ['super-admin', 'admin', 'security'],
+                "Camera Offline: {$device->name}",
+                "Camera [{$device->name}] ({$deviceId}) lost connection (LWT).",
+                'critical',
+                'device',
+                '#devices',
+                ['device_id' => $deviceId, 'status' => 'offline']
+            );
         }
 
-        if ($device->is_active) {
+        if ($isActive) {
             broadcast(new DeviceStatusUpdated($device));
         }
     }

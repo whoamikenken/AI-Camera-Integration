@@ -201,22 +201,24 @@ class Challenger1AdversarialTest extends TestCase
     public function test_device_password_encrypted_cast_fails_on_postgresql_due_to_varchar_64(): void
     {
         if (DB::getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('PostgreSQL schema vulnerability test requires pgsql driver.');
+            $this->markTestSkipped('PostgreSQL schema verification test requires pgsql driver.');
         }
 
-        // Empirical demonstration: Setting password on Device triggers SQLSTATE[22001]
-        // because password column was created as VARCHAR(64), but Eloquent encrypted cast
-        // produces a 200+ character base64 JSON payload.
-        $this->expectException(\Illuminate\Database\QueryException::class);
-        $this->expectExceptionMessageMatches('/value too long for type character varying\(64\)/');
-
-        Device::create([
-            'device_id' => 'CAM-VULN-TRUNCATION',
-            'name' => 'Truncation Vulnerability Cam',
+        // devices.password is defined as text(), so Eloquent's encrypted cast persists
+        // and decrypts cleanly on PostgreSQL without VARCHAR(64) truncation.
+        $device = Device::create([
+            'device_id' => 'CAM-PGSQL-ENC-OK',
+            'name' => 'Encrypted Password Verification Cam',
             'ip_address' => '192.168.1.100',
-            'password' => 'admin',
+            'password' => 'super-secret-camera-password-12345',
             'is_active' => true,
         ]);
+
+        $fresh = Device::findOrFail($device->id);
+        $this->assertSame('super-secret-camera-password-12345', $fresh->password);
+        $rawCiphertext = DB::table('devices')->where('id', $device->id)->value('password');
+        $this->assertIsString($rawCiphertext);
+        $this->assertGreaterThan(64, strlen($rawCiphertext));
     }
 
     public function test_webhook_unknown_camera_id_handling(): void

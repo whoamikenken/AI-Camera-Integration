@@ -37,13 +37,16 @@ class SyncTaskController extends Controller
             'error_message' => null,
         ]);
 
-        $customizeId = $syncTask->personnel ? $syncTask->personnel->customize_id : null;
+        $customizeId = $syncTask->personnel?->customize_id
+            ?? ($syncTask->payload['customize_id'] ?? null);
 
         SyncPersonnelJob::dispatch(
             $syncTask->personnel_id,
             $syncTask->action,
             $targetDeviceId,
-            $customizeId
+            $customizeId,
+            $syncTask->id,
+            $syncTask->personnel?->name ?? ($syncTask->payload['person_name'] ?? null)
         );
 
         return response()->json(['message' => 'Task queued for retry']);

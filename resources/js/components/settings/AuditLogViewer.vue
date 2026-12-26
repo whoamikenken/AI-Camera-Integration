@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <!-- Top Filter Bar -->
-    <div class="flex flex-col sm:flex-row items-center gap-3 bg-white border border-slate-200 p-3 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-xl shadow-xs">
       <div class="relative flex-1 w-full">
         <input
           aria-label="Search audit logs"
@@ -9,12 +9,12 @@
           @input="debouncedFetch"
           type="text"
           placeholder="Search by actor, IP address, or entity ID..."
-          class="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
+          class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
         />
-        <span class="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
+        <span class="absolute left-3 top-2.5 text-slate-400 dark:text-slate-500 text-xs">🔍</span>
       </div>
 
-      <select aria-label="Filter by action" v-model="actionFilter" @change="fetchLogs(1)" class="w-full sm:w-40 bg-white border border-slate-200 text-xs rounded-lg px-3 py-2 text-slate-700 cursor-pointer shadow-xs">
+      <select aria-label="Filter by action" v-model="actionFilter" @change="fetchLogs(1)" class="w-full sm:w-40 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs">
         <option value="">All Actions</option>
         <option value="create">Created</option>
         <option value="update">Updated</option>
@@ -23,7 +23,7 @@
         <option value="logout">Logout</option>
       </select>
 
-      <select aria-label="Filter by entity" v-model="entityFilter" @change="fetchLogs(1)" class="w-full sm:w-44 bg-white border border-slate-200 text-xs rounded-lg px-3 py-2 text-slate-700 cursor-pointer shadow-xs">
+      <select aria-label="Filter by entity" v-model="entityFilter" @change="fetchLogs(1)" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs">
         <option value="">All Entities</option>
         <option value="Department">Department</option>
         <option value="Designation">Designation</option>
@@ -37,7 +37,7 @@
       <button
         @click="fetchLogs(1)"
         aria-label="Refresh audit logs"
-        class="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 rounded-lg shadow-xs transition-colors cursor-pointer"
+        class="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg shadow-xs transition-colors cursor-pointer"
         title="Refresh logs"
       >
         🔄
@@ -45,10 +45,10 @@
     </div>
 
     <!-- Data Table -->
-    <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs text-slate-700">
-          <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-semibold border-b border-slate-200">
+        <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+          <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
             <tr>
               <th scope="col" class="py-3 px-4">Timestamp (PHT)</th>
               <th scope="col" class="py-3 px-4">Actor</th>
@@ -58,44 +58,44 @@
               <th scope="col" class="py-3 px-4 text-right">Details</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100" :aria-busy="loading ? 'true' : 'false'">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800" :aria-busy="loading ? 'true' : 'false'">
             <!-- 5-Row Skeleton Loader (AUD-08) -->
             <template v-if="loading">
               <tr v-for="i in 5" :key="`skel-audit-${i}`" class="animate-pulse motion-reduce:animate-none">
                 <td class="py-3 px-4">
-                  <div class="h-4 bg-slate-200 rounded w-28"></div>
+                  <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div>
                 </td>
                 <td class="py-3 px-4">
                   <div class="space-y-1.5">
-                    <div class="h-4 bg-slate-200 rounded w-28"></div>
-                    <div class="h-3 bg-slate-100 rounded w-36"></div>
+                    <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div>
+                    <div class="h-3 bg-slate-100 dark:bg-slate-800 rounded w-36"></div>
                   </div>
                 </td>
                 <td class="py-3 px-4">
-                  <div class="h-5 bg-slate-200 rounded-full w-16"></div>
+                  <div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-full w-16"></div>
                 </td>
                 <td class="py-3 px-4">
                   <div class="space-y-1.5">
-                    <div class="h-4 bg-slate-200 rounded w-24"></div>
-                    <div class="h-3 bg-slate-100 rounded w-16"></div>
+                    <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24"></div>
+                    <div class="h-3 bg-slate-100 dark:bg-slate-800 rounded w-16"></div>
                   </div>
                 </td>
                 <td class="py-3 px-4">
-                  <div class="h-4 bg-slate-200 rounded w-20"></div>
+                  <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20"></div>
                 </td>
                 <td class="py-3 px-4 text-right">
-                  <div class="h-6 bg-slate-200 rounded w-20 ml-auto"></div>
+                  <div class="h-6 bg-slate-200 dark:bg-slate-700 rounded w-20 ml-auto"></div>
                 </td>
               </tr>
             </template>
             <tr v-else-if="logs.length === 0">
-              <td colspan="6" class="py-12 text-center text-slate-500">No audit records match the selected criteria.</td>
+              <td colspan="6" class="py-12 text-center text-slate-500 dark:text-slate-400">No audit records match the selected criteria.</td>
             </tr>
-            <tr v-for="log in logs" :key="log.id" class="hover:bg-slate-50 transition-colors">
-              <td class="py-3 px-4 font-mono text-slate-600">{{ formatTimestamp(log.created_at) }}</td>
+            <tr v-for="log in logs" :key="log.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
+              <td class="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">{{ formatTimestamp(log.created_at) }}</td>
               <td class="py-3 px-4">
-                <div class="font-bold text-slate-900">{{ log.user?.name || log.user_name || 'System / Auto' }}</div>
-                <div class="text-[10px] text-slate-400 font-mono">{{ log.user?.email || '' }}</div>
+                <div class="font-bold text-slate-900 dark:text-slate-100">{{ log.user?.name || log.user_name || 'System / Auto' }}</div>
+                <div class="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{{ log.user?.email || '' }}</div>
               </td>
               <td class="py-3 px-4">
                 <span
@@ -106,16 +106,16 @@
                 </span>
               </td>
               <td class="py-3 px-4">
-                <div class="font-medium text-slate-800">{{ cleanEntityName(log.auditable_type) }}</div>
-                <div class="text-[10px] font-mono text-slate-400">ID: #{{ log.auditable_id || 'N/A' }}</div>
+                <div class="font-medium text-slate-800 dark:text-slate-200">{{ cleanEntityName(log.auditable_type) }}</div>
+                <div class="text-[10px] font-mono text-slate-400 dark:text-slate-500">ID: #{{ log.auditable_id || 'N/A' }}</div>
               </td>
-              <td class="py-3 px-4 font-mono text-[11px] text-slate-500">{{ log.ip_address || '127.0.0.1' }}</td>
+              <td class="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">{{ log.ip_address || '127.0.0.1' }}</td>
               <td class="py-3 px-4 text-right">
                 <button
                   type="button"
                   @click="inspectDiff(log)"
                   :aria-label="`Inspect diff for ${log.action} ${cleanEntityName(log.auditable_type)} #${log.auditable_id || log.id}`"
-                  class="px-2.5 py-1 text-[11px] bg-white hover:bg-slate-50 text-indigo-600 font-semibold border border-slate-200 rounded transition-colors shadow-xs cursor-pointer"
+                  class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 font-semibold border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-xs cursor-pointer"
                 >
                   Inspect Diff
                 </button>
@@ -126,20 +126,20 @@
       </div>
 
       <!-- Pagination -->
-      <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+      <div class="p-3 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
         <div>Showing Page {{ pagination.current_page }} of {{ pagination.last_page }} ({{ pagination.total }} records)</div>
         <div class="flex items-center gap-1">
           <button
             @click="fetchLogs(pagination.current_page - 1)"
             :disabled="pagination.current_page <= 1"
-            class="px-2.5 py-1 bg-white border border-slate-200 rounded disabled:opacity-40 cursor-pointer shadow-xs"
+            class="px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded disabled:opacity-40 cursor-pointer shadow-xs"
           >
             Previous
           </button>
           <button
             @click="fetchLogs(pagination.current_page + 1)"
             :disabled="pagination.current_page >= pagination.last_page"
-            class="px-2.5 py-1 bg-white border border-slate-200 rounded disabled:opacity-40 cursor-pointer shadow-xs"
+            class="px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded disabled:opacity-40 cursor-pointer shadow-xs"
           >
             Next
           </button>
@@ -155,22 +155,22 @@
       aria-modal="true"
       aria-labelledby="diff-modal-title"
       tabindex="-1"
-      class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 focus:outline-none"
+      class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 focus:outline-none"
       @click.self="closeDiffModal"
       @keydown.escape="closeDiffModal"
       @keydown="handleModalKeydown"
     >
-      <div class="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[85vh] flex flex-col space-y-4">
-        <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 max-w-2xl w-full p-6 shadow-2xl max-h-[85vh] flex flex-col space-y-4">
+        <div class="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div>
-            <h3 id="diff-modal-title" class="text-base font-bold text-slate-900">Audit Log Details &amp; Change Diff</h3>
-            <p class="text-xs text-slate-500 font-mono">{{ formatTimestamp(selectedLog.created_at) }} &bull; {{ selectedLog.user?.name || 'System' }}</p>
+            <h3 id="diff-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">Audit Log Details &amp; Change Diff</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ formatTimestamp(selectedLog.created_at) }} &bull; {{ selectedLog.user?.name || 'System' }}</p>
           </div>
           <button
             type="button"
             aria-label="Close diff modal"
             @click="closeDiffModal"
-            class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             &times;
           </button>
@@ -178,48 +178,48 @@
 
         <div class="flex-1 overflow-y-auto space-y-4 pr-1 text-xs">
           <!-- Metadata -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700">
             <div>
-              <div class="text-[10px] text-slate-400 uppercase font-bold">Action</div>
-              <div class="font-bold text-slate-800 capitalize">{{ selectedLog.action }}</div>
+              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">Action</div>
+              <div class="font-bold text-slate-800 dark:text-slate-200 capitalize">{{ selectedLog.action }}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400 uppercase font-bold">Entity</div>
-              <div class="font-bold text-slate-800">{{ cleanEntityName(selectedLog.auditable_type) }} #{{ selectedLog.auditable_id }}</div>
+              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">Entity</div>
+              <div class="font-bold text-slate-800 dark:text-slate-200">{{ cleanEntityName(selectedLog.auditable_type) }} #{{ selectedLog.auditable_id }}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400 uppercase font-bold">IP Address</div>
-              <div class="font-mono text-slate-800">{{ selectedLog.ip_address }}</div>
+              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">IP Address</div>
+              <div class="font-mono text-slate-800 dark:text-slate-200">{{ selectedLog.ip_address }}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400 uppercase font-bold">User Agent</div>
-              <div class="truncate text-slate-600" :title="selectedLog.user_agent">{{ selectedLog.user_agent || '--' }}</div>
+              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">User Agent</div>
+              <div class="truncate text-slate-600 dark:text-slate-300" :title="selectedLog.user_agent">{{ selectedLog.user_agent || '--' }}</div>
             </div>
           </div>
 
           <!-- Diff Values -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <h4 class="text-xs font-bold text-rose-700 mb-1.5 flex items-center gap-1">
+              <h4 class="text-xs font-bold text-rose-700 dark:text-rose-400 mb-1.5 flex items-center gap-1">
                 <span>◀</span> Previous State (Old Values)
               </h4>
-              <pre class="bg-rose-50/50 border border-rose-200 rounded-lg p-3 font-mono text-[11px] text-slate-800 whitespace-pre-wrap max-h-60 overflow-y-auto">{{ formatJson(selectedLog.old_values) }}</pre>
+              <pre class="bg-rose-50/50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg p-3 font-mono text-[11px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap max-h-60 overflow-y-auto">{{ formatJson(selectedLog.old_values) }}</pre>
             </div>
 
             <div>
-              <h4 class="text-xs font-bold text-emerald-700 mb-1.5 flex items-center gap-1">
+              <h4 class="text-xs font-bold text-emerald-700 dark:text-emerald-400 mb-1.5 flex items-center gap-1">
                 <span>▶</span> New State (New Values)
               </h4>
-              <pre class="bg-emerald-50/50 border border-emerald-200 rounded-lg p-3 font-mono text-[11px] text-slate-800 whitespace-pre-wrap max-h-60 overflow-y-auto">{{ formatJson(selectedLog.new_values) }}</pre>
+              <pre class="bg-emerald-50/50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-lg p-3 font-mono text-[11px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap max-h-60 overflow-y-auto">{{ formatJson(selectedLog.new_values) }}</pre>
             </div>
           </div>
         </div>
 
-        <div class="pt-3 border-t border-slate-100 flex justify-end">
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
           <button
             type="button"
             @click="closeDiffModal"
-            class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             Close
           </button>
@@ -433,19 +433,19 @@ const actionBadgeClass = (action) => {
     case 'create':
     case 'created':
     case 'approved':
-      return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+      return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30';
     case 'update':
     case 'updated':
-      return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+      return 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30';
     case 'delete':
     case 'deleted':
     case 'rejected':
-      return 'bg-rose-50 text-rose-700 border border-rose-200';
+      return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30';
     case 'login':
     case 'logout':
-      return 'bg-amber-50 text-amber-700 border border-amber-200';
+      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30';
     default:
-      return 'bg-slate-100 text-slate-700 border border-slate-200';
+      return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
   }
 };
 

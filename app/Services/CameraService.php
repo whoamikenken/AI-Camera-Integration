@@ -78,25 +78,62 @@ class CameraService
         return $this->mqttService->testConnection($device);
     }
 
-    public function buildPersonnelInfo(Personnel $person): array
+    public function buildPersonnelInfo(Personnel $person, bool $preferUri = true): array
     {
-        return $this->mqttService->buildPersonnelInfo($person);
+        return $this->mqttService->buildPersonnelInfo($person, $preferUri);
+    }
+
+    protected function normalizeIsoTimestamp(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return $trimmed;
+        }
+        try {
+            return \Carbon\Carbon::parse($trimmed)->format('Y-m-d\TH:i:s');
+        } catch (\Throwable) {
+            return str_replace(' ', 'T', $trimmed);
+        }
     }
 
     public function manualPushRecords(Device $device, string $timeS, string $timeE, ?string $subscribeAddr = null): array
     {
-        return $this->mqttService->publishCommand($device, 'ManualPushRecords', [
+        $timeS = $this->normalizeIsoTimestamp($timeS);
+        $timeE = $this->normalizeIsoTimestamp($timeE);
+
+        if ($subscribeAddr) {
+            $this->subscribe($device, ['Snap', 'VerifyWithSnap'], $subscribeAddr);
+        }
+
+        $info = [
             'TimeS' => $timeS,
             'TimeE' => $timeE,
-        ]);
+        ];
+        if ($subscribeAddr) {
+            $info['SubscribeAddr'] = $subscribeAddr;
+        }
+
+        return $this->mqttService->publishCommand($device, 'ManualPushRecords', $info);
     }
 
     public function manualPushSnaps(Device $device, string $timeS, string $timeE, ?string $subscribeAddr = null): array
     {
-        return $this->mqttService->publishCommand($device, 'ManualPushSnaps', [
+        $timeS = $this->normalizeIsoTimestamp($timeS);
+        $timeE = $this->normalizeIsoTimestamp($timeE);
+
+        if ($subscribeAddr) {
+            $this->subscribe($device, ['Snap', 'VerifyWithSnap'], $subscribeAddr);
+        }
+
+        $info = [
             'TimeS' => $timeS,
             'TimeE' => $timeE,
-        ]);
+        ];
+        if ($subscribeAddr) {
+            $info['SubscribeAddr'] = $subscribeAddr;
+        }
+
+        return $this->mqttService->publishCommand($device, 'ManualPushSnaps', $info);
     }
 
     public function getHandSharkData(Device $device): array
@@ -124,7 +161,7 @@ class CameraService
 
     public function setSysParam(Device $device, array $params = []): array
     {
-        return $this->mqttService->publishCommand($device, 'UpSysParam', $params);
+        return $this->mqttService->getGateway()->setSysParam($device, $params);
     }
 
     public function setFactoryDefault(Device $device, int $defaultNetPar = 0, int $defaultPerson = 1): array
@@ -137,12 +174,17 @@ class CameraService
 
     public function subscribe(Device $device, array $topics = ['Snap', 'VerifyWithSnap'], ?string $subscribeAddr = null, ?array $urls = null, int $beatInterval = 30, int $resumeFromBreakpoint = 1): array
     {
-        return $this->mqttService->configureMqtt($device);
+        return $this->mqttService->getGateway()->subscribe($device, $topics, $subscribeAddr, $urls, $beatInterval, $resumeFromBreakpoint);
     }
 
     public function unsubscribe(Device $device, array $topics = ['Snap', 'VerifyWithSnap']): array
     {
-        return ['success' => true, 'code' => 200];
+        return $this->mqttService->getGateway()->unsubscribe($device, $topics);
+    }
+
+    public function upgradeFirmware(Device $device, string $firmwareName, string $firmwareUrl, int $upgradeType = 1): array
+    {
+        return $this->mqttService->getGateway()->upgradeFirmware($device, $firmwareName, $firmwareUrl, $upgradeType);
     }
 
     public function getSubscribe(Device $device): array
@@ -151,24 +193,60 @@ class CameraService
     }
 
     /**
-     * Query personnel library from camera hardware and import/sync into system database via MQTT.
+     * Query personnel library from camera hardware across all pages and import/sync into system database.
      */
     public function importPersonnelFromCamera(Device $device): array
     {
-        $listResult = $this->searchPersonList($device, 0, 100);
-        $listData = $listResult['data'] ?? $listResult;
-        $info = $listData['info'] ?? $listData;
-
         $items = [];
-        if (is_array($info)) {
-            foreach ($info as $key => $val) {
-                if (is_array($val) && (str_starts_with($key, 'Personinfo_') || isset($val['CustomizeID']) || isset($val['customId']))) {
-                    $items[] = $val;
+        $seenCustomIds = [];
+        $beginNo = 0;
+        $pageSize = 100;
+        $maxPages = 50;
+
+        for ($page = 0; $page < $maxPages; $page++) {
+            $listResult = $this->searchPersonList($device, $beginNo, $pageSize);
+            if (empty($listResult['success'])) {
+                break;
+            }
+
+            $listData = $listResult['data'] ?? $listResult;
+            $info = $listData['info'] ?? $listData;
+            $pageItems = [];
+
+            if (is_array($info)) {
+                foreach ($info as $key => $val) {
+                    if (is_array($val) && (str_starts_with((string) $key, 'Personinfo_') || isset($val['CustomizeID']) || isset($val['customId']))) {
+                        $pageItems[] = $val;
+                    }
+                }
+                if (empty($pageItems) && array_is_list($info)) {
+                    $pageItems = $info;
                 }
             }
-            if (empty($items) && array_is_list($info)) {
-                $items = $info;
+
+            if (empty($pageItems)) {
+                break;
             }
+
+            $addedThisPage = 0;
+            foreach ($pageItems as $item) {
+                $cId = (int) ($item['CustomizeID'] ?? $item['customId'] ?? $item['ID'] ?? $item['id'] ?? 0);
+                if ($cId > 0) {
+                    if (isset($seenCustomIds[$cId])) {
+                        continue;
+                    }
+                    $seenCustomIds[$cId] = true;
+                }
+                $items[] = $item;
+                $addedThisPage++;
+            }
+
+            $totalExpected = (int) ($info['totalPersonNum'] ?? $info['TotalNum'] ?? $info['PersonNum'] ?? 0);
+            if (count($pageItems) < $pageSize || $addedThisPage === 0 || ($totalExpected > 0 && count($items) >= $totalExpected)) {
+                break;
+            }
+
+            $beginNo += $pageSize;
         }
 
         if (empty($items)) {

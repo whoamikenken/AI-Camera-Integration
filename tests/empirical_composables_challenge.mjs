@@ -404,6 +404,7 @@ async function testTelemetrySoundAndEcho() {
         soundEnabled: false,
         maxBufferSize: 5, // small buffer for testing ring cap
         autoConnect: false,
+        echo: mockEcho,
     });
 
     assertEqual(stream.soundEnabled.value, false, 'Sound is initially disabled');

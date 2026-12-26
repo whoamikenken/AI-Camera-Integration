@@ -52,7 +52,6 @@ class DummyDataSeeder extends Seeder
             $org = Organization::create([
                 'name' => 'Pinnacle Technologies Inc.',
                 'code' => 'PINNACLE',
-                'description' => 'Main Corporate Entity & Biometric Access Network',
                 'is_active' => true,
             ]);
         }
@@ -134,36 +133,36 @@ class DummyDataSeeder extends Seeder
                     'organization_id' => $org->id,
                     'name' => 'Regular Day Shift (9 AM - 6 PM)',
                     'code' => 'SHIFT-DAY',
-                    'start_time' => '09:00:00',
-                    'end_time' => '18:00:00',
+                    'shift_start' => '09:00:00',
+                    'shift_end' => '18:00:00',
                     'grace_period_minutes' => 15,
-                    'half_day_hours' => 4.0,
-                    'full_day_hours' => 8.0,
-                    'is_night_shift' => false,
+                    'half_day_threshold_hours' => 4.0,
+                    'min_hours_full_day' => 8.0,
+                    'is_overnight' => false,
                     'is_active' => true,
                 ]),
                 Shift::create([
                     'organization_id' => $org->id,
                     'name' => 'Morning Early Shift (7 AM - 4 PM)',
                     'code' => 'SHIFT-EARLY',
-                    'start_time' => '07:00:00',
-                    'end_time' => '16:00:00',
+                    'shift_start' => '07:00:00',
+                    'shift_end' => '16:00:00',
                     'grace_period_minutes' => 15,
-                    'half_day_hours' => 4.0,
-                    'full_day_hours' => 8.0,
-                    'is_night_shift' => false,
+                    'half_day_threshold_hours' => 4.0,
+                    'min_hours_full_day' => 8.0,
+                    'is_overnight' => false,
                     'is_active' => true,
                 ]),
                 Shift::create([
                     'organization_id' => $org->id,
                     'name' => 'Security Night Patrol (10 PM - 7 AM)',
                     'code' => 'SHIFT-NIGHT',
-                    'start_time' => '22:00:00',
-                    'end_time' => '07:00:00',
+                    'shift_start' => '22:00:00',
+                    'shift_end' => '07:00:00',
                     'grace_period_minutes' => 15,
-                    'half_day_hours' => 4.0,
-                    'full_day_hours' => 8.0,
-                    'is_night_shift' => true,
+                    'half_day_threshold_hours' => 4.0,
+                    'min_hours_full_day' => 8.0,
+                    'is_overnight' => true,
                     'is_active' => true,
                 ]),
             ]);
@@ -218,7 +217,7 @@ class DummyDataSeeder extends Seeder
                 $phone = '+63 9' . $faker->numerify('## ### ####');
 
                 // 1. Create linked Personnel entry without firing broadcast/queue events
-                $maxCustomId = (Personnel::max('customize_id') ?? 1000) + 1;
+                $maxCustomId = (Personnel::where('customize_id', '<', 900000)->max('customize_id') ?? 1000) + 1;
                 $personnel = Personnel::withoutEvents(function () use ($faker, $fullName, $gender, $phone, $maxCustomId) {
                     return Personnel::create([
                         'customize_id' => $maxCustomId,
@@ -298,7 +297,7 @@ class DummyDataSeeder extends Seeder
         $allEmployees = Employee::with(['department', 'designation'])->get();
 
         $employeeUser = User::where('email', 'employee@camera.hub')->first();
-        if ($employeeUser && ! $employeeUser->employee_id) {
+        if ($employeeUser && ! $employeeUser->employee()->exists()) {
             $targetEmp = $allEmployees->firstWhere('user_id', null) ?? $allEmployees->first();
             if ($targetEmp) {
                 $targetEmp->update(['user_id' => $employeeUser->id]);
@@ -306,7 +305,7 @@ class DummyDataSeeder extends Seeder
         }
 
         $managerUser = User::where('email', 'manager@camera.hub')->first();
-        if ($managerUser && ! $managerUser->employee_id) {
+        if ($managerUser && ! $managerUser->employee()->exists()) {
             $targetMgr = $allEmployees->where('reporting_manager_id', null)->first() ?? $allEmployees->skip(1)->first();
             if ($targetMgr) {
                 $targetMgr->update(['user_id' => $managerUser->id]);
@@ -907,7 +906,7 @@ class DummyDataSeeder extends Seeder
             $expectedDeparture = $checkInTime->copy()->addHours(rand(2, 4));
 
             // Create temporary personnel record to simulate camera facial recognition whitelist
-            $maxTempCustomId = (Personnel::max('customize_id') ?? 1000) + 1;
+            $maxTempCustomId = (Personnel::where('customize_id', '>=', 900000)->max('customize_id') ?? 900000) + 1;
             $tempPersonnel = Personnel::withoutEvents(function () use ($v, $checkInTime, $expectedDeparture, $maxTempCustomId) {
                 return Personnel::firstOrCreate(
                     [

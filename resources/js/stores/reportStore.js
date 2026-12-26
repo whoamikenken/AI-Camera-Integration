@@ -59,7 +59,7 @@ export const useReportStore = defineStore('report', {
 
         async exportReport(type, format = 'csv', params = {}) {
             try {
-                const res = await apiClient.get('/reports/attendance/export', {
+                const res = await apiClient.get('/reports/export', {
                     params: { type, format, ...params },
                     responseType: 'blob',
                 });
@@ -78,19 +78,39 @@ export const useReportStore = defineStore('report', {
             }
         },
 
-        async exportPayroll(month, year, format = 'csv') {
+        async fetchPayrollPreview(month, year, extraParams = {}) {
+            this.loading = true;
             try {
                 const res = await apiClient.get('/payroll/export', {
-                    params: { month, year, format },
+                    params: { month, year, format: 'json', ...extraParams },
+                    responseType: 'json',
+                });
+                this.payrollData = res.data;
+                return res.data;
+            } catch (err) {
+                notify.error('Payroll Error', err.response?.data?.message || 'Failed to load payroll summary.');
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async exportPayroll(month, year, format = 'csv', extraParams = {}) {
+            try {
+                const res = await apiClient.get('/payroll/export', {
+                    params: { month, year, format, ...extraParams },
                     responseType: format === 'csv' ? 'blob' : 'json',
                 });
 
+                const paddedMonth = String(month).padStart(2, '0');
+                const cutoffSuffix = extraParams.cycle_type === 'bi-monthly' && extraParams.cutoff_sequence
+                    ? `_c${extraParams.cutoff_sequence}`
+                    : '';
                 if (format === 'csv') {
                     const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
                     const url = URL.createObjectURL(blob);
                     const link = document.createElement('a');
                     link.href = url;
-                    link.setAttribute('download', `payroll_${year}_${month}.csv`);
+                    link.setAttribute('download', `payroll_${year}_${paddedMonth}${cutoffSuffix}.csv`);
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
@@ -98,6 +118,16 @@ export const useReportStore = defineStore('report', {
                     notify.toast('Payroll CSV exported.', 'success');
                 } else {
                     this.payrollData = res.data;
+                    const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', `payroll_${year}_${paddedMonth}${cutoffSuffix}.json`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                    notify.toast('Payroll JSON exported.', 'success');
                 }
             } catch (err) {
                 notify.error('Payroll Export Failed', 'Could not export payroll data.');

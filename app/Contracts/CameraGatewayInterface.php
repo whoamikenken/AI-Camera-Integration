@@ -112,4 +112,9 @@ interface CameraGatewayInterface
      * Dispatch an asynchronous downlink command.
      */
     public function dispatchCommandAsync(Device $device, string $operator, array $params = []): DeviceCommand;
+
+    /**
+     * Trigger remote firmware upgrade on the device.
+     */
+    public function upgradeFirmware(Device $device, string $firmwareName, string $firmwareUrl, int $upgradeType = 1): array;
 }

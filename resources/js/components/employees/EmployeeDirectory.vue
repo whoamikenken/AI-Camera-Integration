@@ -1,28 +1,28 @@
 <template>
   <div class="space-y-6">
     <!-- Top Action Bar & Metrics -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
       <div>
         <div class="flex items-center gap-2">
-          <h2 class="text-base font-bold text-slate-900 tracking-tight">Workforce Directory</h2>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+          <h2 class="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">Workforce Directory</h2>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
             {{ store.totalCount }} Total Employees
           </span>
         </div>
-        <p class="text-xs text-slate-500 mt-0.5">
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Manage employee records, organizational roles, assigned shifts, and camera facial recognition links.
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
         <!-- View Toggle (Table vs Grid) -->
-        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="View layout switcher">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700" role="group" aria-label="View layout switcher">
           <button
             type="button"
             @click="store.setViewMode('table')"
             :aria-pressed="store.viewMode === 'table'"
             class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="store.viewMode === 'table' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+            :class="store.viewMode === 'table' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
             title="Table View"
           >
             📋 Table
@@ -32,7 +32,7 @@
             @click="store.setViewMode('grid')"
             :aria-pressed="store.viewMode === 'grid'"
             class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="store.viewMode === 'grid' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+            :class="store.viewMode === 'grid' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
             title="Grid Cards"
           >
             🔲 Grid
@@ -43,7 +43,7 @@
         <button
           type="button"
           @click="store.exportCsv"
-          class="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+          class="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
         >
           <span>📥</span> Export CSV
         </button>
@@ -52,7 +52,7 @@
         <button
           type="button"
           @click="openImportModal"
-          class="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+          class="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
         >
           <span>📤</span> Import
         </button>
@@ -69,7 +69,7 @@
     </div>
 
     <!-- Live Filters Row -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <!-- Search Box -->
         <div class="relative lg:col-span-1">
@@ -78,10 +78,10 @@
             type="text"
             aria-label="Search workforce by name, employee code, or email"
             placeholder="Search name, code, email..."
-            class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            class="w-full pl-8 pr-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             @input="handleSearch"
           />
-          <span class="absolute left-2.5 top-2.5 text-xs text-slate-400 pointer-events-none">🔍</span>
+          <span class="absolute left-2.5 top-2.5 text-xs text-slate-400 dark:text-slate-500 pointer-events-none">🔍</span>
         </div>
 
         <!-- Department Filter -->
@@ -90,7 +90,7 @@
             :value="store.filters.department_id"
             @change="store.setFilter('department_id', $event.target.value)"
             aria-label="Filter by department"
-            class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+            class="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
           >
             <option value="">All Departments</option>
             <option v-for="dept in store.departments" :key="dept.id" :value="dept.id">
@@ -105,7 +105,7 @@
             :value="store.filters.designation_id"
             @change="store.setFilter('designation_id', $event.target.value)"
             aria-label="Filter by designation"
-            class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+            class="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
           >
             <option value="">All Roles / Designations</option>
             <option v-for="desig in store.designations" :key="desig.id" :value="desig.id">
@@ -120,7 +120,7 @@
             :value="store.filters.employment_status"
             @change="store.setFilter('employment_status', $event.target.value)"
             aria-label="Filter by employment status"
-            class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+            class="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
           >
             <option value="">All Employment Statuses</option>
             <option value="active">Active (Whitelisted)</option>
@@ -137,7 +137,7 @@
             :value="store.filters.employment_type"
             @change="store.setFilter('employment_type', $event.target.value)"
             aria-label="Filter by work type"
-            class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+            class="w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
           >
             <option value="">All Work Types</option>
             <option value="full-time">Full-Time</option>
@@ -150,12 +150,12 @@
       </div>
 
       <!-- Reset Filter Pill Bar -->
-      <div v-if="store.hasActiveFilters" class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-        <span class="text-slate-500">Filtered view active</span>
+      <div v-if="store.hasActiveFilters" class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+        <span class="text-slate-500 dark:text-slate-400">Filtered view active</span>
         <button
           type="button"
           @click="resetAllFilters"
-          class="text-indigo-600 font-semibold hover:text-indigo-800 cursor-pointer"
+          class="text-indigo-600 dark:text-indigo-400 font-semibold hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer"
         >
           Reset All Filters ✕
         </button>
@@ -167,10 +167,10 @@
       <span class="sr-only">Loading workforce directory...</span>
 
       <!-- Mode 1: Table Skeleton (5 animated rows matching column geometry) -->
-      <div v-if="store.viewMode === 'table'" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div v-if="store.viewMode === 'table'" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs" aria-hidden="true">
-            <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <thead class="bg-slate-50/80 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <tr>
                 <th scope="col" class="px-5 py-3.5">Employee</th>
                 <th scope="col" class="px-4 py-3.5">Code</th>
@@ -181,41 +181,41 @@
                 <th scope="col" class="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               <tr v-for="i in 5" :key="`skel-emp-${i}`" class="animate-pulse motion-reduce:animate-none">
                 <td class="px-5 py-3.5">
                   <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-slate-200 shrink-0"></div>
+                    <div class="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-700 shrink-0"></div>
                     <div class="space-y-1.5">
-                      <div class="h-3.5 bg-slate-200 rounded w-28"></div>
-                      <div class="h-2.5 bg-slate-100 rounded w-20"></div>
+                      <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-28"></div>
+                      <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-20"></div>
                     </div>
                   </div>
                 </td>
                 <td class="px-4 py-3.5">
-                  <div class="h-3.5 bg-slate-200 rounded w-16"></div>
+                  <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-16"></div>
                 </td>
                 <td class="px-4 py-3.5">
                   <div class="space-y-1.5">
-                    <div class="h-3.5 bg-slate-200 rounded w-24"></div>
-                    <div class="h-2.5 bg-slate-100 rounded w-16"></div>
+                    <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-24"></div>
+                    <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-16"></div>
                   </div>
                 </td>
                 <td class="px-4 py-3.5">
-                  <div class="h-5 bg-slate-200 rounded-lg w-24"></div>
+                  <div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-lg w-24"></div>
                 </td>
                 <td class="px-4 py-3.5">
-                  <div class="h-5 bg-slate-200 rounded-full w-16"></div>
+                  <div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-full w-16"></div>
                 </td>
                 <td class="px-4 py-3.5">
-                  <div class="h-5 bg-slate-200 rounded-full w-24"></div>
+                  <div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-full w-24"></div>
                 </td>
                 <td class="px-5 py-3.5 text-right">
                   <div class="inline-flex items-center gap-1 justify-end">
-                    <div class="w-7 h-7 bg-slate-200 rounded-lg"></div>
-                    <div class="w-7 h-7 bg-slate-200 rounded-lg"></div>
-                    <div class="w-7 h-7 bg-slate-200 rounded-lg"></div>
-                    <div class="w-7 h-7 bg-slate-200 rounded-lg"></div>
+                    <div class="w-7 h-7 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
+                    <div class="w-7 h-7 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
+                    <div class="w-7 h-7 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
+                    <div class="w-7 h-7 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
                   </div>
                 </td>
               </tr>
@@ -229,24 +229,24 @@
         <div
           v-for="i in 6"
           :key="`skel-card-${i}`"
-          class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse motion-reduce:animate-none"
+          class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between animate-pulse motion-reduce:animate-none"
         >
           <div class="flex items-start gap-4">
-            <div class="w-14 h-14 rounded-2xl bg-slate-200 shrink-0"></div>
+            <div class="w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-700 shrink-0"></div>
             <div class="flex-1 min-w-0 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <div class="h-4 bg-slate-200 rounded w-28"></div>
-                <div class="h-4 bg-slate-200 rounded-full w-14 shrink-0"></div>
+                <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div>
+                <div class="h-4 bg-slate-200 dark:bg-slate-700 rounded-full w-14 shrink-0"></div>
               </div>
-              <div class="h-3 bg-slate-200 rounded w-16"></div>
-              <div class="h-3 bg-slate-100 rounded w-32"></div>
+              <div class="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16"></div>
+              <div class="h-3 bg-slate-100 dark:bg-slate-800 rounded w-32"></div>
             </div>
           </div>
-          <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-            <div class="h-3 bg-slate-200 rounded w-20"></div>
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div class="h-3 bg-slate-200 dark:bg-slate-700 rounded w-20"></div>
             <div class="flex items-center gap-1">
-              <div class="h-6 w-12 bg-slate-200 rounded-lg"></div>
-              <div class="h-6 w-12 bg-slate-200 rounded-lg"></div>
+              <div class="h-6 w-12 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
+              <div class="h-6 w-12 bg-slate-200 dark:bg-slate-700 rounded-lg"></div>
             </div>
           </div>
         </div>
@@ -254,10 +254,10 @@
     </div>
 
     <!-- Empty State -->
-    <div v-else-if="store.employees.length === 0" class="bg-white rounded-2xl p-12 text-center border border-slate-200 shadow-xs">
+    <div v-else-if="store.employees.length === 0" class="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center border border-slate-200 dark:border-slate-800 shadow-xs">
       <div class="text-4xl mb-3">👥</div>
-      <h3 class="text-sm font-bold text-slate-800">No Employees Found</h3>
-      <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+      <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200">No Employees Found</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
         No employees match the applied filter criteria or no workforce records have been registered yet.
       </p>
       <div class="mt-4">
@@ -271,10 +271,10 @@
     </div>
 
     <!-- Content: Mode 1 - High Density Table View -->
-    <div v-else-if="store.viewMode === 'table'" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div v-else-if="store.viewMode === 'table'" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+          <thead class="bg-slate-50/80 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             <tr>
               <th scope="col" class="px-5 py-3.5">Employee</th>
               <th scope="col" class="px-4 py-3.5">Code</th>
@@ -285,31 +285,31 @@
               <th scope="col" class="px-5 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <tr
               v-for="emp in store.employees"
               :key="emp.id"
-              class="hover:bg-slate-50/60 transition-colors"
+              class="hover:bg-slate-50/60 dark:hover:bg-slate-800/80 transition-colors"
             >
               <!-- Name & Avatar -->
               <td class="px-5 py-3.5">
                 <div class="flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                  <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
                     <img
                       v-if="emp.avatar || emp.personnel?.photo_base64"
                       :src="emp.avatar || emp.personnel?.photo_base64"
                       alt="Avatar"
                       class="w-full h-full object-cover"
                     />
-                    <span v-else class="text-xs font-bold text-slate-500">
+                    <span v-else class="text-xs font-bold text-slate-500 dark:text-slate-400">
                       {{ emp.first_name[0] }}{{ emp.last_name ? emp.last_name[0] : '' }}
                     </span>
                   </div>
                   <div>
-                    <div class="font-bold text-slate-900 leading-tight">
+                    <div class="font-bold text-slate-900 dark:text-slate-100 leading-tight">
                       {{ emp.first_name }} {{ emp.last_name }}
                     </div>
-                    <div class="text-[11px] text-slate-500 font-mono truncate max-w-[180px]">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate max-w-[180px]">
                       {{ emp.work_email || emp.phone || 'No contact' }}
                     </div>
                   </div>
@@ -317,19 +317,19 @@
               </td>
 
               <!-- Employee Code -->
-              <td class="px-4 py-3.5 font-mono text-[11px] font-bold text-slate-700">
+              <td class="px-4 py-3.5 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
                 {{ emp.employee_code }}
               </td>
 
               <!-- Dept & Role -->
               <td class="px-4 py-3.5">
-                <div class="font-medium text-slate-900">{{ emp.department?.name || '—' }}</div>
-                <div class="text-[11px] text-slate-500">{{ emp.designation?.name || 'Staff' }}</div>
+                <div class="font-medium text-slate-900 dark:text-slate-100">{{ emp.department?.name || '—' }}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ emp.designation?.name || 'Staff' }}</div>
               </td>
 
               <!-- Shift Schedule -->
               <td class="px-4 py-3.5">
-                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-100 text-slate-800">
+                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
                   <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: emp.shift?.color || '#3B82F6' }"></span>
                   <span>{{ emp.shift?.name || 'Standard Day' }}</span>
                 </div>
@@ -349,14 +349,14 @@
               <td class="px-4 py-3.5">
                 <span
                   v-if="emp.personnel_id"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
                   title="Biometric Face Enrolled & Synced"
                 >
                   <span>📷 Linked (#{{ emp.personnel?.customize_id }})</span>
                 </span>
                 <span
                   v-else
-                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
                   title="No Face Photo Enrolled"
                 >
                   <span>⚠️ No Face</span>
@@ -369,7 +369,7 @@
                   <button
                     @click="viewProfile(emp)"
                     :aria-label="`View full profile of ${emp.first_name} ${emp.last_name || ''}`"
-                    class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     title="View Full Profile"
                   >
                     <span aria-hidden="true">👁️</span>
@@ -377,7 +377,7 @@
                   <button
                     @click="editEmployee(emp)"
                     :aria-label="`Edit employee ${emp.first_name} ${emp.last_name || ''}`"
-                    class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     title="Edit Record"
                   >
                     <span aria-hidden="true">✏️</span>
@@ -385,7 +385,7 @@
                   <button
                     @click="openAssignShiftModal(emp)"
                     :aria-label="`Assign shift schedule for ${emp.first_name} ${emp.last_name || ''}`"
-                    class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     title="Assign Shift"
                   >
                     <span aria-hidden="true">⏱️</span>
@@ -395,7 +395,7 @@
                     @click="confirmDelete(emp)"
                     :disabled="store.deleting"
                     :aria-label="`Delete record for ${emp.first_name} ${emp.last_name || ''}`"
-                    class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    class="p-1.5 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
                     title="Archive / Soft Delete"
                   >
                     <span aria-hidden="true">🗑️</span>
@@ -408,24 +408,24 @@
       </div>
 
       <!-- Pagination Footer -->
-      <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+      <div class="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
         <div>
-          Showing page <span class="font-bold text-slate-800">{{ store.pagination.current_page }}</span> of
-          <span class="font-bold text-slate-800">{{ store.pagination.last_page }}</span>
+          Showing page <span class="font-bold text-slate-800 dark:text-slate-200">{{ store.pagination.current_page }}</span> of
+          <span class="font-bold text-slate-800 dark:text-slate-200">{{ store.pagination.last_page }}</span>
           ({{ store.pagination.total }} records)
         </div>
         <div class="flex items-center gap-1.5">
           <button
             :disabled="store.pagination.current_page <= 1"
             @click="store.fetchEmployees(store.pagination.current_page - 1)"
-            class="px-3 py-1 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-lg cursor-pointer transition-colors shadow-xs"
+            class="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 rounded-lg cursor-pointer transition-colors shadow-xs"
           >
             Previous
           </button>
           <button
             :disabled="store.pagination.current_page >= store.pagination.last_page"
             @click="store.fetchEmployees(store.pagination.current_page + 1)"
-            class="px-3 py-1 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-lg cursor-pointer transition-colors shadow-xs"
+            class="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 rounded-lg cursor-pointer transition-colors shadow-xs"
           >
             Next
           </button>
@@ -438,22 +438,22 @@
       <div
         v-for="emp in store.employees"
         :key="emp.id"
-        class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+        class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
       >
         <div class="flex items-start gap-4">
-          <div class="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+          <div class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
             <img
               v-if="emp.avatar || emp.personnel?.photo_base64"
               :src="emp.avatar || emp.personnel?.photo_base64"
               alt="Avatar"
               class="w-full h-full object-cover"
             />
-            <span v-else class="text-xl text-slate-400">👤</span>
+            <span v-else class="text-xl text-slate-400 dark:text-slate-500">👤</span>
           </div>
 
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between gap-2">
-              <h4 class="text-sm font-bold text-slate-900 truncate">
+              <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                 {{ emp.first_name }} {{ emp.last_name }}
               </h4>
               <span
@@ -464,33 +464,33 @@
               </span>
             </div>
 
-            <div class="text-[11px] font-mono text-indigo-600 font-semibold mt-0.5">
+            <div class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">
               {{ emp.employee_code }}
             </div>
-            <div class="text-xs text-slate-600 mt-1 truncate">
+            <div class="text-xs text-slate-600 dark:text-slate-400 mt-1 truncate">
               {{ emp.designation?.name || 'Staff' }} &bull; {{ emp.department?.name || 'Unassigned' }}
             </div>
           </div>
         </div>
 
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
           <div class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: emp.shift?.color || '#3B82F6' }"></span>
-            <span class="text-[11px] text-slate-600">{{ emp.shift?.name || 'Standard Day' }}</span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-300">{{ emp.shift?.name || 'Standard Day' }}</span>
           </div>
 
           <div class="flex items-center gap-1">
             <button
               @click="viewProfile(emp)"
               :aria-label="`View profile of ${emp.first_name} ${emp.last_name || ''}`"
-              class="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              class="px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               Profile
             </button>
             <button
               @click="editEmployee(emp)"
               :aria-label="`Edit record for ${emp.first_name} ${emp.last_name || ''}`"
-              class="px-2.5 py-1 text-[11px] font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              class="px-2.5 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               Edit
             </button>
@@ -527,18 +527,18 @@
       aria-labelledby="assign-shift-modal-title"
       @click.self="closeShiftModal"
       @keydown.escape="closeShiftModal"
-      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 id="assign-shift-modal-title" class="text-sm font-bold text-slate-900">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 id="assign-shift-modal-title" class="text-sm font-bold text-slate-900 dark:text-slate-100">
             Assign Shift Schedule: {{ selectedEmployee.first_name }} {{ selectedEmployee.last_name || '' }}
           </h3>
           <button
             type="button"
             @click="closeShiftModal"
             aria-label="Close dialog"
-            class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             ✕
           </button>
@@ -546,12 +546,12 @@
 
         <div class="space-y-3 text-xs">
           <div>
-            <label for="assign_shift_id" class="block font-semibold text-slate-700 mb-1">Target Shift</label>
+            <label for="assign_shift_id" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Target Shift</label>
             <select
               id="assign_shift_id"
               ref="shiftSelectRef"
               v-model="shiftForm.shift_id"
-              class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
             >
               <option v-for="s in store.shifts" :key="s.id" :value="s.id">
                 {{ s.name }} ({{ s.shift_start }} - {{ s.shift_end }})
@@ -560,32 +560,32 @@
           </div>
 
           <div>
-            <label for="assign_effective_from" class="block font-semibold text-slate-700 mb-1">Effective From</label>
+            <label for="assign_effective_from" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Effective From</label>
             <input
               id="assign_effective_from"
               v-model="shiftForm.effective_from"
               type="date"
-              class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label for="assign_effective_to" class="block font-semibold text-slate-700 mb-1">Effective To (Optional)</label>
+            <label for="assign_effective_to" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Effective To (Optional)</label>
             <input
               id="assign_effective_to"
               v-model="shiftForm.effective_to"
               type="date"
               placeholder="Indefinite"
-              class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
             @click="closeShiftModal"
-            class="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+            class="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
           >
             Cancel
           </button>
@@ -622,29 +622,29 @@
       aria-describedby="csv-import-modal-desc"
       @click.self="closeImportModal"
       @keydown.escape="closeImportModal"
-      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 id="csv-import-modal-title" class="text-sm font-bold text-slate-900">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 id="csv-import-modal-title" class="text-sm font-bold text-slate-900 dark:text-slate-100">
             Bulk Import Employees from CSV
           </h3>
           <button
             type="button"
             @click="closeImportModal"
             aria-label="Close dialog"
-            class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             ✕
           </button>
         </div>
 
-        <p id="csv-import-modal-desc" class="text-xs text-slate-500">
+        <p id="csv-import-modal-desc" class="text-xs text-slate-500 dark:text-slate-400">
           Upload a CSV file containing workforce headers: <code>employee_code</code>, <code>first_name</code>, <code>last_name</code>, <code>work_email</code>.
         </p>
 
         <div>
-          <label for="csv_import_file" class="block font-semibold text-slate-700 mb-1 text-xs">
+          <label for="csv_import_file" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1 text-xs">
             Select CSV File
           </label>
           <input
@@ -654,15 +654,15 @@
             accept=".csv,.txt"
             aria-describedby="csv-import-modal-desc"
             @change="importFile = $event.target.files?.[0]"
-            class="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+            class="block w-full text-xs text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 dark:file:bg-indigo-500/15 file:text-indigo-700 dark:file:text-indigo-300 hover:file:bg-indigo-100 dark:hover:file:bg-indigo-500/25 cursor-pointer"
           />
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
             @click="closeImportModal"
-            class="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+            class="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
           >
             Cancel
           </button>
@@ -868,16 +868,16 @@ function handleSaved() {
 function statusPillClass(status) {
   switch (status) {
     case 'active':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30';
     case 'probation':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
+      return 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30';
     case 'suspended':
-      return 'bg-amber-50 text-amber-700 border-amber-200';
+      return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30';
     case 'terminated':
     case 'resigned':
-      return 'bg-rose-50 text-rose-700 border-rose-200';
+      return 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30';
     default:
-      return 'bg-slate-50 text-slate-700 border-slate-200';
+      return 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
   }
 }
 </script>

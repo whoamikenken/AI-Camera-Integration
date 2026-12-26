@@ -55,9 +55,21 @@ class PersonnelObserver
 
         // Telemetry access logs are preserved as immutable compliance audit records
 
-        \App\Models\SyncTask::where('personnel_id', $personnel->id)->delete();
+        // Preserve person_name & customize_id snapshot on prior SyncTask rows before personnel_id becomes NULL
+        $snapshot = [
+            'person_name' => $personnel->name,
+            'customize_id' => $personnel->customize_id,
+        ];
+        \App\Models\SyncTask::where('personnel_id', $personnel->id)
+            ->get()
+            ->each(function (\App\Models\SyncTask $task) use ($snapshot) {
+                $existingPayload = is_array($task->payload) ? $task->payload : [];
+                $task->update([
+                    'payload' => array_merge($existingPayload, $snapshot),
+                ]);
+            });
 
-        SyncPersonnelJob::dispatch($personnel->id, 'DELETE', null, $personnel->customize_id);
+        SyncPersonnelJob::dispatch($personnel->id, 'DELETE', null, $personnel->customize_id, null, $personnel->name);
         broadcast(new PersonnelUpdated(
             action: 'deleted',
             personType: (int) $personnel->person_type,

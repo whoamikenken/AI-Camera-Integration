@@ -15,7 +15,8 @@ class UpdateDeviceRequest extends FormRequest
     {
         return [
             'name' => 'sometimes|required|string|max:128',
-            'scheme' => 'nullable|string|in:http,https',
+            'scheme' => 'nullable|string|in:http,https,wan_http',
+            'protocol_mode' => 'nullable|string|in:mqtt,http,wan_http',
             'endpoint' => 'nullable|string|max:255',
             'endpoint_url' => 'nullable|string|max:255',
             'ip_address' => 'nullable|string|max:255',

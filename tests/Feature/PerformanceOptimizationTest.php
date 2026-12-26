@@ -1501,15 +1501,15 @@ class PerformanceOptimizationTest extends TestCase
         $service = app(AttendanceProcessingService::class);
 
         // 1. Warm cache for effective shift on date
-        $resolvedA = $service->resolveEffectiveShift($emp1, '2026-11-01');
+        $resolvedA = $service->resolveEffectiveShift($emp1, '2026-11-02');
         $this->assertEquals($shiftA->id, $resolvedA->id);
-        $this->assertTrue(Cache::has("emp_shift:{$emp1->id}:2026-11-01"));
+        $this->assertTrue(Cache::has("emp_shift:{$emp1->id}:2026-11-02"));
 
         // 2. Perform bulk shift assignment
         $response = $this->postJson('/api/shifts/bulk-assign', [
             'shift_id' => $shiftB->id,
             'employee_ids' => [$emp1->id, $emp2->id],
-            'effective_from' => '2026-11-01',
+            'effective_from' => '2026-11-02',
             'effective_to' => null,
             'assigned_days' => [1, 2, 3, 4, 5],
         ]);
@@ -1520,10 +1520,10 @@ class PerformanceOptimizationTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $version);
 
         // 4. Assert old cache key was evicted without Redis KEYS scan
-        $this->assertFalse(Cache::has("emp_shift:{$emp1->id}:2026-11-01"));
+        $this->assertFalse(Cache::has("emp_shift:{$emp1->id}:2026-11-02"));
 
         // 5. Subsequent call returns Shift B
-        $resolvedB = $service->resolveEffectiveShift($emp1, '2026-11-01');
+        $resolvedB = $service->resolveEffectiveShift($emp1, '2026-11-02');
         $this->assertEquals($shiftB->id, $resolvedB->id);
     }
 

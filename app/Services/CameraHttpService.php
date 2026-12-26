@@ -91,8 +91,8 @@ class CameraHttpService
                 'Version' => 'v4.2.1-simulated',
                 'Detail' => 'Simulated camera response for local loopback testing',
                 'MQEnable' => 1,
-                'MQAddr' => env('MQTT_HOST', '192.168.1.50'),
-                'MQPort' => 1883,
+                'MQAddr' => (string) config('mqtt.host', '192.168.1.50'),
+                'MQPort' => (int) config('mqtt.port', 1883),
                 'MQTopic' => $device->mqtt_topic ?: "mqtt/face/{$device->device_id}",
             ];
 
@@ -130,10 +130,10 @@ class CameraHttpService
             $reqTimeout = $timeout ?: $this->timeout;
             $httpRequest = Http::timeout($reqTimeout)->connectTimeout(min(2, $reqTimeout));
             if ($scheme === 'https') {
-                $caBundle = config('services.camera.ca_bundle') ?: env('CAMERA_CA_BUNDLE');
+                $caBundle = config('services.camera.ca_bundle');
                 if ($caBundle && file_exists($caBundle)) {
                     $httpRequest = $httpRequest->withOptions(['verify' => $caBundle]);
-                } elseif (env('CAMERA_HTTP_ALLOW_SELF_SIGNED', false) && app()->environment('local', 'testing')) {
+                } elseif (config('services.camera.allow_self_signed', false) && app()->environment('local', 'testing')) {
                     $httpRequest = $httpRequest->withoutVerifying();
                 }
             }
@@ -190,8 +190,8 @@ class CameraHttpService
                         'PersonNum' => 0,
                         'MaxListsNum' => 10000,
                         'MQEnable' => 1,
-                        'MQAddr' => env('MQTT_HOST', '192.168.1.50'),
-                        'MQPort' => 1883,
+                        'MQAddr' => (string) config('mqtt.host', '192.168.1.50'),
+                        'MQPort' => (int) config('mqtt.port', 1883),
                         'MQTopic' => $device->mqtt_topic ?: "mqtt/face/{$device->device_id}",
                     ],
                 ];
@@ -291,10 +291,10 @@ class CameraHttpService
             try {
                 $httpRequest = Http::timeout(3);
                 if ($curScheme === 'https') {
-                    $caBundle = config('services.camera.ca_bundle') ?: env('CAMERA_CA_BUNDLE');
+                    $caBundle = config('services.camera.ca_bundle');
                     if ($caBundle && file_exists($caBundle)) {
                         $httpRequest = $httpRequest->withOptions(['verify' => $caBundle]);
-                    } elseif (env('CAMERA_HTTP_ALLOW_SELF_SIGNED', false) && app()->environment('local', 'testing')) {
+                    } elseif (config('services.camera.allow_self_signed', false) && app()->environment('local', 'testing')) {
                         $httpRequest = $httpRequest->withoutVerifying();
                     }
                 }
@@ -493,8 +493,8 @@ class CameraHttpService
      */
     public function configureMqtt(Device $device, array $mqttParams = []): array
     {
-        $brokerHost = $mqttParams['MQAddr'] ?? env('MQTT_HOST', '192.168.1.50');
-        $brokerPort = (int) ($mqttParams['MQPort'] ?? env('MQTT_PORT', 1883));
+        $brokerHost = $mqttParams['MQAddr'] ?? config('mqtt.host', '192.168.1.50');
+        $brokerPort = (int) ($mqttParams['MQPort'] ?? config('mqtt.port', 1883));
         $topic = $mqttParams['MQTopic'] ?? ($device->mqtt_topic ?: "mqtt/face/{$device->device_id}");
 
         $info = [
@@ -750,7 +750,7 @@ class CameraHttpService
             $requestUrl = request()?->schemeAndHttpHost();
             $serverAddr = ($requestUrl && !str_contains($requestUrl, 'localhost') && !str_contains($requestUrl, '127.0.0.1'))
                 ? $requestUrl
-                : env('SUBSCRIBE_CALLBACK_URL', config('app.url', 'http://localhost:8000'));
+                : config('services.camera.subscribe_callback_url', config('app.url', 'http://localhost:8000'));
         }
         $subscribeUrls = $urls ?: [
             'Snap' => '/Subscribe/Snap',

@@ -5,7 +5,10 @@ namespace App\Providers;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -46,10 +49,35 @@ class AppServiceProvider extends ServiceProvider
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('media-guest:' . $request->ip());
         });
 
+        RateLimiter::for('bot-webhooks', function (Request $request) {
+            return Limit::perMinute((int) config('bots.webhook_rate_limit_per_minute', 120))
+                ->by($request->route('platform', 'bot') . '|' . $request->ip());
+        });
+
+        RateLimiter::for('bot-platform-outbound', function (object $job) {
+            if (config('queue.default') === 'sync' || ($job->job?->getConnectionName() === 'sync')) {
+                return Limit::none();
+            }
+
+            $platform = strtolower((string) ($job->platform ?? 'telegram'));
+            $subscriptionId = (int) ($job->subscriptionId ?? 0);
+
+            return match ($platform) {
+                'telegram' => [
+                    Limit::perSecond(25)->by('telegram-global'),
+                    Limit::perSecond(1)->by('telegram-chat:' . $subscriptionId),
+                ],
+                'discord' => Limit::perSecond(20)->by('discord-global'),
+                'viber' => Limit::perSecond(20)->by('viber-global'),
+                default => Limit::perSecond(20)->by($platform . '-global'),
+            };
+        });
+
         \App\Models\Employee::observe(\App\Observers\EmployeeObserver::class);
         \App\Models\Personnel::observe(\App\Observers\PersonnelObserver::class);
         \App\Models\SyncTask::observe(\App\Observers\SyncTaskObserver::class);
         \App\Models\Device::observe(\App\Observers\DeviceObserver::class);
+        \App\Models\User::observe(\App\Observers\UserObserver::class);
 
         Gate::define('viewApiDocs', function ($user = null) {
             return true;

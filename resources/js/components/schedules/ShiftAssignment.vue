@@ -1,24 +1,24 @@
 <template>
   <div class="space-y-6">
     <!-- Header -->
-    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-      <h3 class="text-base font-bold text-slate-900 tracking-tight">Shift Scheduling &amp; Roster Assignments</h3>
-      <p class="text-xs text-slate-500 mt-0.5">
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">Shift Scheduling &amp; Roster Assignments</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
         Batch assign shifts to entire departments or individual staff members with custom effective dates and working days.
       </p>
     </div>
 
     <!-- Assignment Form Card -->
-    <form @submit.prevent="submitAssignment" class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
-      <div class="border-b border-slate-100 pb-4">
-        <h4 class="text-sm font-bold text-slate-900">Configure Shift Assignment</h4>
-        <p class="text-xs text-slate-500 mt-0.5">Select assignment scope, target shift, and schedule parameters.</p>
+    <form @submit.prevent="submitAssignment" class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-6">
+      <div class="border-b border-slate-100 dark:border-slate-800 pb-4">
+        <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100">Configure Shift Assignment</h4>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Select assignment scope, target shift, and schedule parameters.</p>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
         <!-- Target Shift -->
         <div>
-          <label class="block font-semibold text-slate-700 mb-1.5">1. Select Shift <span class="text-rose-500">*</span></label>
+          <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">1. Select Shift <span class="text-rose-500">*</span></label>
           <div class="space-y-2" role="radiogroup" aria-label="Select Shift">
             <div
               v-for="s in scheduleStore.activeShifts"
@@ -31,15 +31,15 @@
               @keydown.enter.prevent="form.shift_id = s.id"
               @keydown.space.prevent="form.shift_id = s.id"
               class="p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between"
-              :class="form.shift_id === s.id ? 'border-indigo-600 bg-indigo-50/50 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'"
+              :class="form.shift_id === s.id ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-500/15 shadow-xs' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/70'"
             >
               <div class="flex items-center gap-3">
                 <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: s.color || '#3B82F6' }"></span>
                 <div>
-                  <div class="font-bold text-slate-900">{{ s.name }}</div>
-                  <div class="text-[11px] text-slate-500 font-mono">
+                  <div class="font-bold text-slate-900 dark:text-slate-100">{{ s.name }}</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                     {{ s.shift_start?.slice(0, 5) }} - {{ s.shift_end?.slice(0, 5) }}
-                    <span v-if="s.is_overnight" class="text-purple-600 font-semibold">(Overnight)</span>
+                    <span v-if="s.is_overnight" class="text-purple-600 dark:text-purple-400 font-semibold">(Overnight)</span>
                   </div>
                 </div>
               </div>
@@ -51,13 +51,13 @@
         <!-- Target Scope (Departments or Employees) -->
         <div class="space-y-4">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1.5">2. Assignment Scope <span class="text-rose-500">*</span></label>
+            <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">2. Assignment Scope <span class="text-rose-500">*</span></label>
             <div class="flex gap-2">
               <button
                 type="button"
                 @click="scopeMode = 'department'"
                 class="flex-1 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer"
-                :class="scopeMode === 'department' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+                :class="scopeMode === 'department' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
               >
                 🏢 By Department
               </button>
@@ -65,7 +65,7 @@
                 type="button"
                 @click="scopeMode = 'employee'"
                 class="flex-1 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer"
-                :class="scopeMode === 'employee' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+                :class="scopeMode === 'employee' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
               >
                 👤 Individual Staff
               </button>
@@ -74,12 +74,12 @@
 
           <!-- Department Multi-select -->
           <div v-if="scopeMode === 'department'">
-            <h5 class="block font-semibold text-slate-700 mb-1">Select Department(s)</h5>
-            <div class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2 space-y-1 bg-white">
+            <h5 class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Select Department(s)</h5>
+            <div class="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1 bg-white dark:bg-slate-800/70">
               <label
                 v-for="dept in employeeStore.departments"
                 :key="dept.id"
-                class="flex items-center gap-2 p-1.5 hover:bg-slate-50 rounded-lg cursor-pointer text-xs"
+                class="flex items-center gap-2 p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer text-xs"
               >
                 <input
                   type="checkbox"
@@ -87,20 +87,20 @@
                   v-model="form.department_ids"
                   class="rounded text-indigo-600"
                 />
-                <span class="text-slate-800 font-medium">{{ dept.name }}</span>
-                <span class="text-slate-400 font-mono text-[10px]">({{ dept.code }})</span>
+                <span class="text-slate-800 dark:text-slate-200 font-medium">{{ dept.name }}</span>
+                <span class="text-slate-400 dark:text-slate-500 font-mono text-[10px]">({{ dept.code }})</span>
               </label>
             </div>
           </div>
 
           <!-- Employee Multi-select -->
           <div v-else>
-            <h5 class="block font-semibold text-slate-700 mb-1">Select Employee(s)</h5>
-            <div class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2 space-y-1 bg-white">
+            <h5 class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Select Employee(s)</h5>
+            <div class="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1 bg-white dark:bg-slate-800/70">
               <label
-                v-for="emp in employeeStore.employees"
+                v-for="emp in employees"
                 :key="emp.id"
-                class="flex items-center gap-2 p-1.5 hover:bg-slate-50 rounded-lg cursor-pointer text-xs"
+                class="flex items-center gap-2 p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer text-xs"
               >
                 <input
                   type="checkbox"
@@ -108,8 +108,8 @@
                   v-model="form.employee_ids"
                   class="rounded text-indigo-600"
                 />
-                <span class="text-slate-800 font-medium">{{ emp.first_name }} {{ emp.last_name }}</span>
-                <span class="text-slate-400 font-mono text-[10px]">({{ emp.employee_code }})</span>
+                <span class="text-slate-800 dark:text-slate-200 font-medium">{{ emp.first_name }} {{ emp.last_name }}</span>
+                <span class="text-slate-400 dark:text-slate-500 font-mono text-[10px]">({{ emp.employee_code }})</span>
               </label>
             </div>
           </div>
@@ -117,30 +117,30 @@
       </div>
 
       <!-- Schedule Parameters: Dates & Assigned Days -->
-      <div class="border-t border-slate-100 pt-5 space-y-4 text-xs">
-        <h4 class="font-bold text-slate-900">3. Effective Period &amp; Working Days</h4>
+      <div class="border-t border-slate-100 dark:border-slate-800 pt-5 space-y-4 text-xs">
+        <h4 class="font-bold text-slate-900 dark:text-slate-100">3. Effective Period &amp; Working Days</h4>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label for="shift_effective_from" class="block font-semibold text-slate-700 mb-1">Effective From <span class="text-rose-500">*</span></label>
+            <label for="shift_effective_from" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Effective From <span class="text-rose-500">*</span></label>
             <input
               id="shift_effective_from"
               v-model="form.effective_from"
               type="date"
-              class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               required
               aria-required="true"
             />
           </div>
 
           <div>
-            <label for="shift_effective_to" class="block font-semibold text-slate-700 mb-1">Effective To (Leave empty for indefinite)</label>
+            <label for="shift_effective_to" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Effective To (Leave empty for indefinite)</label>
             <input
               id="shift_effective_to"
               v-model="form.effective_to"
               type="date"
               placeholder="Indefinite"
-              class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
         </div>
@@ -148,13 +148,13 @@
         <!-- Assigned Days of the Week Toggle -->
         <div>
           <div class="flex items-center justify-between mb-2">
-            <label class="font-semibold text-slate-700">Assigned Working Days:</label>
+            <label class="font-semibold text-slate-700 dark:text-slate-300">Assigned Working Days:</label>
             <div class="flex gap-1.5 text-[11px]">
-              <button type="button" @click="setWeekdayPreset('standard')" class="text-indigo-600 hover:underline">Mon-Fri</button>
-              <span class="text-slate-300">&bull;</span>
-              <button type="button" @click="setWeekdayPreset('sixday')" class="text-indigo-600 hover:underline">Mon-Sat</button>
-              <span class="text-slate-300">&bull;</span>
-              <button type="button" @click="setWeekdayPreset('all')" class="text-indigo-600 hover:underline">All 7 Days</button>
+              <button type="button" @click="setWeekdayPreset('standard')" class="text-indigo-600 dark:text-indigo-400 hover:underline">Mon-Fri</button>
+              <span class="text-slate-300 dark:text-slate-600">&bull;</span>
+              <button type="button" @click="setWeekdayPreset('sixday')" class="text-indigo-600 dark:text-indigo-400 hover:underline">Mon-Sat</button>
+              <span class="text-slate-300 dark:text-slate-600">&bull;</span>
+              <button type="button" @click="setWeekdayPreset('all')" class="text-indigo-600 dark:text-indigo-400 hover:underline">All 7 Days</button>
             </div>
           </div>
 
@@ -167,7 +167,7 @@
               :aria-label="`Toggle ${day.name || day.label}`"
               @click="toggleDay(day.id)"
               class="px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer"
-              :class="form.assigned_days.includes(day.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+              :class="form.assigned_days.includes(day.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
             >
               {{ day.label }}
             </button>
@@ -176,7 +176,7 @@
       </div>
 
       <!-- Submit Row -->
-      <div class="border-t border-slate-100 pt-4 flex items-center justify-end gap-3">
+      <div class="border-t border-slate-100 dark:border-slate-800 pt-4 flex items-center justify-end gap-3">
         <button
           type="submit"
           :disabled="scheduleStore.saving"
@@ -197,13 +197,16 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
+import apiClient from '../../api/client';
 import { useScheduleStore } from '../../stores/scheduleStore';
 import { useEmployeeStore } from '../../stores/employeeStore';
+import notify from '../../utils/notify';
 
 const scheduleStore = useScheduleStore();
 const employeeStore = useEmployeeStore();
 
 const scopeMode = ref('department');
+const employees = ref([]);
 
 const weekDays = [
   { id: 1, label: 'Mon' },
@@ -227,7 +230,12 @@ const form = reactive({
 onMounted(async () => {
   await scheduleStore.fetchShifts();
   await employeeStore.fetchMetadata();
-  await employeeStore.fetchEmployees(1);
+  try {
+    const res = await apiClient.get('/employees', { params: { all: true, per_page: 1000 } });
+    employees.value = res.data?.data || res.data || [];
+  } catch {
+    employees.value = employeeStore.employees;
+  }
   if (scheduleStore.shifts[0]) {
     form.shift_id = scheduleStore.shifts[0].id;
   }
@@ -255,15 +263,15 @@ function setWeekdayPreset(preset) {
 
 async function submitAssignment() {
   if (!form.shift_id) {
-    alert('Please select a shift.');
+    notify.warning('Validation Required', 'Please select a shift.');
     return;
   }
   if (scopeMode.value === 'department' && form.department_ids.length === 0) {
-    alert('Please select at least one department.');
+    notify.warning('Validation Required', 'Please select at least one department.');
     return;
   }
   if (scopeMode.value === 'employee' && form.employee_ids.length === 0) {
-    alert('Please select at least one employee.');
+    notify.warning('Validation Required', 'Please select at least one employee.');
     return;
   }
 

@@ -100,6 +100,9 @@ return [
         'redis:default' => 60,
         'redis:camera-telemetry' => 30,
         'redis:camera-sync' => 30,
+        'redis:broadcasts' => 15,
+        'redis:bot-notifications' => 30,
+        'redis:payroll-compute' => 60,
     ],
 
     /*
@@ -212,6 +215,42 @@ return [
             'timeout' => 60,
             'nice' => 0,
         ],
+        'supervisor-broadcasts' => [
+            'connection' => 'redis',
+            'queue' => ['broadcasts'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 30,
+            'nice' => 0,
+        ],
+        'supervisor-bots' => [
+            'connection' => 'redis',
+            'queue' => ['bot-notifications'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 3,
+            'timeout' => 30,
+            'nice' => 0,
+        ],
+        'supervisor-payroll' => [
+            'connection' => 'redis',
+            'queue' => ['payroll-compute'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 256,
+            'tries' => 2,
+            'timeout' => 300,
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -221,11 +260,29 @@ return [
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
+            'supervisor-broadcasts' => [
+                'maxProcesses' => 3,
+            ],
+            'supervisor-bots' => [
+                'maxProcesses' => 3,
+            ],
+            'supervisor-payroll' => [
+                'maxProcesses' => 2,
+            ],
         ],
 
         'local' => [
             'supervisor-1' => [
                 'maxProcesses' => 3,
+            ],
+            'supervisor-broadcasts' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-bots' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-payroll' => [
+                'maxProcesses' => 1,
             ],
         ],
     ],

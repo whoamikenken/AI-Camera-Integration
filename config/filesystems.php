@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'biometrics_disk' => env('BIOMETRICS_DISK', 'biometrics'),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

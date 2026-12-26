@@ -425,6 +425,11 @@ class Phase6Milestone1Challenger1Test extends TestCase
         if (DB::getDriverName() === 'sqlite') {
             $punchIndexes = collect(DB::select("PRAGMA index_list('attendance_punches')"))->pluck('name')->all();
             $this->assertNotContains('idx_attendance_punches_device_id', $punchIndexes);
+        } elseif (DB::getDriverName() === 'pgsql') {
+            $punchIndexes = collect(DB::select("SELECT indexname FROM pg_indexes WHERE tablename = 'attendance_punches'"))->pluck('indexname')->all();
+            $this->assertNotContains('idx_attendance_punches_device_id', $punchIndexes);
+        } else {
+            $this->assertTrue(Schema::hasTable('attendance_punches'));
         }
 
         // Reapply up
@@ -433,6 +438,11 @@ class Phase6Milestone1Challenger1Test extends TestCase
         if (DB::getDriverName() === 'sqlite') {
             $punchIndexes = collect(DB::select("PRAGMA index_list('attendance_punches')"))->pluck('name')->all();
             $this->assertContains('idx_attendance_punches_device_id', $punchIndexes);
+        } elseif (DB::getDriverName() === 'pgsql') {
+            $punchIndexes = collect(DB::select("SELECT indexname FROM pg_indexes WHERE tablename = 'attendance_punches'"))->pluck('indexname')->all();
+            $this->assertContains('idx_attendance_punches_device_id', $punchIndexes);
+        } else {
+            $this->assertTrue(Schema::hasTable('access_logs'));
         }
     }
 }

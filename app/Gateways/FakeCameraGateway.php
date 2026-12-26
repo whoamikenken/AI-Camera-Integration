@@ -194,8 +194,8 @@ class FakeCameraGateway implements CameraGatewayInterface
     {
         $info = array_merge([
             'MQEnable' => 1,
-            'MQAddr' => env('MQTT_HOST', 'mqtt.8gategames.com'),
-            'MQPort' => 1883,
+            'MQAddr' => (string) config('mqtt.public_broker_host', config('mqtt.host', '127.0.0.1')),
+            'MQPort' => (int) config('mqtt.port', 1883),
             'MQTopic' => $device->mqtt_topic ?: "mqtt/face/{$device->device_id}",
             'RecordUploadType' => 1,
             'StrangerUploadType' => 0,
@@ -220,7 +220,7 @@ class FakeCameraGateway implements CameraGatewayInterface
 
     public function setSysParam(Device $device, array $params = []): array
     {
-        return $this->recordDispatch('setSysParam', $device, 'UpSysParam', $params);
+        return $this->recordDispatch('setSysParam', $device, 'SetSysParam', $params);
     }
 
     public function setSysTime(Device $device, ?string $time = null): array
@@ -255,16 +255,17 @@ class FakeCameraGateway implements CameraGatewayInterface
 
     public function searchPersonList(Device $device, int $beginNo = 0, int $count = 50): array
     {
-        $this->recordDispatch('searchPersonList', $device, 'SearchPersonList', [
+        $info = [
             'PersonType' => 2,
             'BeginNO' => $beginNo,
             'RequestCount' => $count,
-        ]);
+        ];
 
         if (array_key_exists('SearchPersonList', $this->responses)) {
-            $resp = $this->responses['SearchPersonList'];
-            return is_callable($resp) ? $resp($device) : $resp;
+            return $this->recordDispatch('searchPersonList', $device, 'SearchPersonList', $info);
         }
+
+        $this->recordDispatch('searchPersonList', $device, 'SearchPersonList', $info);
 
         return [
             'success' => true,
@@ -347,14 +348,48 @@ class FakeCameraGateway implements CameraGatewayInterface
 
     public function subscribe(Device $device, array $topics = ['Snap', 'VerifyWithSnap'], ?string $subscribeAddr = null, ?array $urls = null, int $beatInterval = 30, int $resumeFromBreakpoint = 1): array
     {
-        return $this->recordDispatch('subscribe', $device, 'UpMQTTconfig');
+        if ($subscribeAddr !== null || $urls !== null) {
+            $serverAddr = $subscribeAddr ?: (string) config('services.camera.subscribe_callback_url', config('app.url', 'http://localhost:8000'));
+            $subscribeUrls = $urls ?: [
+                'Snap' => '/Subscribe/Snap',
+                'Verify' => '/Subscribe/Verify',
+                'HeartBeat' => '/Subscribe/heartbeat',
+            ];
+
+            return $this->recordDispatch('subscribe', $device, 'Subscribe', [
+                'Num' => count($topics),
+                'Topics' => array_values($topics),
+                'SubscribeAddr' => $serverAddr,
+                'SubscribeUrl' => $subscribeUrls,
+                'BeatInterval' => $beatInterval,
+                'ResumefromBreakpoint' => $resumeFromBreakpoint,
+            ]);
+        }
+
+        return $this->recordDispatch('subscribe', $device, 'UpMQTTconfig', [
+            'Topics' => array_values($topics),
+            'StrangerUploadType' => in_array('Snap', $topics, true) ? 0 : 1,
+            'RecordUploadType' => (in_array('Verify', $topics, true) || in_array('VerifyWithSnap', $topics, true)) ? 1 : 0,
+            'KeepAliveInterval' => $beatInterval,
+            'ResumefromBreakpoint' => $resumeFromBreakpoint,
+        ]);
     }
 
     public function unsubscribe(Device $device, array $topics = ['Snap', 'VerifyWithSnap']): array
     {
-        $this->recordDispatch('unsubscribe', $device, 'Unsubscribe');
+        return $this->recordDispatch('unsubscribe', $device, 'Unsubscribe', [
+            'Num' => count($topics),
+            'Topics' => array_values($topics),
+        ]);
+    }
 
-        return ['success' => true, 'code' => 200];
+    public function upgradeFirmware(Device $device, string $firmwareName, string $firmwareUrl, int $upgradeType = 1): array
+    {
+        return $this->recordDispatch('upgradeFirmware', $device, 'Upgrade', [
+            'Name' => $firmwareName,
+            'upgradeType' => $upgradeType,
+            'Path' => $firmwareUrl,
+        ]);
     }
 
     public function dispatchCommandAsync(Device $device, string $operator, array $params = []): DeviceCommand

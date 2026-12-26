@@ -4,7 +4,10 @@ use App\Http\Controllers\AccessGroupController;
 use App\Http\Controllers\AccessLogController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BotController;
+use App\Http\Controllers\BotWebhookController;
 use App\Http\Controllers\BulkCampaignController;
+use App\Http\Controllers\CompensationProfileController;
 use App\Http\Controllers\DashboardStatsController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\EmployeeController;
@@ -13,7 +16,13 @@ use App\Http\Controllers\HttpWebhookController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\OvertimeRequestController;
+use App\Http\Controllers\PayComponentController;
+use App\Http\Controllers\PayrollAdjustmentController;
 use App\Http\Controllers\PayrollExportController;
+use App\Http\Controllers\PayrollPolicyController;
+use App\Http\Controllers\PayrollRunController;
+use App\Http\Controllers\PayslipController;
 use App\Http\Controllers\PersonnelController;
 use App\Http\Controllers\RegularizationController;
 use App\Http\Controllers\ReportController;
@@ -22,7 +31,9 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StrangerSnapController;
 use App\Http\Controllers\SyncTaskController;
+use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitorController;
+use App\Http\Controllers\WanReversePollingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -35,6 +46,23 @@ Route::middleware(['throttle:60,1'])->group(function () {
     Route::post('/Subscribe/heartbeat', [HttpWebhookController::class, 'handleHeartbeat']);
     Route::post('/Subscribe/Verify', [HttpWebhookController::class, 'handleVerify']);
     Route::post('/Subscribe/Snap', [HttpWebhookController::class, 'handleSnap']);
+    Route::post('/Subscribe/Alert', [HttpWebhookController::class, 'handleAlert']);
+    Route::post('/Subscribe/PushVideo', [HttpWebhookController::class, 'handlePushVideo']);
+    Route::post('/crane/heartbeat/{deviceId}', [WanReversePollingController::class, 'heartbeat']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Tier 1B: Verified Admin Bot Platform Webhooks (UNAUTHENTICATED, Signed)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['throttle:bot-webhooks'])->group(function () {
+    Route::post('/webhooks/bots/telegram', [BotWebhookController::class, 'handle'])
+        ->defaults('platform', 'telegram');
+    Route::post('/webhooks/bots/discord', [BotWebhookController::class, 'handle'])
+        ->defaults('platform', 'discord');
+    Route::post('/webhooks/bots/viber', [BotWebhookController::class, 'handle'])
+        ->defaults('platform', 'viber');
 });
 
 /*
@@ -44,6 +72,9 @@ Route::middleware(['throttle:60,1'])->group(function () {
 */
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:10,1');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 });
 
 Route::get('settings/public', [SettingController::class, 'publicSettings'])->middleware('throttle:60,1');
@@ -69,9 +100,15 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     // Dashboard Metrics
     Route::get('/stats', [DashboardStatsController::class, 'index'])->middleware('permission:devices.view,attendance.view');
 
-    // RBAC Administration
+    // RBAC Administration & User Management
     Route::apiResource('roles', RoleController::class)->middleware('permission:roles.manage');
     Route::get('permissions', [RoleController::class, 'permissions'])->middleware('permission:roles.manage');
+
+    Route::get('users', [UserController::class, 'index'])->middleware('permission:users.view,users.manage');
+    Route::post('users', [UserController::class, 'store'])->middleware('permission:users.manage');
+    Route::get('users/{user}', [UserController::class, 'show'])->middleware('permission:users.view,users.manage');
+    Route::put('users/{user}', [UserController::class, 'update'])->middleware('permission:users.manage');
+    Route::delete('users/{user}', [UserController::class, 'destroy'])->middleware('permission:users.manage');
 
     // Organization Hierarchy
     Route::get('organizations', [OrganizationController::class, 'index'])->middleware('permission:organizations.view,organizations.manage');
@@ -133,6 +170,8 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     Route::post('devices/{device}/clear-face-database', [DeviceController::class, 'deleteAllPersons'])->middleware('permission:devices.manage');
     Route::post('devices/{device}/delete-person', [DeviceController::class, 'deletePerson'])->middleware('permission:devices.manage');
     Route::post('devices/{device}/import-personnel', [DeviceController::class, 'importPersonnel'])->middleware('permission:devices.manage');
+    Route::get('devices/{device}/import-personnel/{taskToken}', [DeviceController::class, 'importPersonnelStatus'])->middleware('permission:devices.manage');
+    Route::get('devices/{device}/stream-credentials', [DeviceController::class, 'streamCredentials'])->middleware('permission:devices.view,devices.manage');
     Route::get('devices/{device}/search-camera-list', [DeviceController::class, 'searchCameraList'])->middleware('permission:devices.manage');
     Route::post('devices/{device}/subscribe', [DeviceController::class, 'subscribe'])->middleware('permission:devices.manage');
     Route::post('devices/{device}/unsubscribe', [DeviceController::class, 'unsubscribe'])->middleware('permission:devices.manage');
@@ -240,6 +279,8 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     // Holiday Calendar
     Route::get('holidays', [HolidayController::class, 'index'])
         ->middleware('permission:schedules.view,schedules.manage,shifts.view,shifts.manage');
+    Route::post('holidays/sync-public', [HolidayController::class, 'syncPublic'])
+        ->middleware('permission:schedules.manage,shifts.manage');
     Route::post('holidays', [HolidayController::class, 'store'])
         ->middleware('permission:schedules.manage,shifts.manage');
     Route::get('holidays/{id}', [HolidayController::class, 'show'])
@@ -254,20 +295,21 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     Route::get('attendance/records', [AttendanceController::class, 'records'])->middleware('permission:attendance.view');
     Route::get('attendance/punches', [AttendanceController::class, 'punches'])->middleware('permission:attendance.view');
     Route::post('attendance/manual-entry', [AttendanceController::class, 'manualEntry'])->middleware('permission:attendance.manage');
+    Route::post('attendance/punch', [AttendanceController::class, 'manualEntry'])->middleware('permission:attendance.manage');
     Route::put('attendance/{id}/override', [AttendanceController::class, 'override'])->middleware('permission:attendance.manage');
     Route::post('attendance/finalize-daily', [AttendanceController::class, 'finalizeDaily'])->middleware('permission:attendance.manage');
 
     // Leave Management
-    Route::get('leave-types', [LeaveController::class, 'listLeaveTypes'])->middleware('permission:leaves.view');
+    Route::get('leave-types', [LeaveController::class, 'listLeaveTypes'])->middleware('permission:leaves.view,leaves.apply,selfservice.view');
     Route::post('leave-types', [LeaveController::class, 'storeLeaveType'])->middleware('permission:leaves.manage');
     Route::get('leave-types/{id}', [LeaveController::class, 'showLeaveType'])->middleware('permission:leaves.view');
     Route::put('leave-types/{id}', [LeaveController::class, 'updateLeaveType'])->middleware('permission:leaves.manage');
     Route::delete('leave-types/{id}', [LeaveController::class, 'destroyLeaveType'])->middleware('permission:leaves.manage');
 
-    Route::get('leave-balances', [LeaveController::class, 'listBalances'])->middleware('permission:leaves.view');
+    Route::get('leave-balances', [LeaveController::class, 'listBalances'])->middleware('permission:leaves.view,leaves.apply,selfservice.view');
     Route::post('leave-balances/allocate', [LeaveController::class, 'allocateBalance'])->middleware('permission:leaves.manage');
 
-    Route::get('leave-requests', [LeaveController::class, 'listRequests'])->middleware('permission:leaves.view');
+    Route::get('leave-requests', [LeaveController::class, 'listRequests'])->middleware('permission:leaves.view,leaves.apply,selfservice.view');
     Route::post('leave-requests', [LeaveController::class, 'storeRequest'])->middleware('permission:leaves.apply,leaves.manage');
     Route::put('leave-requests/{id}/approve', [LeaveController::class, 'approveRequest'])->middleware('permission:leaves.approve,leaves.manage');
     Route::put('leave-requests/{id}/reject', [LeaveController::class, 'rejectRequest'])->middleware('permission:leaves.approve,leaves.manage');
@@ -281,8 +323,10 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     Route::match(['post', 'put'], 'regularization-requests/{id}/cancel', [RegularizationController::class, 'cancel'])->middleware('permission:selfservice.view,attendance.view,attendance.manage');
 
     // Visitor Management System
+    Route::get('visitors/search', [VisitorController::class, 'search'])->middleware('permission:visitors.view,visitors.checkin,visitors.manage');
     Route::get('visitors', [VisitorController::class, 'index'])->middleware('permission:visitors.view');
     Route::post('visitors', [VisitorController::class, 'store'])->middleware('permission:visitors.manage,visitors.checkin');
+    Route::get('visitors/{id}/history', [VisitorController::class, 'history'])->middleware('permission:visitors.view');
     Route::get('visitors/{id}', [VisitorController::class, 'show'])->middleware('permission:visitors.view');
     Route::put('visitors/{id}', [VisitorController::class, 'update'])->middleware('permission:visitors.manage');
     Route::post('visitors/{id}/block', [VisitorController::class, 'block'])->middleware('permission:visitors.manage');
@@ -292,9 +336,11 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     Route::get('visits', [VisitorController::class, 'listVisits'])->middleware('permission:visitors.view');
     Route::post('visits', [VisitorController::class, 'preRegister'])->middleware('permission:visitors.preregister,visitors.checkin,visitors.manage');
     Route::post('visits/pre-register', [VisitorController::class, 'preRegister'])->middleware('permission:visitors.preregister,visitors.checkin,visitors.manage');
+    Route::post('visits/express-check-in', [VisitorController::class, 'expressCheckIn'])->middleware('permission:visitors.checkin,visitors.manage');
     Route::get('visits/{id}', [VisitorController::class, 'showVisit'])->middleware('permission:visitors.view');
     Route::put('visits/{id}/check-in', [VisitorController::class, 'checkIn'])->middleware('permission:visitors.checkin,visitors.manage');
     Route::put('visits/{id}/check-out', [VisitorController::class, 'checkOut'])->middleware('permission:visitors.checkout,visitors.manage');
+    Route::post('visits/{id}/retry-sync', [VisitorController::class, 'retrySync'])->middleware('permission:visitors.checkin,visitors.manage');
     Route::match(['post', 'put'], 'visits/{id}/cancel', [VisitorController::class, 'cancel'])->middleware('permission:visitors.preregister,visitors.checkin,visitors.manage');
 
     // In-App Notifications
@@ -302,13 +348,138 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
     Route::put('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->middleware('permission:selfservice.view,attendance.view');
     Route::post('notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->middleware('permission:selfservice.view,attendance.view');
 
+    // External Notification Channels (Discord, Telegram, Slack, Teams, Webhook)
+    Route::get('notification-channels', [\App\Http\Controllers\NotificationChannelController::class, 'index'])
+        ->middleware('permission:settings.view,settings.manage');
+    Route::post('notification-channels', [\App\Http\Controllers\NotificationChannelController::class, 'store'])
+        ->middleware('permission:settings.manage');
+    Route::put('notification-channels/{id}', [\App\Http\Controllers\NotificationChannelController::class, 'update'])
+        ->middleware('permission:settings.manage');
+    Route::delete('notification-channels/{id}', [\App\Http\Controllers\NotificationChannelController::class, 'destroy'])
+        ->middleware('permission:settings.manage');
+    Route::post('notification-channels/{id}/test', [\App\Http\Controllers\NotificationChannelController::class, 'test'])
+        ->middleware('permission:settings.manage');
+
+    // Verified Admin Bots (Telegram, Discord, Viber)
+    Route::get('bots/integrations', [BotController::class, 'integrations'])
+        ->middleware('permission:settings.view,settings.manage');
+    Route::put('bots/integrations/{platform}', [BotController::class, 'updateIntegration'])
+        ->middleware('permission:settings.manage');
+    Route::post('bots/integrations/{platform}/register-webhook', [BotController::class, 'registerWebhook'])
+        ->middleware('permission:settings.manage');
+    Route::post('bots/verification-code', [BotController::class, 'issueVerificationCode']);
+    Route::get('bots/subscriptions', [BotController::class, 'subscriptions']);
+    Route::patch('bots/subscriptions/{id}', [BotController::class, 'updateSubscription']);
+    Route::delete('bots/subscriptions/{id}', [BotController::class, 'destroySubscription']);
+    Route::post('bots/subscriptions/{id}/test', [BotController::class, 'testSubscription']);
+
     // Attendance & Analytical Reports
     Route::get('reports/attendance/daily', [ReportController::class, 'dailyAttendance'])->middleware('permission:reports.view');
     Route::get('reports/attendance/monthly', [ReportController::class, 'monthlyAttendance'])->middleware('permission:reports.view');
+    Route::get('reports/attendance/department', [ReportController::class, 'departmentAttendance'])->middleware('permission:reports.view');
     Route::get('reports/export', [ReportController::class, 'export'])->middleware('permission:reports.export,reports.view');
 
-    // Payroll Export
-    Route::get('payroll/export', [PayrollExportController::class, 'export'])->middleware('permission:reports.payroll,reports.view');
+    // Payroll Policies, Cut-Off Preview & Attendance Summary / Export
+    Route::get('payroll/policies', [PayrollPolicyController::class, 'index'])
+        ->middleware('permission:payroll.view,payroll.manage,settings.view,reports.payroll,reports.view');
+    Route::post('payroll/policies', [PayrollPolicyController::class, 'store'])
+        ->middleware('permission:payroll.manage,settings.manage');
+    Route::put('payroll/policies/{id}', [PayrollPolicyController::class, 'update'])
+        ->middleware('permission:payroll.manage,settings.manage');
+    Route::get('payroll/cycles/preview', [PayrollPolicyController::class, 'previewCycles'])
+        ->middleware('permission:payroll.view,payroll.manage,settings.view,reports.payroll,reports.view');
+    Route::get('payroll/attendance-summary', [PayrollExportController::class, 'attendanceSummary'])
+        ->middleware('permission:payroll.view,reports.payroll,reports.view');
+    Route::get('payroll/export', [PayrollExportController::class, 'export'])
+        ->middleware('permission:payroll.view,reports.payroll,reports.view');
+
+    // Payroll Groups
+    Route::get('payroll/groups', [PayrollPolicyController::class, 'listGroups'])
+        ->middleware('permission:payroll.view,payroll.manage,settings.view');
+    Route::post('payroll/groups', [PayrollPolicyController::class, 'storeGroup'])
+        ->middleware('permission:payroll.manage,settings.manage');
+    Route::put('payroll/groups/{id}', [PayrollPolicyController::class, 'updateGroup'])
+        ->middleware('permission:payroll.manage,settings.manage');
+    Route::delete('payroll/groups/{id}', [PayrollPolicyController::class, 'destroyGroup'])
+        ->middleware('permission:payroll.manage,settings.manage');
+
+    // Compensation Profiles & Pay Components
+    Route::get('payroll/compensation-profiles', [CompensationProfileController::class, 'index'])
+        ->middleware('permission:payroll.view,payroll.manage');
+    Route::post('payroll/compensation-profiles', [CompensationProfileController::class, 'store'])
+        ->middleware('permission:payroll.manage');
+    Route::put('payroll/compensation-profiles/{id}', [CompensationProfileController::class, 'update'])
+        ->middleware('permission:payroll.manage');
+
+    Route::get('payroll/pay-components', [PayComponentController::class, 'index'])
+        ->middleware('permission:payroll.view,payroll.manage');
+    Route::post('payroll/pay-components', [PayComponentController::class, 'store'])
+        ->middleware('permission:payroll.manage');
+    Route::get('payroll/pay-components/{id}', [PayComponentController::class, 'show'])
+        ->middleware('permission:payroll.view,payroll.manage');
+    Route::put('payroll/pay-components/{id}', [PayComponentController::class, 'update'])
+        ->middleware('permission:payroll.manage');
+    Route::delete('payroll/pay-components/{id}', [PayComponentController::class, 'destroy'])
+        ->middleware('permission:payroll.manage');
+
+    Route::get('payroll/employee-pay-components', [PayComponentController::class, 'listEmployeeAssignments'])
+        ->middleware('permission:payroll.view,payroll.manage');
+    Route::post('payroll/employee-pay-components', [PayComponentController::class, 'assignEmployee'])
+        ->middleware('permission:payroll.manage');
+    Route::delete('payroll/employee-pay-components/{id}', [PayComponentController::class, 'removeEmployeeAssignment'])
+        ->middleware('permission:payroll.manage');
+
+    // Payroll Adjustments
+    Route::get('payroll/adjustments', [PayrollAdjustmentController::class, 'index'])
+        ->middleware('permission:payroll.view,payroll.manage');
+    Route::post('payroll/adjustments', [PayrollAdjustmentController::class, 'store'])
+        ->middleware('permission:payroll.manage');
+    Route::post('payroll/adjustments/{id}/void', [PayrollAdjustmentController::class, 'void'])
+        ->middleware('permission:payroll.manage');
+
+    // Payroll Runs & Ledger Lifecycle
+    Route::get('payroll/runs', [PayrollRunController::class, 'index'])
+        ->middleware('permission:payroll.view');
+    Route::post('payroll/runs', [PayrollRunController::class, 'store'])
+        ->middleware('permission:payroll.manage');
+    Route::get('payroll/runs/{id}', [PayrollRunController::class, 'show'])
+        ->middleware('permission:payroll.view');
+    Route::post('payroll/runs/{id}/compute', [PayrollRunController::class, 'compute'])
+        ->middleware('permission:payroll.manage');
+    Route::post('payroll/runs/{id}/review', [PayrollRunController::class, 'review'])
+        ->middleware('permission:payroll.manage');
+    Route::post('payroll/runs/{id}/approve', [PayrollRunController::class, 'approve'])
+        ->middleware('permission:payroll.approve');
+    Route::post('payroll/runs/{id}/reopen', [PayrollRunController::class, 'reopen'])
+        ->middleware('permission:payroll.manage,payroll.approve');
+    Route::post('payroll/runs/{id}/finalize', [PayrollRunController::class, 'finalize'])
+        ->middleware('permission:payroll.finalize');
+    Route::post('payroll/runs/{id}/mark-paid', [PayrollRunController::class, 'markPaid'])
+        ->middleware('permission:payroll.finalize');
+    Route::post('payroll/runs/{id}/void', [PayrollRunController::class, 'void'])
+        ->middleware('permission:payroll.finalize');
+    Route::get('payroll/runs/{id}/items', [PayrollRunController::class, 'items'])
+        ->middleware('permission:payroll.view');
+    Route::get('payroll/runs/{id}/export', [PayrollRunController::class, 'export'])
+        ->middleware('permission:payroll.view,reports.payroll');
+
+    // Overtime Requests
+    Route::get('overtime-requests', [OvertimeRequestController::class, 'index'])
+        ->middleware('permission:selfservice.view,attendance.view');
+    Route::post('overtime-requests', [OvertimeRequestController::class, 'store'])
+        ->middleware('permission:selfservice.view,attendance.manage');
+    Route::put('overtime-requests/{id}/approve', [OvertimeRequestController::class, 'approve'])
+        ->middleware('permission:attendance.approve,attendance.manage');
+    Route::put('overtime-requests/{id}/reject', [OvertimeRequestController::class, 'reject'])
+        ->middleware('permission:attendance.approve,attendance.manage');
+
+    // Payslips (HR & Self-Service)
+    Route::get('payslips', [PayslipController::class, 'index'])
+        ->middleware('permission:payroll.view,payslips.view_own');
+    Route::get('payslips/{id}', [PayslipController::class, 'show'])
+        ->middleware('permission:payroll.view,payslips.view_own');
+    Route::get('payslips/{id}/download', [PayslipController::class, 'download'])
+        ->middleware('permission:payroll.view,payslips.view_own');
 
     // Sync Tasks Outbox
     Route::get('sync-tasks', [SyncTaskController::class, 'index'])->middleware('permission:devices.manage');

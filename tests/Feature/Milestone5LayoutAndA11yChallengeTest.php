@@ -6,6 +6,8 @@ use Tests\TestCase;
 
 class Milestone5LayoutAndA11yChallengeTest extends TestCase
 {
+    public bool $disableAutoAuth = true;
+
     private string $jsBasePath;
 
     protected function setUp(): void
@@ -60,7 +62,7 @@ class Milestone5LayoutAndA11yChallengeTest extends TestCase
         // Split content at v-else and before next major section (Live Real-Time Ticker)
         $afterLive = explode('<!-- Live Real-Time Ticker', $content)[0];
         $liveSection = explode('<div v-else', $afterLive)[1];
-        $liveCardCount = substr_count($liveSection, 'class="bg-white border border-slate-200/80 p-4 rounded-2xl shadow-xs"');
+        $liveCardCount = substr_count($liveSection, 'class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs"');
         $this->assertSame(6, $liveCardCount, 'Live KPI grid must contain exactly 6 metric cards');
 
         // 3. Card container styling and padding
@@ -70,8 +72,10 @@ class Milestone5LayoutAndA11yChallengeTest extends TestCase
 
         $requiredCardClasses = [
             'bg-white',
+            'dark:bg-slate-900',
             'border',
             'border-slate-200/80',
+            'dark:border-slate-800',
             'p-4',
             'rounded-2xl',
             'shadow-xs',
@@ -89,9 +93,9 @@ class Milestone5LayoutAndA11yChallengeTest extends TestCase
         }
 
         // 4. Skeleton inner placeholders (3 vertical tiers corresponding to title, value, subtitle)
-        $this->assertStringContainsString('class="h-3 bg-slate-200 rounded w-20"', $content, 'Missing title skeleton placeholder');
-        $this->assertStringContainsString('class="h-8 bg-slate-200 rounded w-16"', $content, 'Missing metric value skeleton placeholder');
-        $this->assertStringContainsString('class="h-2.5 bg-slate-100 rounded w-24"', $content, 'Missing subtitle skeleton placeholder');
+        $this->assertStringContainsString('class="h-3 bg-slate-200 dark:bg-slate-700 rounded w-20"', $content, 'Missing title skeleton placeholder');
+        $this->assertStringContainsString('class="h-8 bg-slate-200 dark:bg-slate-700 rounded w-16"', $content, 'Missing metric value skeleton placeholder');
+        $this->assertStringContainsString('class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-24"', $content, 'Missing subtitle skeleton placeholder');
 
         // 5. Reduced-motion compliance on live attendance indicator
         $this->assertMatchesRegularExpression(

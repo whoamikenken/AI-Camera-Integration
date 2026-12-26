@@ -94,6 +94,13 @@ class RolesAndPermissionsSeeder extends Seeder
             ['slug' => 'reports.export',      'name' => 'Export Reports',         'group' => 'reports',    'description' => 'Export CSV, XLSX, and PDF reports'],
             ['slug' => 'reports.payroll',     'name' => 'Payroll Export',         'group' => 'reports',    'description' => 'Generate and export payroll-ready data'],
 
+            // Payroll Domain
+            ['slug' => 'payroll.view',        'name' => 'View Payroll',           'group' => 'payroll',    'description' => 'View payroll policies, cut-off summaries, and runs'],
+            ['slug' => 'payroll.manage',      'name' => 'Manage Payroll',         'group' => 'payroll',    'description' => 'Configure payroll cycles, cut-off dates, and manage runs'],
+            ['slug' => 'payroll.approve',     'name' => 'Approve Payroll',        'group' => 'payroll',    'description' => 'Approve computed payroll runs'],
+            ['slug' => 'payroll.finalize',    'name' => 'Finalize Payroll',       'group' => 'payroll',    'description' => 'Finalize, mark paid, or void payroll runs'],
+            ['slug' => 'payslips.view_own',   'name' => 'View Own Payslips',      'group' => 'payroll',    'description' => 'View and download personal payslips'],
+
             // Organization Hierarchy
             ['slug' => 'organizations.view',  'name' => 'View Organizations',     'group' => 'organizations', 'description' => 'View departments, locations, and designations'],
             ['slug' => 'organizations.manage', 'name' => 'Manage Organizations',   'group' => 'organizations', 'description' => 'Create and modify organizational hierarchy'],
@@ -123,13 +130,14 @@ class RolesAndPermissionsSeeder extends Seeder
         // admin has all non-super-admin permissions
         $roles['admin']->permissions()->sync(array_values(array_map(fn ($p) => $p->id, $allPermModels)));
 
-        // hr-manager
+        // hr-manager (separation of duties: payroll.approve is reserved for super-admin / admin)
         $hrPerms = [
             'attendance.view', 'attendance.manage', 'attendance.approve', 'attendance.export',
             'employees.view', 'employees.create', 'employees.edit', 'employees.delete', 'employees.import', 'employees.export', 'employees.manage',
             'shifts.view', 'shifts.manage', 'schedules.view', 'schedules.manage',
             'leaves.view', 'leaves.manage', 'leaves.approve', 'leaves.apply',
             'reports.view', 'reports.export', 'reports.payroll',
+            'payroll.view', 'payroll.manage', 'payroll.finalize', 'payslips.view_own',
             'organizations.view', 'organizations.manage',
             'personnel.view', 'personnel.sync',
             'selfservice.view',
@@ -149,6 +157,7 @@ class RolesAndPermissionsSeeder extends Seeder
         $recPerms = [
             'visitors.view', 'visitors.checkin', 'visitors.checkout', 'visitors.preregister', 'visitors.manage',
             'employees.view',
+            'payslips.view_own',
             'selfservice.view',
         ];
         $roles['receptionist']->syncPermissions($recPerms);
@@ -161,6 +170,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'leaves.view', 'leaves.approve', 'leaves.apply',
             'visitors.preregister',
             'reports.view',
+            'payslips.view_own',
             'selfservice.view',
         ];
         $roles['manager']->syncPermissions($mgrPerms);
@@ -168,6 +178,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // employee
         $empPerms = [
             'selfservice.view',
+            'payslips.view_own',
             'leaves.apply',
             'visitors.preregister',
         ];

@@ -33,12 +33,30 @@ class VisitorCheckedOut implements ShouldBroadcast
 
     public function broadcastWith(): array
     {
+        $this->visit->loadMissing('visitor', 'host');
+        $visitor = $this->visit->visitor;
+        $host = $this->visit->host;
+
         return [
             'id' => $this->visit->id,
             'visitor_id' => $this->visit->visitor_id,
-            'visitor_name' => $this->visit->visitor ? "{$this->visit->visitor->first_name} {$this->visit->visitor->last_name}" : 'Unknown',
+            'visitor_name' => $visitor ? trim("{$visitor->first_name} {$visitor->last_name}") : 'Unknown',
             'check_out_time' => $this->visit->check_out_time ? $this->visit->check_out_time->toISOString() : now()->toISOString(),
             'status' => $this->visit->status,
+            'sync_status' => $this->visit->sync_status ?? Visit::SYNC_PENDING,
+            'visitor' => $visitor ? [
+                'id' => $visitor->id,
+                'first_name' => $visitor->first_name,
+                'last_name' => $visitor->last_name,
+                'company' => $visitor->company,
+                'photo_url' => $visitor->photo_url,
+                'camera_person_sn' => $visitor->camera_person_sn,
+            ] : null,
+            'host' => $host ? [
+                'id' => $host->id,
+                'first_name' => $host->first_name,
+                'last_name' => $host->last_name,
+            ] : null,
         ];
     }
 }

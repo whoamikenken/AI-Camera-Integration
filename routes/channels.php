@@ -50,4 +50,8 @@ Broadcast::channel('device-commands', function ($user) {
     return $user->hasPermission(['devices.manage', 'devices.view']);
 }, ['guards' => ['web', 'sanctum']]);
 
+Broadcast::channel('payroll', function ($user) {
+    return $user->hasPermission(['payroll.view', 'payroll.manage', 'payroll.finalize']);
+}, ['guards' => ['web', 'sanctum']]);
+
 

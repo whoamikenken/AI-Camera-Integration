@@ -2,15 +2,18 @@
 
 namespace App\Models;
 
+use App\Services\Bots\BotVerificationService;
 use App\Traits\Auditable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -49,12 +52,22 @@ class User extends Authenticatable
 
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class, 'user_role');
+        return $this->belongsToMany(Role::class, 'user_role')->using(UserRole::class);
     }
 
     public function employee(): HasOne
     {
         return $this->hasOne(Employee::class, 'user_id');
+    }
+
+    public function botSubscriptions(): HasMany
+    {
+        return $this->hasMany(UserBotSubscription::class);
+    }
+
+    public function botVerificationTokens(): HasMany
+    {
+        return $this->hasMany(BotVerificationToken::class);
     }
 
     public function hasRole(string|array $roles): bool
@@ -114,6 +127,7 @@ class User extends Authenticatable
             : $role;
 
         $this->roles()->syncWithoutDetaching([$roleModel->id]);
+        $this->unsetRelation('roles');
     }
 
     public function removeRole(string|Role $role): void
@@ -124,6 +138,54 @@ class User extends Authenticatable
 
         if ($roleModel) {
             $this->roles()->detach($roleModel->id);
+            $this->unsetRelation('roles');
+            $this->syncBotSubscriptionEligibility();
+        }
+    }
+
+    /**
+     * @param  array<int, string|int|Role>  $roles
+     */
+    public function syncRoles(array $roles): void
+    {
+        $roleIds = [];
+        foreach ($roles as $role) {
+            if ($role instanceof Role) {
+                $roleIds[] = $role->id;
+            } elseif (is_int($role) || (is_string($role) && ctype_digit($role))) {
+                $found = Role::find((int) $role);
+                if ($found) {
+                    $roleIds[] = $found->id;
+                }
+            } elseif (is_string($role) && trim($role) !== '') {
+                $found = Role::where('slug', trim($role))->first();
+                if ($found) {
+                    $roleIds[] = $found->id;
+                }
+            }
+        }
+
+        $this->roles()->sync(array_values(array_unique($roleIds)));
+        $this->unsetRelation('roles');
+        $this->syncBotSubscriptionEligibility();
+    }
+
+    private function syncBotSubscriptionEligibility(): void
+    {
+        if (! Schema::hasTable('user_bot_subscriptions')) {
+            return;
+        }
+
+        $hasActive = UserBotSubscription::query()
+            ->where('user_id', $this->id)
+            ->active()
+            ->exists();
+
+        if ($hasActive) {
+            app(BotVerificationService::class)->syncEligibilityForUser(
+                $this,
+                UserBotSubscription::REVOKED_ROLE_REMOVED
+            );
         }
     }
 }

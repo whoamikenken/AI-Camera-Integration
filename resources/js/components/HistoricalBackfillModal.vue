@@ -6,20 +6,20 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="backfill-modal-title"
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm focus:outline-none" 
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm focus:outline-none" 
     @click.self="close" 
     @keydown.escape="close"
   >
     <div 
-      class="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl"
     >
       <!-- Modal Header -->
-      <div class="flex items-center justify-between border-b border-slate-200 pb-3.5">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3.5">
         <div>
-          <h3 id="backfill-modal-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <h3 id="backfill-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <span>📥 Camera Log Historical Backfill</span>
           </h3>
-          <p class="text-xs text-slate-500 mt-0.5">
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Retrieve missing camera verification logs or stranger captures from onboard flash storage for selected date ranges
           </p>
         </div>
@@ -27,7 +27,7 @@
           type="button" 
           @click="close" 
           aria-label="Close modal" 
-          class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xl font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           &times;
         </button>
@@ -36,20 +36,20 @@
       <!-- Form Content -->
       <div class="space-y-4 text-xs">
         <!-- Info Banner -->
-        <div class="bg-indigo-50 border border-indigo-200 p-3 rounded-xl text-indigo-900 leading-relaxed flex items-start gap-2.5">
+        <div class="bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 p-3 rounded-xl text-indigo-900 dark:text-indigo-200 leading-relaxed flex items-start gap-2.5">
           <span class="text-base shrink-0">💡</span>
           <div>
-            <strong>How Backfill Works:</strong> The hub sends HTTP POST <code class="font-mono text-indigo-700">/action/ManualPushRecords</code> or <code class="font-mono text-indigo-700">/action/ManualPushSnaps</code> commands to the edge camera. The camera then queries its local storage and streams historical logs back to the hub.
+            <strong>How Backfill Works:</strong> The hub sends HTTP POST <code class="font-mono text-indigo-700 dark:text-indigo-300">/action/ManualPushRecords</code> or <code class="font-mono text-indigo-700 dark:text-indigo-300">/action/ManualPushSnaps</code> commands to the edge camera. The camera then queries its local storage and streams historical logs back to the hub.
           </div>
         </div>
 
         <!-- Target Camera Selection -->
         <div>
-          <label for="backfill-device" class="block font-semibold text-slate-700 mb-1">Target Camera Device *</label>
+          <label for="backfill-device" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Target Camera Device *</label>
           <select 
             id="backfill-device"
             v-model="form.deviceId" 
-            class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs font-mono"
+            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs font-mono"
           >
             <option value="all">🌐 All Active Camera Devices ({{ activeDevicesCount }})</option>
             <option v-for="device in store.devices" :key="device.id" :value="device.id">
@@ -60,7 +60,7 @@
 
         <!-- Log Type Selection -->
         <fieldset class="border-0 p-0 m-0">
-          <legend class="block font-semibold text-slate-700 mb-1.5">Log Type to Backfill *</legend>
+          <legend class="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Log Type to Backfill *</legend>
           <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Log Type">
             <button 
               type="button" 
@@ -68,7 +68,7 @@
               :aria-checked="form.logType === 'both'"
               @click="form.logType = 'both'"
               class="py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-              :class="form.logType === 'both' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'"
+              :class="form.logType === 'both' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
             >
               <span>🔄 All Logs</span>
             </button>
@@ -78,7 +78,7 @@
               :aria-checked="form.logType === 'records'"
               @click="form.logType = 'records'"
               class="py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-              :class="form.logType === 'records' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'"
+              :class="form.logType === 'records' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
             >
               <span>👥 Verification</span>
             </button>
@@ -88,7 +88,7 @@
               :aria-checked="form.logType === 'snaps'"
               @click="form.logType = 'snaps'"
               class="py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-              :class="form.logType === 'snaps' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'"
+              :class="form.logType === 'snaps' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
             >
               <span>🎭 Strangers</span>
             </button>
@@ -98,35 +98,35 @@
         <!-- Quick Date Range Presets -->
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label class="font-semibold text-slate-700">Quick Date Presets</label>
-            <span class="text-[10px] text-slate-400 font-mono">Asia/Manila (UTC+8)</span>
+            <label class="font-semibold text-slate-700 dark:text-slate-300">Quick Date Presets</label>
+            <span class="text-[10px] text-slate-400 dark:text-slate-400 font-mono">Asia/Manila (UTC+8)</span>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button 
               type="button" 
               @click="applyPreset('today')"
-              class="py-1.5 px-2 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-medium rounded-lg border border-slate-200 transition-colors text-center text-[11px] cursor-pointer"
+              class="py-1.5 px-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-700 dark:hover:text-indigo-300 text-slate-700 dark:text-slate-200 font-medium rounded-lg border border-slate-200 dark:border-slate-700 transition-colors text-center text-[11px] cursor-pointer"
             >
               📅 Today
             </button>
             <button 
               type="button" 
               @click="applyPreset('yesterday')"
-              class="py-1.5 px-2 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-medium rounded-lg border border-slate-200 transition-colors text-center text-[11px] cursor-pointer"
+              class="py-1.5 px-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-700 dark:hover:text-indigo-300 text-slate-700 dark:text-slate-200 font-medium rounded-lg border border-slate-200 dark:border-slate-700 transition-colors text-center text-[11px] cursor-pointer"
             >
               📅 Yesterday
             </button>
             <button 
               type="button" 
               @click="applyPreset('7days')"
-              class="py-1.5 px-2 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-medium rounded-lg border border-slate-200 transition-colors text-center text-[11px] cursor-pointer"
+              class="py-1.5 px-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-700 dark:hover:text-indigo-300 text-slate-700 dark:text-slate-200 font-medium rounded-lg border border-slate-200 dark:border-slate-700 transition-colors text-center text-[11px] cursor-pointer"
             >
               📅 Last 7 Days
             </button>
             <button 
               type="button" 
               @click="applyPreset('30days')"
-              class="py-1.5 px-2 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-medium rounded-lg border border-slate-200 transition-colors text-center text-[11px] cursor-pointer"
+              class="py-1.5 px-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-700 dark:hover:text-indigo-300 text-slate-700 dark:text-slate-200 font-medium rounded-lg border border-slate-200 dark:border-slate-700 transition-colors text-center text-[11px] cursor-pointer"
             >
               📅 Last 30 Days
             </button>
@@ -134,52 +134,52 @@
         </div>
 
         <!-- Date & Time Inputs -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 p-3.5 rounded-xl">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl">
           <div>
-            <label for="backfill-start-time" class="block font-semibold text-slate-700 mb-1">Start Date &amp; Time (TimeS) *</label>
+            <label for="backfill-start-time" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Start Date &amp; Time (TimeS) *</label>
             <input 
               id="backfill-start-time"
               v-model="form.timeS" 
               type="datetime-local" 
-              class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" 
+              class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" 
             />
           </div>
           <div>
-            <label for="backfill-end-time" class="block font-semibold text-slate-700 mb-1">End Date &amp; Time (TimeE) *</label>
+            <label for="backfill-end-time" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">End Date &amp; Time (TimeE) *</label>
             <input 
               id="backfill-end-time"
               v-model="form.timeE" 
               type="datetime-local" 
-              class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" 
+              class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" 
             />
           </div>
         </div>
 
         <!-- Webhook Callback Address Field -->
         <div>
-          <label for="backfill-callback" class="block font-semibold text-slate-700 mb-1">Webhook Callback Address (SubscribeAddr)</label>
+          <label for="backfill-callback" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Webhook Callback Address (SubscribeAddr)</label>
           <input 
             id="backfill-callback"
             v-model="form.subscribeAddr" 
             type="text" 
             placeholder="e.g. http://192.168.1.50:8080 or http://192.168.1.8:8085"
-            class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" 
+            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" 
           />
-          <p class="text-[11px] text-slate-500 mt-1">Re-streams historical logs to this reachable IPv4 callback endpoint via HTTP Subscribe.</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Re-streams historical logs to this reachable IPv4 callback endpoint via HTTP Subscribe.</p>
         </div>
 
         <!-- Progress Output Banner -->
-        <div v-if="statusMessage" class="p-3 rounded-xl text-xs font-mono border" :class="statusSuccess ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'">
+        <div v-if="statusMessage" class="p-3 rounded-xl text-xs font-mono border" :class="statusSuccess ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'">
           {{ statusMessage }}
         </div>
       </div>
 
       <!-- Modal Footer -->
-      <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+      <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
         <button 
           type="button" 
           @click="close" 
-          class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400"
+          class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400"
         >
           Cancel
         </button>
@@ -405,7 +405,11 @@ function applyPreset(preset) {
 
 function formatApiTime(dtStr) {
   if (!dtStr) return '';
-  return dtStr.replace('T', ' ') + ':00';
+  const trimmed = dtStr.trim();
+  if (trimmed.length === 16) {
+    return `${trimmed}:00`;
+  }
+  return trimmed;
 }
 
 async function submitBackfill() {

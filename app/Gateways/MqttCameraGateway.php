@@ -21,8 +21,8 @@ class MqttCameraGateway implements CameraGatewayInterface
 
     public function __construct()
     {
-        $this->host = config('mqtt.host', env('MQTT_HOST', '127.0.0.1'));
-        $this->port = (int) config('mqtt.port', env('MQTT_PORT', 1883));
+        $this->host = (string) config('mqtt.host', '127.0.0.1');
+        $this->port = (int) config('mqtt.port', 1883);
     }
 
     protected function resetSharedClient(): void
@@ -99,11 +99,12 @@ class MqttCameraGateway implements CameraGatewayInterface
                 $mqtt->subscribe($ackTopic, function (string $subTopic, string $message) use (&$response, $messageId, $operator) {
                     $decoded = json_decode($message, true);
                     if ($decoded && is_array($decoded)) {
-                        $matchesMessageId = isset($decoded['messageId']) && (string) $decoded['messageId'] === (string) $messageId;
+                        $incomingMsgId = isset($decoded['messageId']) ? (string) $decoded['messageId'] : '';
+                        $matchesMessageId = $incomingMsgId !== '' && $incomingMsgId === (string) $messageId;
                         $decodedOp = (string) ($decoded['operator'] ?? '');
                         $matchesOperator = ($decodedOp === "{$operator}-Ack" || $decodedOp === $operator);
 
-                        if ($matchesMessageId || $matchesOperator) {
+                        if ($matchesMessageId || ($matchesOperator && $incomingMsgId === '')) {
                             $response = $decoded;
                         }
                     }
@@ -115,7 +116,13 @@ class MqttCameraGateway implements CameraGatewayInterface
 
                 $start = microtime(true);
                 while ((microtime(true) - $start) < $timeoutSeconds && $response === null) {
-                    $cached = Cache::get("mqtt_ack:{$messageId}") ?? Cache::get("mqtt_ack:{$deviceId}:{$operator}-Ack");
+                    $cached = Cache::get("mqtt_ack:{$messageId}");
+                    if (!$cached) {
+                        $opCached = Cache::get("mqtt_ack:{$deviceId}:{$operator}-Ack");
+                        if (is_array($opCached) && (empty($opCached['messageId']) || (string) $opCached['messageId'] === (string) $messageId)) {
+                            $cached = $opCached;
+                        }
+                    }
                     if ($cached && is_array($cached)) {
                         $response = $cached;
                         break;
@@ -163,7 +170,6 @@ class MqttCameraGateway implements CameraGatewayInterface
             if ($device->exists) {
                 $device->update([
                     'last_heartbeat_at' => now(),
-                    'is_active' => true,
                 ]);
             }
 
@@ -181,12 +187,24 @@ class MqttCameraGateway implements CameraGatewayInterface
                 $isOk = false;
             }
 
+            $detail = trim((string) ($response['info']['detail'] ?? $response['info']['Detail'] ?? ''));
+            $errorMsg = null;
+            if (!$isOk) {
+                if ($detail !== '' && $hasCode && $code !== 200 && $code !== 0) {
+                    $errorMsg = "Camera error {$code}: {$detail}";
+                } elseif ($detail !== '') {
+                    $errorMsg = $detail;
+                } else {
+                    $errorMsg = "Camera returned code {$code}";
+                }
+            }
+
             return [
                 'success' => $isOk,
                 'code' => $code,
                 'message_id' => $messageId,
                 'data' => $response,
-                'error' => $isOk ? null : ($response['info']['detail'] ?? $response['info']['Detail'] ?? "Camera returned code {$code}"),
+                'error' => $errorMsg,
             ];
         }
 
@@ -248,7 +266,6 @@ class MqttCameraGateway implements CameraGatewayInterface
                 if ($device->exists) {
                     $device->update([
                         'last_heartbeat_at' => now(),
-                        'is_active' => true,
                     ]);
                 }
 
@@ -284,7 +301,7 @@ class MqttCameraGateway implements CameraGatewayInterface
         ];
     }
 
-    public function buildPersonnelInfo(Personnel $person): array
+    public function buildPersonnelInfo(Personnel $person, bool $preferUri = true): array
     {
         $info = [
             'customId' => (string) $person->customize_id,
@@ -314,11 +331,16 @@ class MqttCameraGateway implements CameraGatewayInterface
             $info['address'] = $person->address;
         }
 
-        if (!empty($person->photo_base64)) {
+        $photoUrl = !empty($person->photo_path) ? $person->photo_url : null;
+        $hasHttpUri = is_string($photoUrl) && preg_match('#^https?://#i', $photoUrl);
+
+        if ($preferUri && $hasHttpUri) {
+            $info['picURI'] = $photoUrl;
+        } elseif (!empty($person->photo_base64)) {
             $info['pic'] = $person->photo_base64;
             $info['picinfo'] = $person->photo_base64;
-        } elseif (!empty($person->photo_path)) {
-            $info['picURI'] = $person->photo_url;
+        } elseif ($hasHttpUri) {
+            $info['picURI'] = $photoUrl;
         }
 
         return $info;
@@ -327,7 +349,7 @@ class MqttCameraGateway implements CameraGatewayInterface
     public function addOrUpdatePerson(Device $device, Personnel $person): array
     {
         $info = $this->buildPersonnelInfo($person);
-        return $this->publishCommandAndWait($device, 'EditPerson', $info, [], 6.0, false);
+        return $this->publishCommandAndWait($device, 'EditPerson', $info, [], 20.0, false);
     }
 
     public function addPersons(Device $device, array $personnelItems): array
@@ -341,7 +363,7 @@ class MqttCameraGateway implements CameraGatewayInterface
             $info["Personinfo_{$idx}"] = $item;
         }
 
-        return $this->publishCommandAndWait($device, 'AddPersons', $info, [], 10.0, false);
+        return $this->publishCommandAndWait($device, 'AddPersons', $info, [], 25.0, false);
     }
 
     public function deletePerson(Device $device, array $customizeIds): array
@@ -382,8 +404,8 @@ class MqttCameraGateway implements CameraGatewayInterface
     {
         $info = array_merge([
             'MQEnable' => 1,
-            'MQAddr' => env('MQTT_HOST', 'mqtt.8gategames.com'),
-            'MQPort' => 1883,
+            'MQAddr' => (string) config('mqtt.public_broker_host', config('mqtt.host', '127.0.0.1')),
+            'MQPort' => (int) config('mqtt.port', 1883),
             'MQTopic' => $device->mqtt_topic ?: "mqtt/face/{$device->device_id}",
             'RecordUploadType' => 1,
             'StrangerUploadType' => 0,
@@ -401,10 +423,10 @@ class MqttCameraGateway implements CameraGatewayInterface
         $res = $this->publishCommandAndWait($device, 'GetMQTTconfig');
         if ($res['success'] && isset($res['data']['info']) && is_array($res['data']['info'])) {
             if (empty($res['data']['info']['MQAddr'])) {
-                $res['data']['info']['MQAddr'] = env('MQTT_HOST', '127.0.0.1');
+                $res['data']['info']['MQAddr'] = (string) config('mqtt.host', '127.0.0.1');
             }
             if (empty($res['data']['info']['MQPort'])) {
-                $res['data']['info']['MQPort'] = (int) env('MQTT_PORT', 1883);
+                $res['data']['info']['MQPort'] = (int) config('mqtt.port', 1883);
             }
             if (empty($res['data']['info']['MQTopic'])) {
                 $res['data']['info']['MQTopic'] = $device->mqtt_topic ?: "mqtt/face/{$device->device_id}";
@@ -420,7 +442,7 @@ class MqttCameraGateway implements CameraGatewayInterface
 
     public function setSysParam(Device $device, array $params = []): array
     {
-        return $this->publishCommand($device, 'UpSysParam', $params);
+        return $this->publishCommand($device, 'SetSysParam', $params);
     }
 
     public function setSysTime(Device $device, ?string $time = null): array
@@ -593,12 +615,50 @@ class MqttCameraGateway implements CameraGatewayInterface
 
     public function subscribe(Device $device, array $topics = ['Snap', 'VerifyWithSnap'], ?string $subscribeAddr = null, ?array $urls = null, int $beatInterval = 30, int $resumeFromBreakpoint = 1): array
     {
-        return $this->configureMqtt($device);
+        if ($subscribeAddr !== null || $urls !== null) {
+            $serverAddr = $subscribeAddr ?: (string) config('services.camera.subscribe_callback_url', config('app.url', 'http://localhost:8000'));
+            $subscribeUrls = $urls ?: [
+                'Snap' => '/Subscribe/Snap',
+                'Verify' => '/Subscribe/Verify',
+                'HeartBeat' => '/Subscribe/heartbeat',
+            ];
+
+            return $this->publishCommand($device, 'Subscribe', [
+                'Num' => count($topics),
+                'Topics' => array_values($topics),
+                'SubscribeAddr' => $serverAddr,
+                'SubscribeUrl' => $subscribeUrls,
+                'BeatInterval' => $beatInterval,
+                'ResumefromBreakpoint' => $resumeFromBreakpoint,
+            ]);
+        }
+
+        $strangerUploadType = in_array('Snap', $topics, true) ? 0 : 1;
+        $recordUploadType = (in_array('Verify', $topics, true) || in_array('VerifyWithSnap', $topics, true)) ? 1 : 0;
+
+        return $this->configureMqtt($device, [
+            'StrangerUploadType' => $strangerUploadType,
+            'RecordUploadType' => $recordUploadType,
+            'KeepAliveInterval' => $beatInterval,
+            'ResumefromBreakpoint' => $resumeFromBreakpoint,
+        ]);
     }
 
     public function unsubscribe(Device $device, array $topics = ['Snap', 'VerifyWithSnap']): array
     {
-        return ['success' => true, 'code' => 200];
+        return $this->publishCommand($device, 'Unsubscribe', [
+            'Num' => count($topics),
+            'Topics' => array_values($topics),
+        ]);
+    }
+
+    public function upgradeFirmware(Device $device, string $firmwareName, string $firmwareUrl, int $upgradeType = 1): array
+    {
+        return $this->publishCommand($device, 'Upgrade', [
+            'Name' => $firmwareName,
+            'upgradeType' => $upgradeType,
+            'Path' => $firmwareUrl,
+        ]);
     }
 
     public function dispatchCommandAsync(Device $device, string $operator, array $params = []): DeviceCommand
@@ -621,23 +681,24 @@ class MqttCameraGateway implements CameraGatewayInterface
 
     protected function createConnectionSettings(int $keepAlive = 10, int $timeout = 3): ConnectionSettings
     {
-        $useTls = (bool) env('MQTT_TLS', false);
+        $useTls = (bool) config('mqtt.tls.enabled', false);
         $settings = (new ConnectionSettings)
             ->setKeepAliveInterval($keepAlive)
             ->setConnectTimeout($timeout)
             ->setUseTls($useTls);
 
-        if ($useTls && env('MQTT_TLS_CA_CERT')) {
-            $settings->setTlsCertificateAuthorityFile((string) env('MQTT_TLS_CA_CERT'));
+        if ($useTls && config('mqtt.tls.ca_cert')) {
+            $settings->setTlsCertificateAuthorityFile((string) config('mqtt.tls.ca_cert'));
         }
 
-        if ($useTls && env('MQTT_TLS_ALLOW_SELF_SIGNED', false)) {
+        if ($useTls && config('mqtt.tls.allow_self_signed', false)) {
             $settings->setTlsVerifyPeer(false);
         }
 
-        if ((env('MQTT_AUTH', false) || env('MQTT_USERNAME')) && env('MQTT_USERNAME')) {
-            $settings->setUsername((string) env('MQTT_USERNAME'))
-                     ->setPassword((string) env('MQTT_PASSWORD'));
+        $username = (string) config('mqtt.username', '');
+        if ((config('mqtt.auth') || $username !== '') && $username !== '') {
+            $settings->setUsername($username)
+                     ->setPassword((string) config('mqtt.password', ''));
         }
 
         return $settings;

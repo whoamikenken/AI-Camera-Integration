@@ -226,15 +226,13 @@ class Tier2BoundaryTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        $emp = \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
-        $lt = \App\Models\LeaveType::firstOrCreate(['id' => 1], [
+        $lt = \App\Models\LeaveType::firstOrCreate(['code' => 'VAC-ANNUAL'], [
             'name' => 'Annual Vacation',
-            'code' => 'VAC-ANNUAL',
             'max_days_per_year' => 14.0,
         ]);
         \App\Models\LeaveBalance::updateOrCreate(
@@ -244,8 +242,8 @@ class Tier2BoundaryTest extends E2ETestCase
 
         // Requesting 10 days when balance is 2 days should return 422
         $response = $this->postJson('/api/leave-requests', [
-            'employee_id' => 1,
-            'leave_type_id' => 1,
+            'employee_id' => $emp->id,
+            'leave_type_id' => $lt->id,
             'start_date' => '2026-11-01',
             'end_date' => '2026-11-15',
             'reason' => 'Extended vacation exceeding quota',
@@ -402,7 +400,6 @@ class Tier2BoundaryTest extends E2ETestCase
         ]);
 
         $request = \App\Models\LeaveRequest::create([
-            'id' => 1,
             'employee_id' => $emp->id,
             'leave_type_id' => $leaveType->id,
             'start_date' => Carbon::tomorrow()->toDateString(),
@@ -430,7 +427,6 @@ class Tier2BoundaryTest extends E2ETestCase
         $emp = \App\Models\Employee::create(['employee_code' => 'EMP-ALREADY-01', 'first_name' => 'A', 'last_name' => 'B', 'employment_status' => 'active']);
         $type = \App\Models\LeaveType::create(['name' => 'Sick', 'code' => 'SL', 'is_paid' => true]);
         $req = \App\Models\LeaveRequest::create([
-            'id' => 1,
             'employee_id' => $emp->id,
             'leave_type_id' => $type->id,
             'start_date' => now()->toDateString(),

@@ -1,5 +1,5 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
-import apiClient from '../api/client';
+import apiClient from '../api/client.js';
 
 export function usePaginatedResource(endpointOrFetchFn, options = {}) {
     const {
@@ -35,7 +35,9 @@ export function usePaginatedResource(endpointOrFetchFn, options = {}) {
     // Universal response parser
     function parseResponse(res) {
         if (!res) return { items: [], meta: {} };
-        const raw = res.data !== undefined ? res.data : res;
+        const raw = (res.data !== undefined && res.current_page === undefined && res.total === undefined && res.meta === undefined)
+            ? res.data
+            : res;
 
         // 1. Wrapped ApiResponse where data contains a nested paginator: { success: true, data: { data: [...], current_page: ... } }
         if (raw && raw.data && typeof raw.data === 'object' && Array.isArray(raw.data.data)) {

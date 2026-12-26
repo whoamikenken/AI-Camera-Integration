@@ -13,16 +13,21 @@ use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class LeaveService
 {
     /**
      * Calculate deductible working days between start and end date.
-     * Excludes weekends and public/company holidays.
+     * Excludes employee rest days and applicable public/company holidays.
      */
-    public function calculateRequestedDays(Carbon|string $startDate, Carbon|string $endDate, ?Employee $employee = null): float
-    {
+    public function calculateRequestedDays(
+        Carbon|string $startDate,
+        Carbon|string $endDate,
+        ?Employee $employee = null,
+        string $dayPortion = 'full_day'
+    ): float {
         $start = is_string($startDate) ? Carbon::parse($startDate)->startOfDay() : $startDate->copy()->startOfDay();
         $end = is_string($endDate) ? Carbon::parse($endDate)->startOfDay() : $endDate->copy()->startOfDay();
 
@@ -30,30 +35,62 @@ class LeaveService
             return 0.0;
         }
 
+        $assignments = null;
+        if ($employee) {
+            $assignments = $employee->shiftAssignments()
+                ->whereDate('effective_from', '<=', $end->toDateString())
+                ->where(function ($q) use ($start) {
+                    $q->whereNull('effective_to')
+                        ->orWhereDate('effective_to', '>=', $start->toDateString());
+                })
+                ->orderBy('effective_from', 'desc')
+                ->orderBy('id', 'desc')
+                ->get();
+        }
+
+        $holidayQuery = Holiday::query();
+        if ($employee && $employee->organization_id) {
+            $orgId = $employee->organization_id;
+            $holidayQuery->where(function ($q) use ($orgId) {
+                $q->where('organization_id', $orgId)
+                    ->orWhereNull('organization_id');
+            });
+        }
+        $holidays = $holidayQuery->get();
+
         $period = CarbonPeriod::create($start, $end);
         $days = 0.0;
 
         foreach ($period as $date) {
-            // Skip weekends
-            if ($date->isWeekend()) {
+            $isRestDay = $employee
+                ? $employee->isRestDay($date, $assignments)
+                : $date->isWeekend();
+
+            if ($isRestDay) {
                 continue;
             }
 
-            // Skip public holidays
-            $dateStr = $date->format('Y-m-d');
-            $isHoliday = Holiday::whereDate('date', $dateStr)
-                ->orWhere(function ($q) use ($date) {
-                    $q->where('is_recurring', true)
-                      ->whereMonth('date', $date->month)
-                      ->whereDay('date', $date->day);
-                })
-                ->exists();
+            $isHoliday = false;
+            foreach ($holidays as $holiday) {
+                if (! $holiday->isHolidayOn($date)) {
+                    continue;
+                }
+                if ($employee && ! $holiday->appliesToEmployee($employee)) {
+                    continue;
+                }
+                $isHoliday = true;
+                break;
+            }
 
             if ($isHoliday) {
                 continue;
             }
 
             $days += 1.0;
+        }
+
+        if (in_array($dayPortion, ['first_half', 'second_half'], true) && $start->isSameDay($end) && $days >= 1.0) {
+            return 0.5;
         }
 
         return $days;
@@ -90,18 +127,27 @@ class LeaveService
         int $leaveTypeId,
         Carbon|string $startDate,
         Carbon|string $endDate,
-        ?string $reason = null
+        ?string $reason = null,
+        string $dayPortion = 'full_day'
     ): LeaveRequest {
         $start = is_string($startDate) ? Carbon::parse($startDate)->startOfDay() : $startDate->copy()->startOfDay();
         $end = is_string($endDate) ? Carbon::parse($endDate)->startOfDay() : $endDate->copy()->startOfDay();
         $year = $start->year;
 
-        $totalDays = $this->calculateRequestedDays($start, $end, $employee);
-        if ($totalDays <= 0) {
-            $totalDays = 1.0;
+        if (in_array($dayPortion, ['first_half', 'second_half'], true) && ! $start->isSameDay($end)) {
+            throw ValidationException::withMessages([
+                'day_portion' => ['Half-day leave is only supported for single-day requests.'],
+            ]);
         }
 
-        $leaveType = LeaveType::findOrFail($leaveTypeId);
+        $totalDays = $this->calculateRequestedDays($start, $end, $employee, $dayPortion);
+        if ($totalDays <= 0) {
+            throw ValidationException::withMessages([
+                'days' => ['No working days found in the selected date range (rest days and holidays are excluded).'],
+            ]);
+        }
+
+        LeaveType::findOrFail($leaveTypeId);
 
         $balance = LeaveBalance::firstOrCreate(
             [
@@ -123,8 +169,8 @@ class LeaveService
             ]);
         }
 
-        return DB::transaction(function () use ($employee, $leaveTypeId, $start, $end, $totalDays, $reason, $balance) {
-            $leaveRequest = LeaveRequest::create([
+        return DB::transaction(function () use ($employee, $leaveTypeId, $start, $end, $totalDays, $reason, $dayPortion, $balance) {
+            $payload = [
                 'employee_id' => $employee->id,
                 'leave_type_id' => $leaveTypeId,
                 'start_date' => $start->toDateString(),
@@ -132,7 +178,13 @@ class LeaveService
                 'total_days' => $totalDays,
                 'reason' => $reason,
                 'status' => 'pending',
-            ]);
+            ];
+
+            if (Schema::hasColumn('leave_requests', 'day_portion')) {
+                $payload['day_portion'] = $dayPortion;
+            }
+
+            $leaveRequest = LeaveRequest::create($payload);
 
             $balance->increment('pending', $totalDays);
 
@@ -150,23 +202,25 @@ class LeaveService
             (int) $data['leave_type_id'],
             $data['start_date'],
             $data['end_date'],
-            $data['reason'] ?? null
+            $data['reason'] ?? null,
+            $data['day_portion'] ?? 'full_day'
         );
     }
 
     /**
      * Helper to approve request by user id or user instance.
      */
-    public function approveRequest(LeaveRequest $request, int|User|null $approver = null): LeaveRequest
+    public function approveRequest(LeaveRequest $request, int|User|null $approver = null, ?string $remarks = null): LeaveRequest
     {
         $user = is_numeric($approver) ? User::find($approver) : $approver;
-        return $this->approveLeaveRequest($request, $user);
+
+        return $this->approveLeaveRequest($request, $user, $remarks);
     }
 
     /**
      * Approve a pending leave request.
      */
-    public function approveLeaveRequest(LeaveRequest $request, ?User $approver = null): LeaveRequest
+    public function approveLeaveRequest(LeaveRequest $request, ?User $approver = null, ?string $remarks = null): LeaveRequest
     {
         if ($request->status !== 'pending') {
             throw ValidationException::withMessages([
@@ -174,7 +228,17 @@ class LeaveService
             ]);
         }
 
-        return DB::transaction(function () use ($request, $approver) {
+        $employee = $request->employee ?? Employee::find($request->employee_id);
+        $start = Carbon::parse($request->start_date)->startOfDay();
+        $end = Carbon::parse($request->end_date)->startOfDay();
+        if ($employee) {
+            $attendanceService = app(AttendanceProcessingService::class);
+            foreach (CarbonPeriod::create($start, $end) as $date) {
+                $attendanceService->assertDateNotLockedForEmployee($employee, $date->format('Y-m-d'));
+            }
+        }
+
+        return DB::transaction(function () use ($request, $approver, $remarks) {
             $year = Carbon::parse($request->start_date)->year;
             $balance = LeaveBalance::where('employee_id', $request->employee_id)
                 ->where('leave_type_id', $request->leave_type_id)
@@ -193,22 +257,56 @@ class LeaveService
                 'approved_at' => now(),
             ]);
 
-            // Update attendance records for the requested date range
-            $period = CarbonPeriod::create(Carbon::parse($request->start_date), Carbon::parse($request->end_date));
+            $employee = $request->employee ?? Employee::find($request->employee_id);
+            $start = Carbon::parse($request->start_date)->startOfDay();
+            $end = Carbon::parse($request->end_date)->startOfDay();
+
+            $assignments = $employee
+                ? $employee->shiftAssignments()
+                    ->whereDate('effective_from', '<=', $end->toDateString())
+                    ->where(function ($q) use ($start) {
+                        $q->whereNull('effective_to')
+                            ->orWhereDate('effective_to', '>=', $start->toDateString());
+                    })
+                    ->orderBy('effective_from', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->get()
+                : collect();
+
+            $attendanceService = app(AttendanceProcessingService::class);
+            $dayPortion = $request->day_portion ?? 'full_day';
+            $isHalfDay = in_array($dayPortion, ['first_half', 'second_half'], true);
+
+            $leaveLabel = 'Approved leave: '.($request->leaveType?->name ?? 'Leave');
+            if ($isHalfDay) {
+                $leaveLabel .= " ({$dayPortion})";
+            }
+            if ($remarks && trim($remarks) !== '') {
+                $leaveLabel .= ' — '.trim($remarks);
+            }
+
+            // Update attendance records for the requested working date range
+            $period = CarbonPeriod::create($start, $end);
             foreach ($period as $date) {
-                if (!$date->isWeekend()) {
-                    AttendanceRecord::updateOrCreate(
-                        [
-                            'employee_id' => $request->employee_id,
-                            'date' => $date->format('Y-m-d'),
-                        ],
-                        [
-                            'status' => 'on_leave',
-                            'remarks' => 'Approved leave: ' . ($request->leaveType?->name ?? 'Leave'),
-                            'source' => 'auto',
-                        ]
-                    );
+                $isRestDay = $employee
+                    ? $employee->isRestDay($date, $assignments)
+                    : $date->isWeekend();
+
+                if ($isRestDay || $attendanceService->isHoliday($date, $employee)) {
+                    continue;
                 }
+
+                AttendanceRecord::updateOrCreate(
+                    [
+                        'employee_id' => $request->employee_id,
+                        'date' => $date->format('Y-m-d'),
+                    ],
+                    [
+                        'status' => $isHalfDay ? 'half_day' : 'on_leave',
+                        'remarks' => $leaveLabel,
+                        'source' => 'auto',
+                    ]
+                );
             }
 
             return $request->fresh();
@@ -259,7 +357,7 @@ class LeaveService
 
         foreach ($balances as $balance) {
             $leaveType = $balance->leaveType;
-            if (!$leaveType || !$leaveType->is_carry_forward) {
+            if (! $leaveType || ! $leaveType->is_carry_forward) {
                 continue;
             }
 
@@ -290,10 +388,20 @@ class LeaveService
         ?User $user = null,
         ?string $reason = null
     ): LeaveRequest {
-        if (!in_array($request->status, ['pending', 'approved'])) {
+        if (! in_array($request->status, ['pending', 'approved'])) {
             throw ValidationException::withMessages([
                 'status' => ["Cannot cancel leave request with status '{$request->status}'."],
             ]);
+        }
+
+        if ($request->status === 'approved') {
+            $employee = $request->employee ?? Employee::find($request->employee_id);
+            if ($employee) {
+                $attendanceService = app(AttendanceProcessingService::class);
+                foreach (CarbonPeriod::create(Carbon::parse($request->start_date), Carbon::parse($request->end_date)) as $date) {
+                    $attendanceService->assertDateNotLockedForEmployee($employee, $date->format('Y-m-d'));
+                }
+            }
         }
 
         return DB::transaction(function () use ($request, $user, $reason) {
@@ -318,7 +426,7 @@ class LeaveService
             }
 
             // 2. Update LeaveRequest status
-            $cancellationReason = !empty(trim((string) ($reason ?? ''))) ? trim((string) $reason) : 'Cancelled by user';
+            $cancellationReason = ! empty(trim((string) ($reason ?? ''))) ? trim((string) $reason) : 'Cancelled by user';
             $request->update([
                 'status' => 'cancelled',
                 'cancellation_reason' => $cancellationReason,
@@ -338,9 +446,6 @@ class LeaveService
                     $attendanceService = app(AttendanceProcessingService::class);
 
                     foreach ($period as $date) {
-                        if ($date->isWeekend()) {
-                            continue;
-                        }
                         $dateStr = $date->format('Y-m-d');
                         $isFuture = $date->copy()->startOfDay()->isFuture();
                         $record = AttendanceRecord::where('employee_id', $employee->id)->whereDate('date', $dateStr)->first();
@@ -348,12 +453,12 @@ class LeaveService
                             ->whereBetween('punch_time', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])
                             ->exists();
 
-                        if ($isFuture && !$hasPunches) {
-                            if ($record && $record->status === 'on_leave') {
+                        if ($isFuture && ! $hasPunches) {
+                            if ($record && in_array($record->status, ['on_leave', 'half_day'], true)) {
                                 $record->delete();
                             }
                         } else {
-                            if ($record && $record->status === 'on_leave') {
+                            if ($record && in_array($record->status, ['on_leave', 'half_day'], true)) {
                                 $record->update(['remarks' => null]);
                             }
                             $attendanceService->processDay($employee, $dateStr);

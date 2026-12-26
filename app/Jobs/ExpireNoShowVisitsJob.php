@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Events\VisitorSyncUpdated;
 use App\Models\Visit;
+use App\Services\NotificationService;
 use App\Services\VisitorSyncService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -21,7 +23,8 @@ class ExpireNoShowVisitsJob implements ShouldQueue
         $visitorSyncService = $visitorSyncService ?? app(VisitorSyncService::class);
         $startOfToday = Carbon::today()->startOfDay();
 
-        $abandonedVisits = Visit::where('status', 'expected')
+        $abandonedVisits = Visit::with('visitor')
+            ->where('status', 'expected')
             ->whereNotNull('expected_arrival')
             ->where('expected_arrival', '<', $startOfToday)
             ->get();
@@ -39,8 +42,28 @@ class ExpireNoShowVisitsJob implements ShouldQueue
             $visit->update([
                 'status' => 'no_show',
             ]);
+
+            $freshVisit = $visit->fresh(['visitor']);
+            $visitorName = $freshVisit->visitor?->name ?: "Visitor #{$visit->id}";
+
+            NotificationService::notifyRoles(
+                ['super-admin', 'admin', 'receptionist'],
+                'Scheduled Visit Marked No-Show',
+                "{$visitorName} did not arrive for their scheduled visit and was marked no_show.",
+                'info',
+                'visitor',
+                '#visitors',
+                ['visit_id' => $visit->id, 'visitor_id' => $visit->visitor_id]
+            );
+
+            try {
+                broadcast(new VisitorSyncUpdated($freshVisit));
+            } catch (\Throwable $e) {
+                Log::warning("ExpireNoShowVisitsJob: Failed to broadcast VisitorSyncUpdated for visit #{$visit->id}: " . $e->getMessage());
+            }
         }
 
+        VisitorSyncService::invalidateStatsCache();
         Log::info("ExpireNoShowVisitsJob: Expired {$abandonedVisits->count()} abandoned visits to no_show status.");
     }
 }

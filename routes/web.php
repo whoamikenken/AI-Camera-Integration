@@ -42,4 +42,10 @@ Route::middleware(['throttle:60,1'])->group(function () {
     Route::post('/Subscribe/heartbeat', [\App\Http\Controllers\HttpWebhookController::class, 'handleHeartbeat']);
     Route::post('/Subscribe/Verify', [\App\Http\Controllers\HttpWebhookController::class, 'handleVerify']);
     Route::post('/Subscribe/Snap', [\App\Http\Controllers\HttpWebhookController::class, 'handleSnap']);
+    Route::post('/Subscribe/Alert', [\App\Http\Controllers\HttpWebhookController::class, 'handleAlert']);
+    Route::post('/Subscribe/PushVideo', [\App\Http\Controllers\HttpWebhookController::class, 'handlePushVideo']);
 });
+
+// WAN HTTP Reverse Polling v1.01 Heartbeat Endpoint
+Route::post('/crane/heartbeat/{deviceId}', [\App\Http\Controllers\WanReversePollingController::class, 'heartbeat'])
+    ->middleware('throttle:120,1');

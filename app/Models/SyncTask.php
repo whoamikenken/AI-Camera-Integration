@@ -17,11 +17,13 @@ class SyncTask extends Model
         'status',
         'attempts',
         'error_message',
+        'payload',
     ];
 
     protected $casts = [
         'personnel_id' => 'integer',
         'attempts' => 'integer',
+        'payload' => 'array',
     ];
 
     public function device(): BelongsTo

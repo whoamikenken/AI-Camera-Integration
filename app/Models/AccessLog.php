@@ -15,6 +15,8 @@ class AccessLog extends Model
 
     protected $fillable = [
         'device_id',
+        'visitor_id',
+        'visit_id',
         'person_id',
         'customize_id',
         'person_uuid',
@@ -32,6 +34,8 @@ class AccessLog extends Model
     ];
 
     protected $casts = [
+        'visitor_id' => 'integer',
+        'visit_id' => 'integer',
         'person_id' => 'integer',
         'customize_id' => 'integer',
         'verify_status' => 'integer',
@@ -52,6 +56,16 @@ class AccessLog extends Model
     public function personnel(): BelongsTo
     {
         return $this->belongsTo(Personnel::class, 'customize_id', 'customize_id');
+    }
+
+    public function visitor(): BelongsTo
+    {
+        return $this->belongsTo(Visitor::class);
+    }
+
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class);
     }
 
     public function getSnapPicUrlAttribute($value): ?string

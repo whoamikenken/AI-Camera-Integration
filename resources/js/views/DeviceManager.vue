@@ -1,10 +1,10 @@
 <template>
   <div class="space-y-6">
     <!-- Top Header & Device Enrollment -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white border border-slate-200/80 p-4 rounded-xl shadow-xs">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl shadow-xs">
       <div>
-        <h2 class="text-lg font-bold text-slate-900">Camera &amp; Edge Device Fleet</h2>
-        <p class="text-xs text-slate-500">Configure edge AI cameras, dispatch MQTT parameters, trigger remote reboots, and monitor device heartbeats</p>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Camera &amp; Edge Device Fleet</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Configure edge AI cameras, dispatch MQTT parameters, trigger remote reboots, and monitor device heartbeats</p>
       </div>
 
       <div class="flex items-center gap-3">
@@ -16,7 +16,7 @@
         </button>
         <button 
           @click="openBackfillModal(null)"
-          class="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg border border-indigo-200 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
+          class="px-4 py-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
         >
           <span>📥</span> Historical Backfill
         </button>
@@ -24,20 +24,20 @@
     </div>
 
     <!-- Master Selection & Fleet Summary Bar -->
-    <div class="bg-white border border-slate-200 p-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
           <input 
             type="checkbox"
             :checked="isAllSelected"
             :indeterminate.prop="isIndeterminate"
             @change="toggleSelectAll"
             aria-label="Select all cameras in fleet"
-            class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
+            class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
           />
           <span>Select All ({{ store.devices.length }} Cameras)</span>
         </label>
-        <span v-if="selectedCount > 0" class="text-xs text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 font-mono">
+        <span v-if="selectedCount > 0" class="text-xs text-indigo-600 dark:text-indigo-300 font-bold bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-500/30 font-mono">
           {{ selectedCount }} selected
         </span>
       </div>
@@ -46,7 +46,7 @@
         <button
           v-if="selectedCount > 0"
           @click="clearDeviceSelection"
-          class="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer"
+          class="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 underline cursor-pointer"
           aria-label="Clear device selection"
         >
           Clear selection
@@ -60,7 +60,7 @@
         v-if="selectedCount > 0"
         role="region"
         aria-label="Fleet batch actions toolbar"
-        class="sticky top-4 z-40 bg-slate-900 text-white p-3.5 rounded-2xl shadow-xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3"
+        class="sticky top-4 z-40 bg-slate-900 dark:bg-slate-800 text-white p-3.5 rounded-2xl shadow-xl border border-slate-800 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3"
       >
         <div class="flex items-center gap-3">
           <div class="flex items-center gap-2">
@@ -71,7 +71,7 @@
               {{ selectedCount === 1 ? '1 camera selected' : `${selectedCount} cameras selected` }}
             </span>
           </div>
-          <span class="text-slate-600 text-xs hidden sm:inline">|</span>
+          <span class="text-slate-600 dark:text-slate-500 text-xs hidden sm:inline">|</span>
           <span class="text-[11px] text-slate-400 hidden sm:inline">Fleet Operations</span>
         </div>
 
@@ -101,7 +101,7 @@
           <!-- Clear Selection -->
           <button 
             @click="clearDeviceSelection"
-            class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+            class="px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-slate-300 dark:text-slate-200 border border-transparent dark:border-slate-600 text-xs font-medium rounded-lg transition-colors cursor-pointer"
             aria-label="Clear device selection"
           >
             ✕ Clear
@@ -115,8 +115,8 @@
       <div 
         v-for="device in store.devices" 
         :key="device.id"
-        class="bg-white border rounded-2xl p-5 space-y-4 shadow-xs hover:shadow-md transition-all"
-        :class="device.is_online ? 'border-emerald-200/80' : 'border-slate-200'"
+        class="bg-white dark:bg-slate-900 border rounded-2xl p-5 space-y-4 shadow-xs hover:shadow-md transition-all"
+        :class="device.is_online ? 'border-emerald-200/80 dark:border-emerald-500/30' : 'border-slate-200 dark:border-slate-800'"
       >
         <!-- Card Header -->
         <div class="flex items-start justify-between">
@@ -127,17 +127,17 @@
                 :checked="selectedDeviceIds.includes(device.id)"
                 @change="toggleDeviceSelect(device.id)"
                 :aria-label="`Select camera ${device.name}`"
-                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
+                class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
               />
-              <span class="inline-block w-2.5 h-2.5 rounded-full" :class="device.is_online ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-400'"></span>
-              <h3 class="font-bold text-slate-900 text-base">{{ device.name }}</h3>
+              <span class="inline-block w-2.5 h-2.5 rounded-full" :class="device.is_online ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-400 dark:bg-slate-600'"></span>
+              <h3 class="font-bold text-slate-900 dark:text-slate-100 text-base">{{ device.name }}</h3>
             </div>
-            <div class="text-xs text-slate-500 font-mono mt-0.5">ID: {{ device.device_id }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">ID: {{ device.device_id }}</div>
           </div>
           <div class="flex items-center gap-2">
             <span 
               class="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full"
-              :class="device.is_online ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'"
+              :class="device.is_online ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'"
             >
               {{ device.is_online ? 'Online' : 'Offline' }}
             </span>
@@ -145,7 +145,7 @@
               <button 
                 @click="openEditModal(device)" 
                 :aria-label="`Edit camera and configuration for ${device.name}`"
-                class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500" 
+                class="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500" 
                 title="Edit Camera & Configuration"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -156,7 +156,7 @@
                 @click="deleteDevice(device)" 
                 :disabled="deletingId === device.id"
                 :aria-label="`Delete camera ${device.name}`"
-                class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors disabled:opacity-50 cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500" 
+                class="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded transition-colors disabled:opacity-50 cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500" 
                 title="Delete Camera"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -171,35 +171,35 @@
         </div>
 
         <!-- Streaming & Network Info -->
-        <div class="bg-slate-50 rounded-xl p-3 text-xs space-y-1.5 font-mono text-slate-700 border border-slate-200">
+        <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 text-xs space-y-1.5 font-mono text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
           <div class="flex justify-between items-center">
-            <span class="text-slate-500 font-sans">Stream Endpoint:</span>
-            <span class="text-indigo-600 font-semibold flex items-center gap-1.5 truncate max-w-[200px]" :title="formatDeviceEndpoint(device)">
-              <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span class="text-slate-500 dark:text-slate-400 font-sans">Stream Endpoint:</span>
+            <span class="text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5 truncate max-w-[200px]" :title="formatDeviceEndpoint(device)">
+              <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
                 WSS / HTTPS
               </span>
               <span class="truncate">{{ formatDeviceEndpoint(device) }}</span>
             </span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500 font-sans">MQTT Topic:</span>
-            <span class="text-amber-700 font-semibold truncate max-w-[170px]">{{ device.mqtt_topic || `mqtt/face/${device.device_id}` }}</span>
+            <span class="text-slate-500 dark:text-slate-400 font-sans">MQTT Topic:</span>
+            <span class="text-amber-700 dark:text-amber-400 font-semibold truncate max-w-[170px]">{{ device.mqtt_topic || `mqtt/face/${device.device_id}` }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500 font-sans">Last Heartbeat:</span>
+            <span class="text-slate-500 dark:text-slate-400 font-sans">Last Heartbeat:</span>
             <span class="font-semibold">{{ formatHeartbeat(device.last_heartbeat_at) }}</span>
           </div>
         </div>
 
         <!-- Telemetry Counts -->
         <div class="grid grid-cols-2 gap-2 text-center text-xs">
-          <div class="bg-slate-50 rounded-lg p-2 border border-slate-200">
-            <div class="text-slate-500 text-[11px] font-medium">Verifications</div>
-            <div class="font-bold text-slate-900 text-sm mt-0.5">{{ device.access_logs_count || 0 }}</div>
+          <div class="bg-slate-50 dark:bg-slate-800/70 rounded-lg p-2 border border-slate-200 dark:border-slate-700">
+            <div class="text-slate-500 dark:text-slate-400 text-[11px] font-medium">Verifications</div>
+            <div class="font-bold text-slate-900 dark:text-slate-100 text-sm mt-0.5">{{ device.access_logs_count || 0 }}</div>
           </div>
-          <div class="bg-slate-50 rounded-lg p-2 border border-slate-200">
-            <div class="text-slate-500 text-[11px] font-medium">Strangers</div>
-            <div class="font-bold text-amber-700 text-sm mt-0.5">{{ device.stranger_snaps_count || 0 }}</div>
+          <div class="bg-slate-50 dark:bg-slate-800/70 rounded-lg p-2 border border-slate-200 dark:border-slate-700">
+            <div class="text-slate-500 dark:text-slate-400 text-[11px] font-medium">Strangers</div>
+            <div class="font-bold text-amber-700 dark:text-amber-400 text-sm mt-0.5">{{ device.stranger_snaps_count || 0 }}</div>
           </div>
         </div>
 
@@ -207,21 +207,21 @@
         <button 
           @click="openPreview(device)"
           :aria-label="`Open live camera preview for ${device.name}`"
-          class="w-full py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-xl border border-indigo-200 flex items-center justify-center space-x-2 transition-all shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="w-full py-2 px-3 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-xl border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center space-x-2 transition-all shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
-          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
           </svg>
           <span>🎥 Live Camera Preview</span>
         </button>
 
         <!-- Secondary Actions -->
-        <div class="flex flex-wrap sm:grid sm:grid-cols-5 gap-1.5 pt-2 border-t border-slate-100">
+        <div class="flex flex-wrap sm:grid sm:grid-cols-5 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button 
             @click="testConnection(device)" 
             :disabled="testingId === device.id"
             :aria-label="`Check status for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             title="Check camera status via MQTT Protocol"
           >
             {{ testingId === device.id ? '...' : '🔍 Check' }}
@@ -230,7 +230,7 @@
             @click="importPersonnelFromCamera(device)"
             :disabled="importingId === device.id"
             :aria-label="`Import personnel library from ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-500/30 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
             title="Import Personnel & Face Library from Camera"
           >
             {{ importingId === device.id ? 'Importing...' : '📥 Import' }}
@@ -238,7 +238,7 @@
           <button 
             @click="auditCameraFaces(device)"
             :aria-label="`Audit face synchronization for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             title="Audit Face Synchronization"
           >
             👥 Audit
@@ -246,7 +246,7 @@
           <button 
             @click="openBackfillModal(device)"
             :aria-label="`Backfill historical logs for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg border border-amber-200 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-500/30 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
             title="Backfill Historical Logs"
           >
             📥 Backfill
@@ -254,7 +254,7 @@
           <button 
             @click="openEditModal(device)"
             :aria-label="`Configure settings for ${device.name}`"
-            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg border border-indigo-200 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="min-h-[44px] min-w-[44px] flex-1 sm:flex-initial py-2 px-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer text-center flex items-center justify-center shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
             title="Configure Device"
           >
             ⚙️ Config
@@ -264,10 +264,10 @@
     </div>
 
     <!-- Empty State -->
-    <div v-if="store.devices.length === 0" class="bg-white border border-dashed border-slate-300 rounded-2xl p-16 text-center text-slate-500 shadow-xs">
+    <div v-if="store.devices.length === 0" class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-16 text-center text-slate-500 dark:text-slate-400 shadow-xs">
       <div class="text-4xl mb-3">📡</div>
-      <div class="text-slate-900 font-semibold text-base">No Cameras Registered Yet</div>
-      <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Camera devices connecting over MQTT or HTTP are automatically registered when they transmit a heartbeat, online status, or vision telemetry packet, or you can register one manually.</p>
+      <div class="text-slate-900 dark:text-slate-100 font-semibold text-base">No Cameras Registered Yet</div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">Camera devices connecting over MQTT or HTTP are automatically registered when they transmit a heartbeat, online status, or vision telemetry packet, or you can register one manually.</p>
       <button 
         @click="openCreateModal()"
         class="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
@@ -283,32 +283,32 @@
       aria-modal="true"
       aria-labelledby="device-modal-title"
       @keydown.escape="deviceModal.show = false"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" 
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm" 
       @click.self="deviceModal.show = false"
     >
-      <div class="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full p-6 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full p-6 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none">
         <!-- Modal Header -->
-        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div>
-            <h3 id="device-modal-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <h3 id="device-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
               <span>{{ deviceModal.isEdit ? '⚙️ Camera Configuration & Parameters' : '➕ Register AI Camera Device' }}</span>
-              <span v-if="deviceModal.isEdit" class="text-xs px-2 py-0.5 rounded font-mono bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+              <span v-if="deviceModal.isEdit" class="text-xs px-2 py-0.5 rounded font-mono bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-semibold">
                 ID: {{ deviceForm.device_id }}
               </span>
             </h3>
-            <p class="text-xs text-slate-500 mt-0.5">
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {{ deviceModal.isEdit ? `Manage HTTP endpoints, MQTT telemetry streams, clock sync, and maintenance for ${deviceForm.name}` : 'Enter camera network coordinates and authentication' }}
             </p>
           </div>
           <button 
             @click="deviceModal.show = false" 
             aria-label="Close configuration modal"
-            class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xl font-bold cursor-pointer p-1 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >&times;</button>
         </div>
 
         <!-- Navigation Tabs (When Editing) -->
-        <div v-if="deviceModal.isEdit" role="tablist" aria-label="Camera configuration categories" class="flex items-center gap-1 border-b border-slate-200 overflow-x-auto pb-1">
+        <div v-if="deviceModal.isEdit" role="tablist" aria-label="Camera configuration categories" class="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto pb-1">
           <button 
             role="tab"
             id="tab-general"
@@ -317,7 +317,7 @@
             type="button"
             @click="modalTab = 'general'"
             class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="modalTab === 'general' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+            :class="modalTab === 'general' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'"
           >
             🔌 General &amp; Network
           </button>
@@ -329,7 +329,7 @@
             type="button"
             @click="modalTab = 'mqtt'"
             class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="modalTab === 'mqtt' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+            :class="modalTab === 'mqtt' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'"
           >
             📡 MQTT Protocol
           </button>
@@ -341,7 +341,7 @@
             type="button"
             @click="modalTab = 'time'"
             class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="modalTab === 'time' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+            :class="modalTab === 'time' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'"
           >
             🕒 Time &amp; Clock
           </button>
@@ -353,7 +353,7 @@
             type="button"
             @click="modalTab = 'resend'"
             class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="modalTab === 'resend' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+            :class="modalTab === 'resend' ? 'bg-indigo-600 text-white font-semibold shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'"
           >
             📥 Log Backfill
           </button>
@@ -365,7 +365,7 @@
             type="button"
             @click="modalTab = 'maintenance'"
             class="px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
-            :class="modalTab === 'maintenance' ? 'bg-rose-50 text-rose-700 border border-rose-200 font-semibold shadow-xs' : 'text-slate-600 hover:text-rose-600 hover:bg-slate-100'"
+            :class="modalTab === 'maintenance' ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 font-semibold shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
           >
             🛠️ Maintenance
           </button>
@@ -381,12 +381,12 @@
           class="space-y-4"
         >
           <!-- Live Stream / Preview Endpoint Field -->
-          <div class="bg-indigo-50/70 border border-indigo-200 p-4 rounded-xl space-y-2.5">
-            <div class="flex items-center justify-between">
-              <label for="device_endpoint" class="block text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+          <div class="bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 p-4 rounded-xl space-y-2.5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <label for="device_endpoint" class="block text-xs font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
                 <span>🎥 Camera Preview &amp; Stream Endpoint *</span>
               </label>
-              <span class="text-[10px] bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full font-semibold">Live WebSocket Feed (WSS / WS)</span>
+              <span class="text-[10px] bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 rounded-full font-semibold">Live WebSocket Feed (WSS / WS)</span>
             </div>
             <div class="flex items-center gap-2">
               <input 
@@ -394,19 +394,19 @@
                 v-model="deviceForm.endpoint" 
                 type="text" 
                 placeholder="e.g. ai-camera.philyra.cloud or wss://ai-camera.philyra.cloud/" 
-                class="flex-1 bg-white border border-indigo-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 shadow-xs"
+                class="flex-1 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/40 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 shadow-xs"
               />
             </div>
-            <p class="text-[11px] text-indigo-800">
+            <p class="text-[11px] text-indigo-800 dark:text-indigo-300">
               Direct streaming endpoint used by the browser preview player (<code class="font-mono font-semibold">wss://ai-camera.philyra.cloud/</code>). Edge cameras connect over WAN directly to the MQTT broker.
             </p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="device_serial" class="block text-xs font-medium text-slate-700 mb-1 flex items-center justify-between">
+              <label for="device_serial" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
                 <span>Device ID / Serial *</span>
-                <span v-if="deviceModal.isEdit" class="text-[10px] text-amber-700 font-mono font-semibold">🔒 Hardware ID</span>
+                <span v-if="deviceModal.isEdit" class="text-[10px] text-amber-700 dark:text-amber-400 font-mono font-semibold">🔒 Hardware ID</span>
               </label>
               <input 
                 id="device_serial"
@@ -417,44 +417,44 @@
                 type="text" 
                 placeholder="Auto-detected or enter e.g. 1026230" 
                 class="w-full border rounded-lg px-3 py-2 text-xs font-mono transition-colors shadow-xs"
-                :class="deviceModal.isEdit ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed select-none' : 'bg-white border-slate-200 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500'" 
+                :class="deviceModal.isEdit ? 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed select-none' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500'" 
               />
             </div>
             <div>
-              <label for="device_name" class="block text-xs font-medium text-slate-700 mb-1">Friendly Display Name *</label>
-              <input id="device_name" v-model="deviceForm.name" required type="text" placeholder="e.g. Main Entrance Gate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="device_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Friendly Display Name *</label>
+              <input id="device_name" v-model="deviceForm.name" required type="text" placeholder="e.g. Main Entrance Gate" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="device_username" class="block text-xs font-medium text-slate-700 mb-1">HTTP Basic Auth Username</label>
-              <input id="device_username" v-model="deviceForm.username" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="device_username" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">HTTP Basic Auth Username</label>
+              <input id="device_username" v-model="deviceForm.username" type="text" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
             <div>
-              <label for="device_password" class="block text-xs font-medium text-slate-700 mb-1">HTTP Basic Auth Password</label>
-              <input id="device_password" v-model="deviceForm.password" type="password" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <label for="device_password" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">HTTP Basic Auth Password</label>
+              <input id="device_password" v-model="deviceForm.password" type="password" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
           </div>
 
           <div class="flex items-center gap-2 pt-2">
-            <input type="checkbox" id="device_active" v-model="deviceForm.is_active" class="rounded border-slate-300 text-indigo-600 focus:ring-0 cursor-pointer" />
-            <label for="device_active" class="text-xs text-slate-700 cursor-pointer font-medium">Enable active telemetry synchronization &amp; face provisioning for this camera</label>
+            <input type="checkbox" id="device_active" v-model="deviceForm.is_active" class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-0 cursor-pointer" />
+            <label for="device_active" class="text-xs text-slate-700 dark:text-slate-300 cursor-pointer font-medium">Enable active telemetry synchronization &amp; face provisioning for this camera</label>
           </div>
 
-          <div class="flex items-center justify-between pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
             <button 
               v-if="deviceModal.isEdit" 
               type="button" 
               @click="testConnection({ id: deviceModal.id, name: deviceForm.name, ip_address: deviceForm.endpoint, username: deviceForm.username, password: deviceForm.password })" 
-              class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 transition-colors flex items-center gap-1.5 cursor-pointer"
+              class="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <span>🔍</span> Check Connection
             </button>
             <div v-else></div>
 
             <div class="flex items-center gap-3">
-              <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 cursor-pointer">Cancel</button>
+              <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer">Cancel</button>
               <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer">
                 {{ deviceModal.isEdit ? 'Save Device Changes' : 'Register Camera' }}
               </button>
@@ -470,7 +470,7 @@
           aria-labelledby="tab-mqtt"
           class="space-y-4"
         >
-          <div class="bg-indigo-50 border border-indigo-200 p-3.5 rounded-xl text-xs text-indigo-800 flex items-start gap-2.5">
+          <div class="bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 p-3.5 rounded-xl text-xs text-indigo-800 dark:text-indigo-200 flex items-start gap-2.5">
             <span class="text-base" aria-hidden="true">ℹ️</span>
             <div>
               Configure how the camera publishes real-time verification logs (<code class="font-mono font-semibold">VerifyPush</code>) and stranger detection snaps (<code class="font-mono font-semibold">StrSnapPush</code>) to your MQTT broker via <code class="font-mono font-semibold">/action/SetMQTTParam</code>.
@@ -479,49 +479,49 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="sm:col-span-2">
-              <label for="mqtt_addr" class="block text-xs font-medium text-slate-700 mb-1">MQTT Broker Host/IP *</label>
-              <input id="mqtt_addr" v-model="mqttForm.MQAddr" type="text" placeholder="192.168.1.50" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <label for="mqtt_addr" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Broker Host/IP *</label>
+              <input id="mqtt_addr" v-model="mqttForm.MQAddr" type="text" placeholder="192.168.1.50" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
             </div>
             <div>
-              <label for="mqtt_port" class="block text-xs font-medium text-slate-700 mb-1">MQTT Port *</label>
-              <input id="mqtt_port" v-model.number="mqttForm.MQPort" type="number" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label for="mqtt_topic" class="block text-xs font-medium text-slate-700 mb-1">MQTT Telemetry Topic</label>
-              <input id="mqtt_topic" v-model="mqttForm.MQTopic" type="text" placeholder="mqtt/face/{DeviceID}" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
-            </div>
-            <div>
-              <label for="mqtt_cloud_id" class="block text-xs font-medium text-slate-700 mb-1">Cloud Device ID (MQCloudID)</label>
-              <input id="mqtt_cloud_id" v-model="mqttForm.MQCloudID" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <label for="mqtt_port" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Port *</label>
+              <input id="mqtt_port" v-model.number="mqttForm.MQPort" type="number" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="mqtt_user" class="block text-xs font-medium text-slate-700 mb-1">MQTT Username (Optional)</label>
-              <input id="mqtt_user" v-model="mqttForm.MQUser" type="text" placeholder="Leave blank if unauthenticated" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <label for="mqtt_topic" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Telemetry Topic</label>
+              <input id="mqtt_topic" v-model="mqttForm.MQTopic" type="text" placeholder="mqtt/face/{DeviceID}" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
             </div>
             <div>
-              <label for="mqtt_pwd" class="block text-xs font-medium text-slate-700 mb-1">MQTT Password (Optional)</label>
-              <input id="mqtt_pwd" v-model="mqttForm.MQPwd" type="password" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <label for="mqtt_cloud_id" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Cloud Device ID (MQCloudID)</label>
+              <input id="mqtt_cloud_id" v-model="mqttForm.MQCloudID" type="text" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="mqtt_record_type" class="block text-xs font-medium text-slate-700 mb-1">Recognition Upload Mode (RecordUploadType)</label>
-              <select id="mqtt_record_type" v-model.number="mqttForm.RecordUploadType" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 shadow-xs cursor-pointer">
+              <label for="mqtt_user" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Username (Optional)</label>
+              <input id="mqtt_user" v-model="mqttForm.MQUser" type="text" placeholder="Leave blank if unauthenticated" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="mqtt_pwd" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Password (Optional)</label>
+              <input id="mqtt_pwd" v-model="mqttForm.MQPwd" type="password" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="mqtt_record_type" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Recognition Upload Mode (RecordUploadType)</label>
+              <select id="mqtt_record_type" v-model.number="mqttForm.RecordUploadType" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 shadow-xs cursor-pointer">
                 <option :value="1">1: Upload with Captured Picture (Recommended)</option>
                 <option :value="2">2: Upload Metadata Only (No Picture)</option>
                 <option :value="0">0: Disabled (Do not upload records)</option>
               </select>
             </div>
             <div>
-              <label for="mqtt_stranger_type" class="block text-xs font-medium text-slate-700 mb-1">Stranger Snap Upload Mode (StrangerUploadType)</label>
-              <select id="mqtt_stranger_type" v-model.number="mqttForm.StrangerUploadType" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 shadow-xs cursor-pointer">
+              <label for="mqtt_stranger_type" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Stranger Snap Upload Mode (StrangerUploadType)</label>
+              <select id="mqtt_stranger_type" v-model.number="mqttForm.StrangerUploadType" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 shadow-xs cursor-pointer">
                 <option :value="0">0: Upload Stranger Snapshot (Recommended)</option>
                 <option :value="2">2: Upload Stranger Metadata Only</option>
                 <option :value="1">1: Disabled (Do not upload strangers)</option>
@@ -531,30 +531,30 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="mqtt_keep_alive" class="block text-xs font-medium text-slate-700 mb-1">Keep-Alive Interval (Seconds)</label>
-              <input id="mqtt_keep_alive" v-model.number="mqttForm.KeepAliveInterval" type="number" min="10" max="300" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs" />
+              <label for="mqtt_keep_alive" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Keep-Alive Interval (Seconds)</label>
+              <input id="mqtt_keep_alive" v-model.number="mqttForm.KeepAliveInterval" type="number" min="10" max="300" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs" />
             </div>
             <div>
-              <label for="mqtt_resume_breakpoint" class="block text-xs font-medium text-slate-700 mb-1">Breakpoint Resume / ACK Mechanism</label>
-              <select id="mqtt_resume_breakpoint" v-model.number="mqttForm.ResumefromBreakpoint" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 shadow-xs cursor-pointer">
+              <label for="mqtt_resume_breakpoint" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Breakpoint Resume / ACK Mechanism</label>
+              <select id="mqtt_resume_breakpoint" v-model.number="mqttForm.ResumefromBreakpoint" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 shadow-xs cursor-pointer">
                 <option :value="1">1: Enabled (Reliable Transmission with PushAck)</option>
                 <option :value="0">0: Disabled (Standard QoS 0 Fire &amp; Forget)</option>
               </select>
             </div>
           </div>
 
-          <div class="flex items-center justify-between pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
             <button 
               type="button" 
               @click="fetchCurrentCameraMqtt(false)"
               :disabled="fetchingMqtt"
-              class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              class="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <span>📥</span> {{ fetchingMqtt ? 'Querying Camera...' : 'Fetch From Camera' }}
             </button>
 
             <div class="flex items-center gap-3">
-              <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 cursor-pointer">Close</button>
+              <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer">Close</button>
               <button 
                 type="button" 
                 @click="pushMqttParamsToCamera" 
@@ -575,24 +575,24 @@
           aria-labelledby="tab-time"
           class="space-y-4"
         >
-          <div class="bg-indigo-50 border border-indigo-200 p-3.5 rounded-xl text-xs text-indigo-800">
-            Synchronize the camera hardware clock with the central server timezone (<strong class="text-indigo-900">Asia/Manila (UTC+8)</strong>) via <code class="font-mono font-semibold">/action/SetSysTime</code> to ensure verification timestamps match accurately.
+          <div class="bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 p-3.5 rounded-xl text-xs text-indigo-800 dark:text-indigo-200">
+            Synchronize the camera hardware clock with the central server timezone (<strong class="text-indigo-900 dark:text-indigo-100">Asia/Manila (UTC+8)</strong>) via <code class="font-mono font-semibold">/action/SetSysTime</code> to ensure verification timestamps match accurately.
           </div>
 
-          <div class="bg-slate-50 rounded-xl p-4 space-y-3 border border-slate-200 shadow-xs">
-            <div class="text-xs text-slate-500 font-medium">Current Server Clock Time:</div>
-            <div class="text-xl font-bold font-mono text-emerald-700">
+          <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-4 space-y-3 border border-slate-200 dark:border-slate-700 shadow-xs">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">Current Server Clock Time:</div>
+            <div class="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400">
               {{ currentServerClock }} (Asia/Manila)
             </div>
           </div>
 
           <div>
-            <label for="custom_time_input" class="block text-xs font-medium text-slate-700 mb-1">Custom Clock Override (Optional)</label>
-            <input id="custom_time_input" v-model="customTimeInput" type="text" placeholder="YYYY-MM-DD HH:mm:ss (leave blank to use current server time)" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs" />
+            <label for="custom_time_input" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Custom Clock Override (Optional)</label>
+            <input id="custom_time_input" v-model="customTimeInput" type="text" placeholder="YYYY-MM-DD HH:mm:ss (leave blank to use current server time)" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs" />
           </div>
 
-          <div class="flex justify-end gap-3 pt-4 border-t border-slate-200">
-            <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 cursor-pointer">Close</button>
+          <div class="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer">Close</button>
             <button 
               type="button" 
               @click="syncCameraTime" 
@@ -612,27 +612,27 @@
           aria-labelledby="tab-resend"
           class="space-y-4"
         >
-          <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-xl text-xs text-amber-800">
+          <div class="bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 p-3.5 rounded-xl text-xs text-amber-800 dark:text-amber-200">
             Request the camera hardware to resend offline verification records (<code class="font-mono font-semibold">ManualPushRecords</code>) or stranger captures (<code class="font-mono font-semibold">ManualPushSnaps</code>) recorded during a specific timeframe.
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="resend_time_s" class="block text-xs font-medium text-slate-700 mb-1">Start Time (TimeS) *</label>
-              <input id="resend_time_s" v-model="resendForm.time_s" type="datetime-local" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs" />
+              <label for="resend_time_s" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Start Time (TimeS) *</label>
+              <input id="resend_time_s" v-model="resendForm.time_s" type="datetime-local" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs" />
             </div>
             <div>
-              <label for="resend_time_e" class="block text-xs font-medium text-slate-700 mb-1">End Time (TimeE) *</label>
-              <input id="resend_time_e" v-model="resendForm.time_e" type="datetime-local" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono shadow-xs" />
+              <label for="resend_time_e" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">End Time (TimeE) *</label>
+              <input id="resend_time_e" v-model="resendForm.time_e" type="datetime-local" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs" />
             </div>
           </div>
 
-          <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button 
               type="button" 
               @click="triggerManualPushRecords"
               :disabled="resendingLogs"
-              class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors disabled:opacity-50 shadow-xs cursor-pointer"
+              class="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 shadow-xs cursor-pointer"
             >
               📥 Resend Access Records
             </button>
@@ -656,83 +656,83 @@
           class="space-y-4"
         >
           <!-- Hardware Info Section -->
-          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
+          <div class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3 shadow-xs">
             <div class="flex items-center justify-between">
-              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Live Hardware Telemetry Info</h4>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Live Hardware Telemetry Info</h4>
               <button 
                 @click="queryLiveHardwareInfo" 
                 :disabled="queryingHardware"
-                class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs rounded border border-slate-200 font-medium cursor-pointer shadow-xs"
+                class="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs rounded border border-slate-200 dark:border-slate-700 font-medium cursor-pointer shadow-xs"
               >
                 {{ queryingHardware ? 'Querying...' : '🔄 Query Camera' }}
               </button>
             </div>
 
-            <div v-if="hardwareInfo" class="grid grid-cols-2 gap-2 text-xs font-mono text-slate-800">
-              <div><span class="text-slate-500 font-sans">Device Name:</span> {{ hardwareInfo.Name || hardwareInfo.name || deviceForm.name || '--' }}</div>
-              <div><span class="text-slate-500 font-sans">Firmware Version:</span> {{ hardwareInfo.Version || hardwareInfo.SoftWareVersion || hardwareInfo.version || 'v4.2.1' }}</div>
-              <div><span class="text-slate-500 font-sans">Hardware ID:</span> {{ hardwareInfo.DeviceID || hardwareInfo.HardwareID || hardwareInfo.device_id || deviceForm.device_id || '--' }}</div>
-              <div><span class="text-slate-500 font-sans">Device Type:</span> {{ formatDeviceType(hardwareInfo.DeviceType ?? hardwareInfo.device_type) }}</div>
+            <div v-if="hardwareInfo" class="grid grid-cols-2 gap-2 text-xs font-mono text-slate-800 dark:text-slate-200">
+              <div><span class="text-slate-500 dark:text-slate-400 font-sans">Device Name:</span> {{ hardwareInfo.Name || hardwareInfo.name || deviceForm.name || '--' }}</div>
+              <div><span class="text-slate-500 dark:text-slate-400 font-sans">Firmware Version:</span> {{ hardwareInfo.Version || hardwareInfo.SoftWareVersion || hardwareInfo.version || 'v4.2.1' }}</div>
+              <div><span class="text-slate-500 dark:text-slate-400 font-sans">Hardware ID:</span> {{ hardwareInfo.DeviceID || hardwareInfo.HardwareID || hardwareInfo.device_id || deviceForm.device_id || '--' }}</div>
+              <div><span class="text-slate-500 dark:text-slate-400 font-sans">Device Type:</span> {{ formatDeviceType(hardwareInfo.DeviceType ?? hardwareInfo.device_type) }}</div>
             </div>
-            <div v-else class="text-xs text-slate-500 italic">Click "Query Camera" to retrieve on-device firmware and hardware specifications.</div>
+            <div v-else class="text-xs text-slate-500 dark:text-slate-400 italic">Click "Query Camera" to retrieve on-device firmware and hardware specifications.</div>
           </div>
 
           <!-- Danger Operations -->
-          <div class="border border-rose-200 bg-rose-50/40 rounded-xl p-4 space-y-3 shadow-xs">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-rose-800">Device Operations &amp; Danger Zone</h4>
+          <div class="border border-rose-200 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/20 rounded-xl p-4 space-y-3 shadow-xs">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">Device Operations &amp; Danger Zone</h4>
 
             <div class="space-y-2.5">
-              <div class="flex items-center justify-between p-2.5 bg-white rounded-lg border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs gap-2">
                 <div>
-                  <div class="text-xs font-bold text-slate-900">Remote Reboot Camera</div>
-                  <div class="text-[11px] text-slate-500">Restarts camera hardware operating system via <code class="font-mono text-indigo-600 font-semibold">/action/RebootDevice</code></div>
+                  <div class="text-xs font-bold text-slate-900 dark:text-slate-100">Remote Reboot Camera</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Restarts camera hardware operating system via <code class="font-mono text-indigo-600 dark:text-indigo-400 font-semibold">/action/RebootDevice</code></div>
                 </div>
                 <button 
                   type="button" 
                   @click="rebootDevice({ id: deviceModal.id, name: deviceForm.name, ip_address: deviceForm.ip_address })"
-                  class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg border border-amber-200 cursor-pointer shadow-xs"
+                  class="px-3 py-1.5 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-500/30 cursor-pointer shadow-xs shrink-0"
                 >
                   🔄 Reboot
                 </button>
               </div>
 
-              <div class="flex items-center justify-between p-2.5 bg-white rounded-lg border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs gap-2">
                 <div>
-                  <div class="text-xs font-bold text-rose-700">Wipe On-Device Face Database</div>
-                  <div class="text-[11px] text-slate-500">Clears all face whitelist/blacklist libraries from camera storage (<code class="font-mono text-rose-600 font-semibold">/action/DeleteAllPerson</code>)</div>
+                  <div class="text-xs font-bold text-rose-700 dark:text-rose-400">Wipe On-Device Face Database</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Clears all face whitelist/blacklist libraries from camera storage (<code class="font-mono text-rose-600 dark:text-rose-400 font-semibold">/action/DeleteAllPerson</code>)</div>
                 </div>
                 <button 
                   type="button" 
                   @click="clearCameraFaceDatabase"
-                  class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200 cursor-pointer shadow-xs"
+                  class="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg border border-rose-200 dark:border-rose-500/30 cursor-pointer shadow-xs shrink-0"
                 >
                   🗑️ Clear Faces
                 </button>
               </div>
 
-              <div class="flex items-center justify-between p-2.5 bg-white rounded-lg border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs gap-2">
                 <div>
-                  <div class="text-xs font-bold text-rose-700">Factory Reset Camera</div>
-                  <div class="text-[11px] text-slate-500">Restores default camera parameters via <code class="font-mono text-rose-600 font-semibold">/action/SetFactoryDefault</code></div>
+                  <div class="text-xs font-bold text-rose-700 dark:text-rose-400">Factory Reset Camera</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Restores default camera parameters via <code class="font-mono text-rose-600 dark:text-rose-400 font-semibold">/action/SetFactoryDefault</code></div>
                 </div>
                 <button 
                   type="button" 
                   @click="factoryResetCamera"
-                  class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200 cursor-pointer shadow-xs"
+                  class="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg border border-rose-200 dark:border-rose-500/30 cursor-pointer shadow-xs shrink-0"
                 >
                   ⚠️ Factory Reset
                 </button>
               </div>
 
-              <div class="flex items-center justify-between p-2.5 bg-white rounded-lg border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs gap-2">
                 <div>
-                  <div class="text-xs font-bold text-rose-800">Delete Device From Hub</div>
-                  <div class="text-[11px] text-slate-500">Removes camera entry from central PostgreSQL database</div>
+                  <div class="text-xs font-bold text-rose-800 dark:text-rose-300">Delete Device From Hub</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Removes camera entry from central PostgreSQL database</div>
                 </div>
                 <button 
                   type="button" 
                   @click="deleteDevice({ id: deviceModal.id, name: deviceForm.name, ip_address: deviceForm.ip_address })"
-                  class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
+                  class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer shrink-0"
                 >
                   Delete Camera
                 </button>
@@ -740,8 +740,8 @@
             </div>
           </div>
 
-          <div class="flex justify-end pt-3 border-t border-slate-200">
-            <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 cursor-pointer">Close</button>
+          <div class="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" @click="deviceModal.show = false" class="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer">Close</button>
           </div>
         </div>
       </div>
@@ -775,65 +775,65 @@
       aria-modal="true"
       aria-labelledby="bulk-mqtt-title"
       @keydown.escape="bulkMqttModal.show = false"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs"
       @click.self="bulkMqttModal.show = false"
     >
-      <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h3 id="bulk-mqtt-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h3 id="bulk-mqtt-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <span>⚡ Bulk Sync MQTT Parameters</span>
           </h3>
           <button 
             @click="bulkMqttModal.show = false"
-            class="text-slate-400 hover:text-slate-600 text-lg p-1 cursor-pointer rounded"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg p-1 cursor-pointer rounded"
             aria-label="Close dialog"
           >✕</button>
         </div>
-        <p class="text-xs text-slate-500">
+        <p class="text-xs text-slate-500 dark:text-slate-400">
           Apply standardized MQTT broker and telemetry upload parameters across the {{ selectedCount }} selected edge cameras.
         </p>
 
         <div class="space-y-3">
           <div>
-            <label for="bulk-keep-alive" class="block text-xs font-semibold text-slate-700">KeepAlive Interval (seconds)</label>
+            <label for="bulk-keep-alive" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">KeepAlive Interval (seconds)</label>
             <input 
               id="bulk-keep-alive" 
-              v-model.number="bulkMqttForm.KeepAlive" 
+              v-model.number="bulkMqttForm.KeepAliveInterval" 
               type="number" 
-              class="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" 
+              class="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" 
             />
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="bulk-record-upload" class="block text-xs font-semibold text-slate-700">Record Upload Type</label>
+              <label for="bulk-record-upload" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Record Upload Type</label>
               <select 
                 id="bulk-record-upload" 
                 v-model.number="bulkMqttForm.RecordUploadType" 
-                class="w-full mt-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                class="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option :value="1">1: Real-time VerifyPush</option>
                 <option :value="0">0: Disabled</option>
               </select>
             </div>
             <div>
-              <label for="bulk-stranger-upload" class="block text-xs font-semibold text-slate-700">Stranger Upload Type</label>
+              <label for="bulk-stranger-upload" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Stranger Upload Type</label>
               <select 
                 id="bulk-stranger-upload" 
                 v-model.number="bulkMqttForm.StrangerUploadType" 
-                class="w-full mt-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                class="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <option :value="1">1: StrSnapPush Snapshots</option>
-                <option :value="0">0: Disabled</option>
+                <option :value="0">0: Upload (StrSnapPush)</option>
+                <option :value="1">1: Disabled</option>
               </select>
             </div>
           </div>
         </div>
 
-        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
           <button 
             @click="bulkMqttModal.show = false"
-            class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
+            class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium rounded-lg cursor-pointer"
           >Cancel</button>
           <button 
             @click="executeBulkMqttSync"
@@ -867,6 +867,7 @@ import HistoricalBackfillModal from '../components/HistoricalBackfillModal.vue';
 import BulkCampaignProgressModal from '../components/BulkCampaignProgressModal.vue';
 import notify from '../utils/notify';
 import apiClient from '../api/client';
+import echo from '../echo';
 
 const store = useCameraStore();
 const campaignStore = useBulkCampaignStore();
@@ -904,7 +905,7 @@ function clearDeviceSelection() {
 
 const bulkMqttModal = ref({ show: false });
 const bulkMqttForm = ref({
-  KeepAlive: 30,
+  KeepAliveInterval: 30,
   StrangerUploadType: 0,
   RecordUploadType: 1,
   ResumefromBreakpoint: 1,
@@ -1036,7 +1037,9 @@ function formatDeviceEndpoint(device) {
 function formatHeartbeat(dateStr) {
   if (!dateStr) return 'Never';
   const d = new Date(dateStr);
-  const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (diffSec < 5) return 'Just now';
   if (diffSec < 60) return `${diffSec}s ago`;
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   return formatTime(d);
@@ -1225,7 +1228,7 @@ async function triggerManualPushRecords() {
   }
   resendingLogs.value = true;
   try {
-    const formatStr = (str) => str.replace('T', ' ') + ':00';
+    const formatStr = (str) => (str && str.length === 16 ? `${str}:00` : str);
     const res = await apiClient.post(`/api/devices/${deviceModal.value.id}/manual-push-records`, {
       time_s: formatStr(resendForm.value.time_s),
       time_e: formatStr(resendForm.value.time_e),
@@ -1250,7 +1253,7 @@ async function triggerManualPushSnaps() {
   }
   resendingLogs.value = true;
   try {
-    const formatStr = (str) => str.replace('T', ' ') + ':00';
+    const formatStr = (str) => (str && str.length === 16 ? `${str}:00` : str);
     const res = await apiClient.post(`/api/devices/${deviceModal.value.id}/manual-push-snaps`, {
       time_s: formatStr(resendForm.value.time_s),
       time_e: formatStr(resendForm.value.time_e),
@@ -1480,15 +1483,45 @@ function handleGlobalKeydown(e) {
   }
 }
 
+function handleDeviceCommandCompleted(e) {
+  if (!e) return;
+  if (e.status === 'completed') {
+    notify.toast(`Device command ${e.operator || ''} completed`, 'success');
+  } else if (e.status === 'failed') {
+    notify.error('Device Command Failed', e.error_message || `${e.operator || 'Command'} timed out or failed.`);
+  }
+  store.fetchDevices();
+}
+
+function handleImportPersonnelCompleted(e) {
+  if (!e) return;
+  if (e.status === 'completed') {
+    notify.toast(e.result?.message || `Personnel import completed for ${e.device_id}`, 'success');
+    store.fetchStats();
+  } else if (e.status === 'failed') {
+    notify.error('Personnel Import Failed', e.error || `Failed to import personnel from ${e.device_id}`);
+  }
+}
+
 onMounted(() => {
   store.fetchDevices();
   updateClock();
   clockTimer = setInterval(updateClock, 1000);
   window.addEventListener('keydown', handleGlobalKeydown);
+  echo.private('device-commands')
+    .listen('.DeviceCommandCompleted', handleDeviceCommandCompleted)
+    .listen('DeviceCommandCompleted', handleDeviceCommandCompleted)
+    .listen('.ImportPersonnelCompleted', handleImportPersonnelCompleted)
+    .listen('ImportPersonnelCompleted', handleImportPersonnelCompleted);
 });
 
 onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer);
   window.removeEventListener('keydown', handleGlobalKeydown);
+  echo.private('device-commands')
+    .stopListening('.DeviceCommandCompleted')
+    .stopListening('DeviceCommandCompleted')
+    .stopListening('.ImportPersonnelCompleted')
+    .stopListening('ImportPersonnelCompleted');
 });
 </script>

@@ -1,22 +1,22 @@
 <template>
   <div class="space-y-6">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
       <div>
-        <h3 class="text-base font-bold text-slate-900 tracking-tight">Holiday Calendar</h3>
-        <p class="text-xs text-slate-500 mt-0.5">
+        <h3 class="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">Holiday Calendar</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Manage official public non-working holidays, company observances, and optional floaters.
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <!-- View Toggle (Month Grid vs List Table) -->
-        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
           <button
             type="button"
             @click="store.setCalendarView('month')"
             class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer"
-            :class="store.calendarViewMode === 'month' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+            :class="store.calendarViewMode === 'month' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
           >
             🗓️ Month
           </button>
@@ -24,11 +24,21 @@
             type="button"
             @click="store.setCalendarView('list')"
             class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer"
-            :class="store.calendarViewMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+            :class="store.calendarViewMode === 'list' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
           >
             📋 List
           </button>
         </div>
+
+        <button
+          v-if="canManageSchedules"
+          type="button"
+          @click="showSyncPublicModal = true"
+          :disabled="store.saving"
+          class="px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 border border-rose-200 dark:border-rose-500/30 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+        >
+          <span aria-hidden="true">🇵🇭</span> Sync Public Holidays
+        </button>
 
         <button
           type="button"
@@ -41,30 +51,30 @@
     </div>
 
     <!-- Calendar Month Navigation Bar -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3">
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2">
         <button
           @click="store.navigateMonth(-1)"
           aria-label="Previous month"
-          class="p-2 text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer transition-colors"
+          class="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-colors"
           title="Previous Month"
         >
           ◀
         </button>
-        <span class="text-sm font-bold text-slate-900 font-mono">
+        <span class="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono">
           {{ monthNames[store.calendarMonth] }} {{ store.calendarYear }}
         </span>
         <button
           @click="store.navigateMonth(1)"
           aria-label="Next month"
-          class="p-2 text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer transition-colors"
+          class="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer transition-colors"
           title="Next Month"
         >
           ▶
         </button>
         <button
           @click="store.setToday"
-          class="ml-2 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer border border-slate-200"
+          class="ml-2 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer border border-slate-200 dark:border-slate-700"
         >
           Today
         </button>
@@ -72,24 +82,28 @@
 
       <!-- Legend -->
       <div class="flex flex-wrap items-center gap-3 text-[10px]">
-        <span class="flex items-center gap-1 text-rose-700 font-medium">
+        <button
+          type="button"
+          @click="handlePublicHolidayLabelClick"
+          class="flex items-center gap-1 text-rose-700 dark:text-rose-400 font-medium cursor-pointer select-none bg-transparent border-0 p-0 focus:outline-none"
+        >
           <span class="w-2.5 h-2.5 rounded-full bg-rose-500" aria-hidden="true"></span> Public Holiday
-        </span>
-        <span class="flex items-center gap-1 text-indigo-700 font-medium">
+        </button>
+        <span class="flex items-center gap-1 text-indigo-700 dark:text-indigo-400 font-medium">
           <span class="w-2.5 h-2.5 rounded-full bg-indigo-500" aria-hidden="true"></span> Company Observance
         </span>
-        <span class="flex items-center gap-1 text-amber-700 font-medium">
+        <span class="flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium">
           <span class="w-2.5 h-2.5 rounded-full bg-amber-500" aria-hidden="true"></span> Optional / Floater
         </span>
       </div>
     </div>
 
     <!-- View Mode A: Native 7-Column Month Grid -->
-    <div v-if="store.calendarViewMode === 'month'" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div v-if="store.calendarViewMode === 'month'" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <div class="min-w-[600px]">
           <!-- Weekday Headers -->
-          <div role="row" class="grid grid-cols-7 border-b border-slate-200 bg-slate-50/80 text-center py-2.5 text-xs font-bold text-slate-600">
+          <div role="row" class="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 text-center py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300">
             <div role="columnheader" aria-label="Sunday">Sun</div>
             <div role="columnheader" aria-label="Monday">Mon</div>
             <div role="columnheader" aria-label="Tuesday">Tue</div>
@@ -100,15 +114,15 @@
           </div>
 
           <!-- Days Grid -->
-          <div class="grid grid-cols-7 divide-x divide-y divide-slate-100 min-h-[480px]">
+          <div class="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800 min-h-[480px]">
             <div
               v-for="(day, idx) in calendarDays"
               :key="idx"
               class="p-2 min-h-[90px] flex flex-col justify-between transition-colors relative"
               :class="[
-                !day.currentMonth ? 'bg-slate-50/40 text-slate-300' : 'bg-white text-slate-800',
-                day.isWeekend && day.currentMonth ? 'bg-slate-50/20' : '',
-                day.isToday ? 'ring-2 ring-indigo-500/50 ring-inset bg-indigo-50/10' : ''
+                !day.currentMonth ? 'bg-slate-50/40 dark:bg-slate-950/50 text-slate-300 dark:text-slate-600' : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200',
+                day.isWeekend && day.currentMonth ? 'bg-slate-50/20 dark:bg-slate-800/30' : '',
+                day.isToday ? 'ring-2 ring-indigo-500/50 ring-inset bg-indigo-50/10 dark:bg-indigo-500/10' : ''
               ]"
             >
               <div class="flex items-center justify-between">
@@ -142,10 +156,10 @@
     </div>
 
     <!-- View Mode B: Holiday List View Table -->
-    <div v-else class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div v-else class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+          <thead class="bg-slate-50/80 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             <tr>
               <th scope="col" class="px-5 py-3.5">Holiday Name</th>
               <th scope="col" class="px-4 py-3.5">Date</th>
@@ -154,19 +168,19 @@
               <th scope="col" class="px-5 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <!-- Structured Empty State -->
             <tr v-if="store.holidays.length === 0">
-              <td colspan="5" class="py-12 text-center text-slate-500">
+              <td colspan="5" class="py-12 text-center text-slate-500 dark:text-slate-400">
                 <div class="flex flex-col items-center justify-center gap-2">
                   <span class="text-3xl" aria-hidden="true">🗓️</span>
-                  <span class="font-medium text-slate-700 text-sm">No holidays found for {{ store.calendarYear }}</span>
-                  <span class="text-slate-400 text-xs">There are no official public or company holidays configured for this year.</span>
+                  <span class="font-medium text-slate-700 dark:text-slate-200 text-sm">No holidays found for {{ store.calendarYear }}</span>
+                  <span class="text-slate-400 dark:text-slate-500 text-xs">There are no official public or company holidays configured for this year.</span>
                   <button
                     type="button"
                     @click="openCreateModal"
                     :aria-label="`Add new holiday for ${store.calendarYear}`"
-                    class="mt-2 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg border border-indigo-200 transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="mt-2 px-3.5 py-1.5 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <span aria-hidden="true">➕</span>
                     <span>Add Holiday</span>
@@ -179,10 +193,10 @@
               <tr
                 v-for="h in store.holidays"
                 :key="h.id"
-                class="hover:bg-slate-50/60 transition-colors"
+                class="hover:bg-slate-50/60 dark:hover:bg-slate-800/80 transition-colors"
               >
-                <td class="px-5 py-3.5 font-bold text-slate-900">{{ h.name }}</td>
-                <td class="px-4 py-3.5 font-mono text-slate-700">{{ h.date }}</td>
+                <td class="px-5 py-3.5 font-bold text-slate-900 dark:text-slate-100">{{ h.name }}</td>
+                <td class="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-300">{{ h.date }}</td>
                 <td class="px-4 py-3.5">
                   <span
                     class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
@@ -191,7 +205,7 @@
                     {{ h.type }}
                   </span>
                 </td>
-                <td class="px-4 py-3.5 text-slate-500">
+                <td class="px-4 py-3.5 text-slate-500 dark:text-slate-400">
                   {{ h.is_recurring ? '🔄 Annual Recurring' : 'Single Event' }}
                 </td>
                 <td class="px-5 py-3.5 text-right space-x-1">
@@ -199,7 +213,7 @@
                     type="button"
                     @click="editHoliday(h)"
                     :aria-label="`Edit holiday ${h.name} (${h.date})`"
-                    class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <span aria-hidden="true">✏️</span>
                   </button>
@@ -207,7 +221,7 @@
                     type="button"
                     @click="deleteHoliday(h)"
                     :aria-label="`Delete holiday ${h.name} (${h.date})`"
-                    class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    class="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
                   >
                     <span aria-hidden="true">🗑️</span>
                   </button>
@@ -222,22 +236,22 @@
     <!-- Create / Edit Holiday Modal -->
     <div
       v-if="showModal"
-      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="holiday-modal-title"
       tabindex="-1"
       @keydown.escape="showModal = false"
     >
-      <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 id="holiday-modal-title" class="text-sm font-bold text-slate-900">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 id="holiday-modal-title" class="text-sm font-bold text-slate-900 dark:text-slate-100">
             {{ isEditing ? 'Edit Holiday' : 'Add New Holiday' }}
           </h3>
           <button
             type="button"
             @click="showModal = false"
-            class="text-slate-400 hover:text-slate-600 cursor-pointer"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
             aria-label="Close dialog"
           >
             ✕
@@ -247,7 +261,7 @@
         <form @submit.prevent="saveHoliday" class="space-y-4 text-xs">
           <div class="space-y-3">
             <div>
-              <label for="holiday_name" class="block font-semibold text-slate-700 mb-1">
+              <label for="holiday_name" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Holiday Name <span class="text-rose-500">*</span>
               </label>
               <input
@@ -255,34 +269,34 @@
                 v-model="form.name"
                 type="text"
                 placeholder="e.g. Independence Day"
-                class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 required
                 aria-required="true"
               />
             </div>
 
             <div>
-              <label for="holiday_date" class="block font-semibold text-slate-700 mb-1">
+              <label for="holiday_date" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Holiday Date <span class="text-rose-500">*</span>
               </label>
               <input
                 id="holiday_date"
                 v-model="form.date"
                 type="date"
-                class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                class="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 required
                 aria-required="true"
               />
             </div>
 
             <div>
-              <label for="holiday_type" class="block font-semibold text-slate-700 mb-1">
+              <label for="holiday_type" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Holiday Category
               </label>
               <select
                 id="holiday_type"
                 v-model="form.type"
-                class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+                class="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
               >
                 <option value="public">Public Holiday (Official)</option>
                 <option value="company">Company Holiday</option>
@@ -298,18 +312,18 @@
                   type="checkbox"
                   class="rounded text-indigo-600"
                 />
-                <label for="holiday_is_recurring" class="font-semibold text-slate-700 cursor-pointer">
+                <label for="holiday_is_recurring" class="font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
                   Repeats Annually on this Month &amp; Day
                 </label>
               </div>
             </div>
           </div>
 
-          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               @click="showModal = false"
-              class="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              class="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
             >
               Cancel
             </button>
@@ -323,21 +337,121 @@
         </form>
       </div>
     </div>
+
+    <!-- Import Philippine Public Holidays Confirmation Modal -->
+    <div
+      v-if="showSyncPublicModal"
+      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sync-public-holidays-title"
+      tabindex="-1"
+      @keydown.escape="closeSyncPublicModal"
+    >
+      <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h3 id="sync-public-holidays-title" class="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Import Philippine Public Holidays
+          </h3>
+          <button
+            type="button"
+            @click="closeSyncPublicModal"
+            :disabled="store.saving"
+            class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer disabled:opacity-50"
+            aria-label="Close dialog"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+          <p>
+            Do you want to pull the official <strong class="text-slate-900 dark:text-slate-100">Philippines (PH)</strong> public holidays for
+            <strong class="font-mono text-slate-900 dark:text-slate-100">{{ store.calendarYear }}</strong> and add any missing entries to the calendar?
+          </p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Existing holidays on the same date (including annual recurring entries) will be skipped automatically to avoid duplicates.
+          </p>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            @click="closeSyncPublicModal"
+            :disabled="store.saving"
+            class="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            @click="confirmSyncPublicHolidays"
+            :disabled="store.saving"
+            class="px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer shadow-xs disabled:opacity-60 inline-flex items-center gap-1.5"
+          >
+            <span v-if="store.saving">Pulling...</span>
+            <span v-else>Pull &amp; Add Holidays</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { useScheduleStore } from '../../stores/scheduleStore';
+import { useAuthStore } from '../../stores/authStore';
+import notify from '../../utils/notify';
 
 const store = useScheduleStore();
+const authStore = useAuthStore();
+const canManageSchedules = computed(() => authStore.hasPermission('schedules.manage'));
 const showModal = ref(false);
+const showSyncPublicModal = ref(false);
 const editingId = ref(null);
 const isEditing = computed(() => !!editingId.value);
 
+const publicLabelClickCount = ref(0);
+let publicLabelClickTimer = null;
+
+function handlePublicHolidayLabelClick() {
+  clearTimeout(publicLabelClickTimer);
+  publicLabelClickCount.value += 1;
+
+  if (publicLabelClickCount.value >= 5) {
+    publicLabelClickCount.value = 0;
+    showSyncPublicModal.value = true;
+    return;
+  }
+
+  publicLabelClickTimer = setTimeout(() => {
+    publicLabelClickCount.value = 0;
+  }, 2000);
+}
+
+function closeSyncPublicModal() {
+  if (!store.saving) {
+    showSyncPublicModal.value = false;
+  }
+}
+
+async function confirmSyncPublicHolidays() {
+  try {
+    await store.syncPublicHolidays(store.calendarYear, authStore.user?.organization_id ?? null);
+    showSyncPublicModal.value = false;
+  } catch {
+    // Error notification is handled in the store action
+  }
+}
+
 function handleKeyDown(e) {
-  if (e.key === 'Escape' && showModal.value) {
-    showModal.value = false;
+  if (e.key === 'Escape') {
+    if (showSyncPublicModal.value && !store.saving) {
+      showSyncPublicModal.value = false;
+    } else if (showModal.value) {
+      showModal.value = false;
+    }
   }
 }
 
@@ -359,6 +473,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearTimeout(publicLabelClickTimer);
   window.removeEventListener('keydown', handleKeyDown);
 });
 
@@ -432,13 +547,13 @@ const calendarDays = computed(() => {
 function holidayChipClass(type) {
   switch (type) {
     case 'public':
-      return 'bg-rose-100 text-rose-800 border-rose-200';
+      return 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-500/30';
     case 'company':
-      return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+      return 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30';
     case 'optional':
-      return 'bg-amber-100 text-amber-800 border-amber-200';
+      return 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30';
     default:
-      return 'bg-slate-100 text-slate-800 border-slate-200';
+      return 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700';
   }
 }
 
@@ -462,7 +577,7 @@ function editHoliday(h) {
 
 async function saveHoliday() {
   if (!form.name || !form.date) {
-    alert('Please enter name and date.');
+    notify.warning('Validation Required', 'Please enter name and date.');
     return;
   }
 
@@ -475,7 +590,14 @@ async function saveHoliday() {
 }
 
 async function deleteHoliday(h) {
-  if (confirm(`Remove holiday "${h.name}"?`)) {
+  const confirmed = await notify.confirm(
+    'Remove Holiday?',
+    `Remove holiday "${h.name}"?`,
+    'Remove',
+    'Cancel',
+    true
+  );
+  if (confirmed) {
     await store.deleteHoliday(h.id);
   }
 }

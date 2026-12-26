@@ -8,12 +8,16 @@ use App\Models\AttendancePunch;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Services\AttendanceProcessingService;
+use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class AttendanceController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function __construct(
         protected AttendanceProcessingService $attendanceService
     ) {}
@@ -28,6 +32,8 @@ class AttendanceController extends Controller
         $query = AttendanceRecord::with(['employee.department', 'employee.designation', 'employee.location', 'shift'])
             ->whereDate('date', $date);
 
+        $this->scopeRelationToTenant($query, $request);
+
         if ($request->filled('department_id')) {
             $query->whereHas('employee', fn($q) => $q->where('department_id', $request->query('department_id')));
         }
@@ -41,6 +47,7 @@ class AttendanceController extends Controller
 
         // Count summary metrics via a single SQL conditional aggregation query
         $summaryQuery = AttendanceRecord::whereDate('date', $date);
+        $this->scopeRelationToTenant($summaryQuery, $request);
         if ($request->filled('department_id')) {
             $summaryQuery->whereHas('employee', fn($q) => $q->where('department_id', $request->query('department_id')));
         }
@@ -81,6 +88,7 @@ class AttendanceController extends Controller
     public function records(Request $request): JsonResponse
     {
         $query = AttendanceRecord::with(['employee.department', 'employee.designation', 'shift']);
+        $this->scopeRelationToTenant($query, $request);
 
         if ($request->filled('employee_id')) {
             $query->where('employee_id', $request->query('employee_id'));
@@ -108,6 +116,7 @@ class AttendanceController extends Controller
     public function punches(Request $request): JsonResponse
     {
         $query = AttendancePunch::with(['employee', 'device', 'accessLog']);
+        $this->scopeRelationToTenant($query, $request);
 
         if ($request->filled('employee_id')) {
             $query->where('employee_id', $request->query('employee_id'));
@@ -139,6 +148,17 @@ class AttendanceController extends Controller
 
         $employee = Employee::findOrFail($validated['employee_id']);
 
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
+
+        $tz = $this->attendanceService->resolveEmployeeTimezone($employee);
+        $workDateStr = $this->attendanceService->resolveWorkDate(
+            $employee,
+            Carbon::parse($validated['punch_time'], $tz)
+        )->toDateString();
+        $this->attendanceService->assertDateNotLockedForEmployee($employee, $workDateStr);
+
         $punch = $this->attendanceService->processPunch(
             employee: $employee,
             punchTime: $validated['punch_time'],
@@ -158,10 +178,19 @@ class AttendanceController extends Controller
      */
     public function override(Request $request, int $id): JsonResponse
     {
-        $record = AttendanceRecord::findOrFail($id);
+        $record = AttendanceRecord::with('employee')->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $record->employee?->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to attendance record outside your organization.'], 403);
+        }
+
+        if ($record->employee) {
+            $dateStr = $record->date instanceof Carbon ? $record->date->toDateString() : Carbon::parse($record->date)->toDateString();
+            $this->attendanceService->assertDateNotLockedForEmployee($record->employee, $dateStr);
+        }
 
         $validated = $request->validate([
-            'status' => 'sometimes|required|string|in:present,absent,late,early_out,late_and_early_out,half_day,on_leave,holiday,weekend',
+            'status' => 'sometimes|required|string|in:present,absent,late,early_out,late_and_early_out,half_day,on_leave,holiday,weekend,rest_day,incomplete',
             'total_work_hours' => 'nullable|numeric|min:0',
             'overtime_hours' => 'nullable|numeric|min:0',
             'is_late' => 'nullable|boolean',
@@ -172,6 +201,22 @@ class AttendanceController extends Controller
         ]);
 
         $validated['source'] = 'manual';
+        if (array_key_exists('total_work_hours', $validated) && $validated['total_work_hours'] !== null && Schema::hasColumn('attendance_records', 'worked_minutes')) {
+            $validated['worked_minutes'] = (int) round((float) $validated['total_work_hours'] * 60);
+        }
+        if (array_key_exists('overtime_hours', $validated) && $validated['overtime_hours'] !== null) {
+            $otMinutes = (int) round((float) $validated['overtime_hours'] * 60);
+            if (Schema::hasColumn('attendance_records', 'overtime_minutes')) {
+                $validated['overtime_minutes'] = $otMinutes;
+            }
+            if (Schema::hasColumn('attendance_records', 'approved_overtime_minutes')) {
+                $validated['approved_overtime_minutes'] = $otMinutes;
+            }
+        }
+        if (isset($validated['status']) && $validated['status'] !== 'incomplete' && Schema::hasColumn('attendance_records', 'is_anomaly')) {
+            $validated['is_anomaly'] = false;
+            $validated['anomaly_type'] = null;
+        }
         $record->update($validated);
 
         return response()->json([

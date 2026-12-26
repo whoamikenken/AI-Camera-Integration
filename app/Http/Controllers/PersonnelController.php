@@ -11,6 +11,7 @@ use App\Models\Personnel;
 use App\Services\ImageStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PersonnelController extends Controller
 {
@@ -30,11 +31,12 @@ class PersonnelController extends Controller
             ])
             ->with(['employee:id,personnel_id,employee_code,first_name,last_name,department_id,designation_id']);
 
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                  ->orWhere('id_card', 'ilike', "%{$search}%")
-                  ->orWhere('tel_num', 'ilike', "%{$search}%");
+        if ($search = trim((string) $request->input('search'))) {
+            $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('name', $like, "{$search}%")
+                  ->orWhere('id_card', $like, "{$search}%")
+                  ->orWhere('tel_num', $like, "{$search}%");
                 if (is_numeric($search)) {
                     $q->orWhere('customize_id', (int) $search);
                 }
@@ -47,6 +49,13 @@ class PersonnelController extends Controller
 
         if ($request->has('temp_valid') && $request->input('temp_valid') !== '') {
             $query->where('temp_valid', (int) $request->input('temp_valid'));
+        }
+
+        if ($request->boolean('all')) {
+            return response()->json([
+                'success' => true,
+                'data' => $query->orderBy('id', 'desc')->limit(1000)->get(),
+            ]);
         }
 
         $personnel = $query->orderBy('id', 'desc')->paginate($request->input('per_page', 15));

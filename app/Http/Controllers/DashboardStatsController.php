@@ -18,7 +18,7 @@ class DashboardStatsController extends Controller
     {
         $today = Carbon::today();
 
-        $stats = Cache::remember('dashboard_telemetry_stats', 5, function () use ($today) {
+        $stats = Cache::flexible('dashboard_telemetry_stats', [5, 15], function () use ($today) {
             // Optimize access log queries into a single query
             $accessLogStats = AccessLog::toBase()
                 ->where('captured_at', '>=', $today)

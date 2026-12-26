@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RolesAndPermissionsSeeder::class,
             SettingsSeeder::class,
+            PayrollStatutorySeeder::class,
             ShiftSeeder::class,
             OrganizationStructureSeeder::class,
         ]);

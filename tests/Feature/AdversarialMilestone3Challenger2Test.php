@@ -10,6 +10,8 @@ use Tests\TestCase;
 
 class AdversarialMilestone3Challenger2Test extends TestCase
 {
+    public bool $disableAutoAuth = true;
+
     /**
      * Helper to invoke the SecurityHeaders middleware with a given request.
      */

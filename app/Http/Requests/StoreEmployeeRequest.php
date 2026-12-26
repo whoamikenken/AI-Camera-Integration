@@ -33,6 +33,7 @@ class StoreEmployeeRequest extends FormRequest
             'personal_email' => 'nullable|email|max:128',
             'phone' => 'nullable|string|max:32',
             'avatar' => 'nullable|string|max:255',
+            'photo' => 'nullable|image|max:5120',
             'photo_base64' => 'nullable|string',
             'photo_path' => 'nullable|string|max:255',
             'emergency_contact_name' => 'nullable|string|max:128',

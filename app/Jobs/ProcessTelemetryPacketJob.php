@@ -5,12 +5,17 @@ namespace App\Jobs;
 use App\Events\AccessLogReceived;
 use App\Events\DeviceAlertReceived;
 use App\Events\StrangerSnapReceived;
+use App\Events\VisitorDetected;
 use App\Models\AccessLog;
 use App\Models\Device;
 use App\Models\DeviceAlert;
-use App\Models\Notification;
+use App\Models\Personnel;
 use App\Models\StrangerSnap;
+use App\Models\Visit;
+use App\Models\Visitor;
 use App\Services\ImageStorageService;
+use App\Services\NotificationService;
+use App\Services\VisitorSyncService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -53,8 +58,25 @@ class ProcessTelemetryPacketJob implements ShouldQueue
                 }
                 break;
 
+            case 'ClothHelmetSnapPush':
+            case 'ClothHelmetVerifyPush':
+            case 'BehaviorSnapPush':
+            case 'FireSmokeSnapPush':
+            case 'TemHighSnapPush':
+            case 'LeaveSnapPush':
+            case 'ParabolicSnapPush':
+            case 'VisibleKitchenSnapPush':
+            case 'SafetyRidePush':
+            case 'ElectricalBicycleSnapPush':
+            case 'PlateSnapPush':
+            case 'CatAttrSnapPush':
+            case 'CountInRegionPush':
+            case 'FullStrSnapPush':
+                $this->processDeviceAlert($this->operator, $info, $storageService);
+                break;
+
             default:
-                if (str_contains($this->operator, 'Alarm') || str_contains($this->operator, 'SnapPush') || !empty($info['AlarmAction'])) {
+                if (str_contains($this->operator, 'Alarm') || str_contains($this->operator, 'SnapPush') || !empty($info['AlarmAction']) || !empty($this->payload['AlarmAction'])) {
                     $this->processDeviceAlert($this->operator, $info, $storageService);
                 }
                 break;
@@ -63,14 +85,33 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
     protected function processVerifyPush(array $info, ImageStorageService $storageService): void
     {
-        $personId = isset($info['personId']) ? (int) $info['personId'] : (isset($info['PersonID']) ? (int) $info['PersonID'] : null);
-        $timeStr = $info['time'] ?? $info['CreateTime'] ?? null;
+        $personId = isset($info['personId']) ? (int) $info['personId'] : (isset($info['PersonID']) ? (int) $info['PersonID'] : (($this->payload['_source'] ?? null) === 'http' ? 0 : null));
+        $timeStr = $info['CreateTime'] ?? $info['StartTime'] ?? $info['SnapTime'] ?? $info['snapTime'] ?? $info['time'] ?? null;
 
-        $rawPic = $this->payload['SanpPic'] ?? $info['SanpPic'] ?? $info['pic'] ?? $this->payload['pic'] ?? null;
-        $rawScene = $this->payload['ScenePic'] ?? $info['ScenePic'] ?? $info['scene'] ?? $this->payload['scene'] ?? null;
+        $rawPic = $this->payload['snap_pic_base64']
+            ?? $this->payload['SanpPic']
+            ?? $this->payload['SnapPic']
+            ?? $this->payload['Pic']
+            ?? $this->payload['pic']
+            ?? $this->payload['PlatePic']
+            ?? $info['SanpPic']
+            ?? $info['SnapPic']
+            ?? $info['Pic']
+            ?? $info['pic']
+            ?? null;
+        $rawScene = $this->payload['scene_pic_base64']
+            ?? $this->payload['ScenePic']
+            ?? $this->payload['scene']
+            ?? $this->payload['TemPic']
+            ?? $info['ScenePic']
+            ?? $info['scene']
+            ?? null;
 
-        $snapPicUrl = !empty($rawPic) ? $storageService->storeBase64Image($rawPic, 'snaps') : null;
-        $scenePicUrl = !empty($rawScene) ? $storageService->storeBase64Image($rawScene, 'scenes') : null;
+        $snapFolder = ($this->payload['_source'] ?? null) === 'http' ? 'verification_snaps' : 'snaps';
+        $sceneFolder = ($this->payload['_source'] ?? null) === 'http' ? 'verification_scenes' : 'scenes';
+
+        $snapPicUrl = !empty($rawPic) ? $storageService->storeBase64Image($rawPic, $snapFolder) : null;
+        $scenePicUrl = !empty($rawScene) ? $storageService->storeBase64Image($rawScene, $sceneFolder) : null;
 
         $capturedAt = $this->parseTimestamp($timeStr);
 
@@ -78,16 +119,74 @@ class ProcessTelemetryPacketJob implements ShouldQueue
             ? (int) $info['customId']
             : (isset($info['CustomizeID']) && is_numeric($info['CustomizeID']) ? (int) $info['CustomizeID'] : null);
 
+        // Resolve visitor & active visit if this customize_id belongs to a temporary visitor whitelist
+        $linkedVisit = null;
+        $linkedVisitorId = null;
+        if ($customizeId) {
+            if ($customizeId >= VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET) {
+                $derivedVisitId = $customizeId - VisitorSyncService::VISITOR_CUSTOM_ID_OFFSET;
+                $linkedVisit = Visit::with('visitor')->find($derivedVisitId);
+            }
+
+            if (!$linkedVisit) {
+                $personnel = Personnel::where('customize_id', $customizeId)->first();
+                if ($personnel) {
+                    $linkedVisit = Visit::with('visitor')
+                        ->where('personnel_id', $personnel->id)
+                        ->latest('id')
+                        ->first();
+                }
+            }
+
+            if (!$linkedVisit) {
+                $visitorMatch = Visitor::where('camera_person_sn', (string) $customizeId)->first();
+                if ($visitorMatch) {
+                    $linkedVisitorId = $visitorMatch->id;
+                    $linkedVisit = Visit::with(['visitor', 'host'])
+                        ->where('visitor_id', $visitorMatch->id)
+                        ->whereIn('status', ['checked_in', 'overstayed'])
+                        ->latest('id')
+                        ->first()
+                        ?? Visit::with(['visitor', 'host'])
+                            ->where('visitor_id', $visitorMatch->id)
+                            ->where('status', 'expected')
+                            ->latest('id')
+                            ->first()
+                        ?? Visit::with(['visitor', 'host'])->where('visitor_id', $visitorMatch->id)->latest('id')->first();
+                }
+            }
+
+            if ($linkedVisit) {
+                $linkedVisitorId = $linkedVisit->visitor_id;
+            }
+        }
+
+        $personName = $info['persionName'] ?? $info['personName'] ?? $info['Name'] ?? $linkedVisit?->visitor?->name;
+        if ($personName === null && ($this->payload['_source'] ?? null) === 'http') {
+            $personName = 'Unregistered';
+        }
+
+        $similarity = null;
+        if (isset($info['similarity1'])) {
+            $similarity = (float) $info['similarity1'];
+        } elseif (isset($info['Similarity1'])) {
+            $similarity = (float) $info['Similarity1'];
+        } elseif (isset($info['Similarity'])) {
+            $similarity = (float) $info['Similarity'];
+        }
+
         $log = AccessLog::create([
             'device_id' => $this->deviceId,
+            'visitor_id' => $linkedVisitorId,
+            'visit_id' => $linkedVisit?->id,
             'person_id' => $personId,
             'customize_id' => $customizeId,
             'person_uuid' => $info['PersonUUID'] ?? null,
-            'person_name' => $info['persionName'] ?? $info['personName'] ?? $info['Name'] ?? null,
+            'person_name' => $personName,
             'verify_status' => (int) ($info['VerifyStatus'] ?? 1),
             'verify_type' => (int) ($info['VerifyType'] ?? $info['VerfyType'] ?? 1),
             'person_type' => (int) ($info['PersonType'] ?? 0),
-            'similarity' => isset($info['similarity1']) ? (float) $info['similarity1'] : (isset($info['Similarity1']) ? (float) $info['Similarity1'] : null),
+            'similarity' => $similarity,
             'snap_pic_url' => $snapPicUrl,
             'scene_pic_url' => $scenePicUrl,
             'target_pos' => $info['targetPosInScene'] ?? null,
@@ -97,21 +196,132 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
         broadcast(new AccessLogReceived($log));
 
-        if ($log->verify_status === 1) {
+        if ($linkedVisitorId) {
+            try {
+                broadcast(new VisitorDetected($log->loadMissing('device', 'visitor'), $linkedVisit));
+            } catch (\Throwable $e) {
+                Log::warning("Failed to broadcast VisitorDetected for log #{$log->id}: " . $e->getMessage());
+            }
+
+            if ($log->verify_status === 1 && $linkedVisit) {
+                $linkedVisit->loadMissing('visitor', 'host');
+                $visitorName = $linkedVisit->visitor?->name ?? $personName ?? "Visitor #{$linkedVisit->id}";
+                $device = Device::where('device_id', $this->deviceId)->first();
+                $deviceName = $device?->name ?? $this->deviceId;
+
+                if ($linkedVisit->status === 'expected' && (!$linkedVisit->expected_arrival || $linkedVisit->expected_arrival->isSameDay($capturedAt))) {
+                    try {
+                        app(VisitorSyncService::class)->checkIn($linkedVisit, [
+                            'check_in_time' => $capturedAt,
+                        ]);
+
+                        NotificationService::notifyRoles(
+                            ['super-admin', 'admin', 'security', 'receptionist'],
+                            'Visitor Auto Checked In',
+                            "{$visitorName} was automatically checked in at [{$deviceName}].",
+                            'info',
+                            'visitor',
+                            '#visitors',
+                            ['visit_id' => $linkedVisit->id, 'visitor_id' => $linkedVisitorId, 'device_id' => $this->deviceId]
+                        );
+                    } catch (\Throwable $e) {
+                        Log::warning("Visitor telemetry auto-check-in failed for visit #{$linkedVisit->id}: " . $e->getMessage());
+                    }
+                } elseif (in_array($linkedVisit->status, ['checked_in', 'overstayed'], true) && $device?->device_role === 'exit') {
+                    $eligibleForExit = !$linkedVisit->check_in_time || $linkedVisit->check_in_time->lte($capturedAt->copy()->subSeconds(60));
+                    if ($eligibleForExit) {
+                        try {
+                            app(VisitorSyncService::class)->checkOut($linkedVisit);
+
+                            NotificationService::notifyRoles(
+                                ['super-admin', 'admin', 'security', 'receptionist'],
+                                'Visitor Auto Checked Out',
+                                "{$visitorName} exited via [{$deviceName}] and was automatically checked out.",
+                                'info',
+                                'visitor',
+                                '#visitors',
+                                ['visit_id' => $linkedVisit->id, 'visitor_id' => $linkedVisitorId, 'device_id' => $this->deviceId]
+                            );
+
+                            if ($linkedVisit->host?->user_id) {
+                                NotificationService::notifyUser(
+                                    (int) $linkedVisit->host->user_id,
+                                    'Your Visitor Has Departed',
+                                    "{$visitorName} exited via [{$deviceName}].",
+                                    'info',
+                                    'visitor',
+                                    '#visitors',
+                                    ['visit_id' => $linkedVisit->id, 'visitor_id' => $linkedVisitorId]
+                                );
+                            }
+                        } catch (\Throwable $e) {
+                            Log::warning("Visitor telemetry auto-check-out failed for visit #{$linkedVisit->id}: " . $e->getMessage());
+                        }
+                    }
+                }
+            } elseif ($log->verify_status === 2) {
+                $deviceName = Device::where('device_id', $this->deviceId)->value('name') ?? $this->deviceId;
+                $who = $log->person_name ?: ($log->customize_id ? "ID #{$log->customize_id}" : 'Visitor');
+                NotificationService::notifyRolesThrottled(
+                    "denied:{$this->deviceId}:" . ($log->customize_id ?? $linkedVisitorId),
+                    300,
+                    ['super-admin', 'admin', 'security'],
+                    'Visitor Access Denied',
+                    "{$who} was denied access on [{$deviceName}].",
+                    'critical',
+                    'access',
+                    '#logs',
+                    ['access_log_id' => $log->id, 'device_id' => $this->deviceId, 'visitor_id' => $linkedVisitorId]
+                );
+            }
+        } elseif ($log->verify_status === 1) {
             \App\Jobs\ProcessAttendancePunchJob::dispatch($log);
+        } elseif ($log->verify_status === 2) {
+            $deviceName = Device::where('device_id', $this->deviceId)->value('name') ?? $this->deviceId;
+            $who = $log->person_name ?: ($log->customize_id ? "ID #{$log->customize_id}" : 'Unknown person');
+            NotificationService::notifyRolesThrottled(
+                "denied:{$this->deviceId}:" . ($log->customize_id ?? $who),
+                300,
+                ['super-admin', 'admin', 'security'],
+                'Access Denied / Blacklisted Match',
+                "{$who} was denied access on [{$deviceName}].",
+                'critical',
+                'access',
+                '#logs',
+                ['access_log_id' => $log->id, 'device_id' => $this->deviceId]
+            );
         }
     }
 
     protected function processStrangerSnap(array $info, ImageStorageService $storageService): void
     {
         $snapId = isset($info['SnapID']) ? (int) $info['SnapID'] : null;
-        $timeStr = $info['time'] ?? $info['CreateTime'] ?? null;
+        $timeStr = $info['CreateTime'] ?? $info['StartTime'] ?? $info['SnapTime'] ?? $info['snapTime'] ?? $info['time'] ?? null;
 
-        $rawPic = $this->payload['SanpPic'] ?? $info['SanpPic'] ?? $info['pic'] ?? $this->payload['pic'] ?? null;
-        $rawScene = $this->payload['ScenePic'] ?? $info['ScenePic'] ?? $info['scene'] ?? $this->payload['scene'] ?? null;
+        $rawPic = $this->payload['snap_pic_base64']
+            ?? $this->payload['SanpPic']
+            ?? $this->payload['SnapPic']
+            ?? $this->payload['Pic']
+            ?? $this->payload['pic']
+            ?? $this->payload['PlatePic']
+            ?? $info['SanpPic']
+            ?? $info['SnapPic']
+            ?? $info['Pic']
+            ?? $info['pic']
+            ?? null;
+        $rawScene = $this->payload['scene_pic_base64']
+            ?? $this->payload['ScenePic']
+            ?? $this->payload['scene']
+            ?? $this->payload['TemPic']
+            ?? $info['ScenePic']
+            ?? $info['scene']
+            ?? null;
 
-        $snapPicUrl = !empty($rawPic) ? $storageService->storeBase64Image($rawPic, 'strangers') : null;
-        $scenePicUrl = !empty($rawScene) ? $storageService->storeBase64Image($rawScene, 'scenes') : null;
+        $snapFolder = ($this->payload['_source'] ?? null) === 'http' ? 'stranger_snaps' : 'strangers';
+        $sceneFolder = ($this->payload['_source'] ?? null) === 'http' ? 'stranger_scenes' : 'scenes';
+
+        $snapPicUrl = !empty($rawPic) ? $storageService->storeBase64Image($rawPic, $snapFolder) : null;
+        $scenePicUrl = !empty($rawScene) ? $storageService->storeBase64Image($rawScene, $sceneFolder) : null;
 
         $capturedAt = $this->parseTimestamp($timeStr);
 
@@ -127,31 +337,64 @@ class ProcessTelemetryPacketJob implements ShouldQueue
         ]);
 
         broadcast(new StrangerSnapReceived($snap));
+
+        $deviceName = Device::where('device_id', $this->deviceId)->value('name') ?? $this->deviceId;
+        NotificationService::notifyRolesThrottled(
+            "stranger_snap:{$this->deviceId}",
+            30,
+            ['super-admin', 'admin', 'security'],
+            'Stranger Detected',
+            "Unregistered person captured by [{$deviceName}].",
+            'warning',
+            'stranger',
+            '#strangers',
+            [
+                'device_id' => $this->deviceId,
+                'snap_id' => $snap->id,
+                'snap_pic_url' => $snapPicUrl,
+            ]
+        );
     }
 
     protected function processDeviceAlert(string $operator, array $info, ImageStorageService $storageService): void
     {
-        $rawPic = $this->payload['SanpPic'] ?? $info['SanpPic'] ?? $info['pic'] ?? $this->payload['pic'] ?? $this->payload['Pic'] ?? $info['Pic'] ?? null;
-        $rawScene = $this->payload['ScenePic'] ?? $info['ScenePic'] ?? $info['scene'] ?? $this->payload['scene'] ?? $this->payload['TemPic'] ?? null;
+        $rawPic = $this->payload['snap_pic_base64']
+            ?? $this->payload['SanpPic']
+            ?? $this->payload['SnapPic']
+            ?? $this->payload['Pic']
+            ?? $this->payload['pic']
+            ?? $this->payload['PlatePic']
+            ?? $info['SanpPic']
+            ?? $info['SnapPic']
+            ?? $info['Pic']
+            ?? $info['pic']
+            ?? null;
+        $rawScene = $this->payload['scene_pic_base64']
+            ?? $this->payload['ScenePic']
+            ?? $this->payload['scene']
+            ?? $this->payload['TemPic']
+            ?? $info['ScenePic']
+            ?? $info['scene']
+            ?? null;
 
         $snapPicUrl = !empty($rawPic) ? $storageService->storeBase64Image($rawPic, 'alerts') : null;
         $scenePicUrl = !empty($rawScene) ? $storageService->storeBase64Image($rawScene, 'alerts') : null;
 
-        $timeStr = $info['time'] ?? $info['snapTime'] ?? $info['CreateTime'] ?? $info['startTime'] ?? null;
+        $timeStr = $info['time'] ?? $info['SnapTime'] ?? $info['snapTime'] ?? $info['CreateTime'] ?? $info['StartTime'] ?? $info['startTime'] ?? null;
         $capturedAt = $this->parseTimestamp($timeStr);
 
         $alertType = 'GENERIC_ALARM';
         $severity = 'WARNING';
         $title = 'Edge Security Alert';
-        $description = $info['AlarmAction'] ?? null;
+        $description = $info['AlarmAction'] ?? $this->payload['AlarmAction'] ?? null;
 
         switch ($operator) {
             case 'ClothHelmetSnapPush':
             case 'ClothHelmetVerifyPush':
                 $alertType = 'PPE_VIOLATION';
                 $severity = 'WARNING';
-                $helmet = (int) ($info['helmet'] ?? 0);
-                $vest = (int) ($info['reflectiveVest'] ?? 0);
+                $helmet = (int) ($info['helmet'] ?? $info['Helmet'] ?? 0);
+                $vest = (int) ($info['reflectiveVest'] ?? $info['ReflectiveVest'] ?? 0);
                 if ($helmet === 1 && $vest === 1) {
                     $title = 'Missing Hardhat & Safety Vest';
                     $description = 'Worker detected without protective helmet and high-visibility vest.';
@@ -167,11 +410,11 @@ class ProcessTelemetryPacketJob implements ShouldQueue
                 break;
 
             case 'BehaviorSnapPush':
-                $bType = (int) ($info['behaviourType'] ?? 0);
+                $bType = (int) ($info['behaviourType'] ?? $info['BehaviorType'] ?? 0);
                 $alertType = $bType === 0 ? 'TRIPWIRE_INCURSION' : 'AREA_INTRUSION';
                 $severity = 'CRITICAL';
                 $title = $bType === 0 ? 'Perimeter Tripwire Incursion' : 'Restricted Area Intrusion';
-                $dir = (int) ($info['behaviourDirection'] ?? 0);
+                $dir = (int) ($info['behaviourDirection'] ?? $info['BehaviorDirection'] ?? 0);
                 $dirLabels = ['Left to Right', 'Right to Left', 'Zone Entry', 'Zone Exit'];
                 $description = "Intrusion detected. Direction: " . ($dirLabels[$dir] ?? 'Unknown');
                 break;
@@ -179,8 +422,8 @@ class ProcessTelemetryPacketJob implements ShouldQueue
             case 'FireSmokeSnapPush':
                 $alertType = 'FIRE_SMOKE';
                 $severity = 'CRITICAL';
-                $fire = (int) ($info['fire'] ?? 0);
-                $smoke = (int) ($info['smoke'] ?? 0);
+                $fire = (int) ($info['fire'] ?? $info['Fire'] ?? 0);
+                $smoke = (int) ($info['smoke'] ?? $info['Smoke'] ?? 0);
                 $title = $fire === 1 ? 'Open Flame / Fire Detected!' : 'Smoke Plume Detected!';
                 $description = 'Immediate emergency investigation required at camera coverage zone.';
                 break;
@@ -188,7 +431,7 @@ class ProcessTelemetryPacketJob implements ShouldQueue
             case 'TemHighSnapPush':
                 $alertType = 'TEMPERATURE_HIGH';
                 $severity = 'CRITICAL';
-                $spark = (int) ($info['sparkAlarm'] ?? 0);
+                $spark = (int) ($info['sparkAlarm'] ?? $info['SparkAlarm'] ?? 0);
                 $title = $spark > 0 ? 'Electrical Spark / Arc Flash Detected' : 'Extreme Temperature Rise Alert';
                 $description = 'Thermal sensor threshold exceeded. Inspect electrical and heat sources.';
                 break;
@@ -224,11 +467,14 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
             case 'PlateSnapPush':
             case 'CatAttrSnapPush':
-                $alertType = 'PLATE_RECOGNITION';
+            case 'FullStrSnapPush':
+                $alertType = $operator === 'FullStrSnapPush' ? 'STRUCTURED_CAPTURE' : 'PLATE_RECOGNITION';
                 $severity = 'INFO';
-                $plate = $info['LicencePlate'] ?? $info['carplate'] ?? 'Unknown';
-                $title = "Vehicle Plate: {$plate}";
-                $description = "Vehicle detected with plate {$plate}";
+                $plate = $info['LicencePlate'] ?? $info['carplate'] ?? ($info['ObjectAttr']['Carplate'] ?? null) ?? 'Unknown';
+                $title = $operator === 'FullStrSnapPush'
+                    ? ($plate !== 'Unknown' ? "Vehicle Capture: {$plate}" : 'Personnel & Vehicular Capture')
+                    : "Vehicle Plate: {$plate}";
+                $description = $plate !== 'Unknown' ? "Vehicle detected with plate {$plate}" : 'Structured target captured.';
                 break;
 
             case 'CountInRegionPush':
@@ -263,23 +509,22 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
         broadcast(new DeviceAlertReceived($alert));
 
-        try {
-            $device = Device::where('device_id', $this->deviceId)->first();
-            $deviceName = $device?->name ?? $this->deviceId;
-            Notification::create([
-                'title' => $title,
-                'message' => "Camera [{$deviceName}] reported {$title}. {$description}",
-                'type' => $severity === 'CRITICAL' ? 'critical' : 'warning',
-                'data' => [
-                    'alert_id' => $alert->id,
-                    'device_id' => $this->deviceId,
-                    'alert_type' => $alertType,
-                    'snap_pic_url' => $snapPicUrl,
-                ],
-            ]);
-        } catch (\Throwable $e) {
-            // Notification table might be optional
-        }
+        $device = Device::where('device_id', $this->deviceId)->first();
+        $deviceName = $device?->name ?? $this->deviceId;
+        NotificationService::notifyRoles(
+            ['super-admin', 'admin', 'security'],
+            $title,
+            "Camera [{$deviceName}] reported {$title}." . ($description ? " {$description}" : ''),
+            $severity === 'CRITICAL' ? 'critical' : ($severity === 'WARNING' ? 'warning' : 'info'),
+            'alert',
+            '#alerts',
+            [
+                'alert_id' => $alert->id,
+                'device_id' => $this->deviceId,
+                'alert_type' => $alertType,
+                'snap_pic_url' => $snapPicUrl,
+            ]
+        );
     }
 
     protected function parseTimestamp(?string $timeStr): Carbon

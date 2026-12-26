@@ -160,18 +160,27 @@ class WebGLYUVRenderer {
         if (this.vertexBuffer) gl.deleteBuffer(this.vertexBuffer);
         if (this.textureCoordBuffer) gl.deleteBuffer(this.textureCoordBuffer);
         if (this.program) {
-            gl.deleteProgram(this.program);
+          gl.deleteProgram(this.program);
         }
         if (this.vs) gl.deleteShader(this.vs);
         if (this.fs) gl.deleteShader(this.fs);
-        
+
         const ext = this.gl.getExtension('WEBGL_lose_context');
         if (ext) ext.loseContext();
       } catch (e) {
         // ignore
       }
+      this.yTexture = null;
+      this.uTexture = null;
+      this.vTexture = null;
+      this.vertexBuffer = null;
+      this.textureCoordBuffer = null;
+      this.program = null;
+      this.vs = null;
+      this.fs = null;
       this.gl = null;
     }
+    this.canvas = null;
   }
 }
 
@@ -504,6 +513,10 @@ export class CameraHqPlayer {
             },
           });
         }
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onerror = null;
+        this.ws.onclose = null;
         this.ws.close();
       } catch (e) {
         // ignore
@@ -513,6 +526,8 @@ export class CameraHqPlayer {
 
     if (this.decoderWorker) {
       try {
+        this.decoderWorker.onmessage = null;
+        this.decoderWorker.onerror = null;
         this.decoderWorker.terminate();
       } catch (e) {
         // ignore
@@ -524,5 +539,7 @@ export class CameraHqPlayer {
       this.renderer.destroy();
       this.renderer = null;
     }
+
+    this.canvas = null;
   }
 }

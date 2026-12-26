@@ -20,9 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $csrfExcept = [
             'api/*',
             'Subscribe/*',
+            'crane/*',
         ];
 
-        if (env('APP_ENV') === 'local' || env('APP_ENV') === 'testing') {
+        if (in_array($_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? 'production', ['local', 'testing'], true)) {
             $csrfExcept[] = 'action/*';
         }
 

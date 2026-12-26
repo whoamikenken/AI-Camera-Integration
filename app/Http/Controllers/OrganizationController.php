@@ -6,15 +6,33 @@ use App\Models\Department;
 use App\Models\Designation;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Traits\ResolvesTenantOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class OrganizationController extends Controller
 {
-    private function resolveOrganizationId(?int $orgId = null): int
+    use ResolvesTenantOrganization;
+
+    private function rejectForeignOrganizationRequest(Request $request, ?int $explicitOrgId = null): ?JsonResponse
     {
-        if ($orgId) {
-            return $orgId;
+        $user = $request->user();
+        $targetOrgId = $explicitOrgId ?? ($request->filled('organization_id') ? (int) $request->input('organization_id') : null);
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id && $targetOrgId !== null && $targetOrgId !== (int) $user->organization_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to another organization.',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    private function resolveOrganizationId(Request $request, ?int $orgId = null): int
+    {
+        $resolved = $this->resolveTenantOrganizationId($request, $orgId) ?? $request->user()?->organization_id;
+        if ($resolved) {
+            return (int) $resolved;
         }
 
         $org = Organization::first();
@@ -36,9 +54,15 @@ class OrganizationController extends Controller
     // Organizations Endpoints
     // =========================================================================
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $orgs = Organization::withCount(['locations', 'departments', 'devices', 'users'])->get();
+        if ($resp = $this->rejectForeignOrganizationRequest($request)) {
+            return $resp;
+        }
+
+        $query = Organization::withCount(['locations', 'departments', 'devices', 'users']);
+        $this->scopeQueryToTenant($query, $request, 'id');
+        $orgs = $query->get();
 
         return response()->json([
             'success' => true,
@@ -75,8 +99,12 @@ class OrganizationController extends Controller
         ], 201);
     }
 
-    public function show(Organization $organization): JsonResponse
+    public function show(Request $request, Organization $organization): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $organization->id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized access to organization.'], 403);
+        }
+
         $organization->load(['locations', 'departments', 'designations']);
 
         return response()->json([
@@ -87,6 +115,10 @@ class OrganizationController extends Controller
 
     public function update(Request $request, Organization $organization): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $organization->id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to update another organization.'], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:128',
             'code' => 'sometimes|required|string|max:64|unique:organizations,code,'.$organization->id,
@@ -106,8 +138,24 @@ class OrganizationController extends Controller
         ]);
     }
 
-    public function destroy(Organization $organization): JsonResponse
+    public function destroy(Request $request, Organization $organization): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $organization->id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to delete another organization.'], 403);
+        }
+
+        $hasActiveUsers = $organization->users()->where('is_active', true)->exists();
+        $hasEmployees = $organization->employees()->whereNull('deleted_at')->exists();
+        $hasDevices = $organization->devices()->exists();
+        $hasDepartments = $organization->departments()->exists();
+
+        if ($hasActiveUsers || $hasEmployees || $hasDevices || $hasDepartments) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete organization with active users, employees, devices, or departments.',
+            ], 422);
+        }
+
         $organization->delete();
 
         return response()->json([
@@ -122,12 +170,14 @@ class OrganizationController extends Controller
 
     public function listLocations(Request $request): JsonResponse
     {
+        if ($resp = $this->rejectForeignOrganizationRequest($request)) {
+            return $resp;
+        }
+
         $query = Location::with('organization:id,name,code')
             ->select(['id', 'organization_id', 'name', 'code', 'address', 'timezone', 'coordinates', 'is_active', 'created_at', 'updated_at']);
 
-        if ($request->has('organization_id')) {
-            $query->where('organization_id', $request->organization_id);
-        }
+        $this->scopeQueryToTenant($query, $request);
 
         $perPage = (int) $request->query('per_page', 50);
 
@@ -146,7 +196,11 @@ class OrganizationController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $orgId = $this->resolveOrganizationId($validated['organization_id'] ?? null);
+        if ($resp = $this->rejectForeignOrganizationRequest($request, isset($validated['organization_id']) ? (int) $validated['organization_id'] : null)) {
+            return $resp;
+        }
+
+        $orgId = $this->resolveOrganizationId($request, isset($validated['organization_id']) ? (int) $validated['organization_id'] : null);
 
         $location = Location::create([
             'organization_id' => $orgId,
@@ -165,8 +219,12 @@ class OrganizationController extends Controller
         ], 201);
     }
 
-    public function showLocation(Location $location): JsonResponse
+    public function showLocation(Request $request, Location $location): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $location->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized access to location outside your organization.'], 403);
+        }
+
         $location->load(['organization', 'devices']);
 
         return response()->json([
@@ -177,6 +235,10 @@ class OrganizationController extends Controller
 
     public function updateLocation(Request $request, Location $location): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $location->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to update location outside your organization.'], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:128',
             'code' => 'nullable|string|max:64',
@@ -195,8 +257,12 @@ class OrganizationController extends Controller
         ]);
     }
 
-    public function destroyLocation(Location $location): JsonResponse
+    public function destroyLocation(Request $request, Location $location): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $location->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to delete location outside your organization.'], 403);
+        }
+
         if ($location->devices()->count() > 0) {
             return response()->json([
                 'success' => false,
@@ -218,36 +284,47 @@ class OrganizationController extends Controller
 
     public function listDepartments(Request $request): JsonResponse
     {
+        if ($resp = $this->rejectForeignOrganizationRequest($request)) {
+            return $resp;
+        }
+
         $query = Department::with([
             'parent:id,name,code',
             'children:id,name,code,parent_id',
         ])->select(['id', 'organization_id', 'name', 'code', 'parent_id', 'head_id', 'description', 'is_active', 'created_at', 'updated_at']);
 
-        if ($request->has('organization_id')) {
-            $query->where('organization_id', $request->organization_id);
-        }
+        $this->scopeQueryToTenant($query, $request);
 
-        if ($request->has('search')) {
+        if ($request->filled('search')) {
             $term = $request->search;
-            $query->where(function ($q) use ($term) {
-                $q->where('name', 'like', "%{$term}%")
-                    ->orWhere('code', 'like', "%{$term}%");
+            $like = \Illuminate\Support\Facades\DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($term, $like) {
+                $q->where('name', $like, "%{$term}%")
+                    ->orWhere('code', $like, "%{$term}%");
             });
         }
 
-        $perPage = (int) $request->query('per_page', 50);
+        if ($request->boolean('all')) {
+            return response()->json([
+                'data' => $query->orderBy('name')->limit(1000)->get(),
+            ]);
+        }
+
+        $perPage = min((int) $request->query('per_page', 50), 1000);
 
         return response()->json($query->orderBy('name')->paginate($perPage));
     }
 
     public function departmentTree(Request $request): JsonResponse
     {
+        if ($resp = $this->rejectForeignOrganizationRequest($request)) {
+            return $resp;
+        }
+
         $query = Department::whereNull('parent_id')
             ->with(['children.children.children']);
 
-        if ($request->has('organization_id')) {
-            $query->where('organization_id', $request->organization_id);
-        }
+        $this->scopeQueryToTenant($query, $request);
 
         $tree = $query->orderBy('name')->get();
 
@@ -269,7 +346,11 @@ class OrganizationController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $orgId = $this->resolveOrganizationId($validated['organization_id'] ?? null);
+        if ($resp = $this->rejectForeignOrganizationRequest($request, isset($validated['organization_id']) ? (int) $validated['organization_id'] : null)) {
+            return $resp;
+        }
+
+        $orgId = $this->resolveOrganizationId($request, isset($validated['organization_id']) ? (int) $validated['organization_id'] : null);
 
         if (! empty($validated['parent_id'])) {
             $parent = Department::find($validated['parent_id']);
@@ -298,8 +379,12 @@ class OrganizationController extends Controller
         ], 201);
     }
 
-    public function showDepartment(Department $department): JsonResponse
+    public function showDepartment(Request $request, Department $department): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $department->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized access to department outside your organization.'], 403);
+        }
+
         $department->load(['organization', 'parent', 'children']);
 
         return response()->json([
@@ -310,6 +395,10 @@ class OrganizationController extends Controller
 
     public function updateDepartment(Request $request, Department $department): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $department->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to update department outside your organization.'], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:128',
             'code' => 'nullable|string|max:64',
@@ -354,12 +443,23 @@ class OrganizationController extends Controller
         ]);
     }
 
-    public function destroyDepartment(Department $department): JsonResponse
+    public function destroyDepartment(Request $request, Department $department): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $department->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to delete department outside your organization.'], 403);
+        }
+
         if ($department->children()->count() > 0) {
             return response()->json([
                 'success' => false,
                 'message' => 'Cannot delete department with active sub-departments. Reassign or delete children first.',
+            ], 422);
+        }
+
+        if ($department->employees()->whereNull('deleted_at')->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete department with active employees assigned. Reassign employees first.',
             ], 422);
         }
 
@@ -377,12 +477,14 @@ class OrganizationController extends Controller
 
     public function listDesignations(Request $request): JsonResponse
     {
+        if ($resp = $this->rejectForeignOrganizationRequest($request)) {
+            return $resp;
+        }
+
         $query = Designation::with('organization:id,name,code')
             ->select(['id', 'organization_id', 'name', 'code', 'level', 'description', 'is_active', 'created_at', 'updated_at']);
 
-        if ($request->has('organization_id')) {
-            $query->where('organization_id', $request->organization_id);
-        }
+        $this->scopeQueryToTenant($query, $request);
 
         $perPage = (int) $request->query('per_page', 50);
 
@@ -400,7 +502,11 @@ class OrganizationController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
-        $orgId = $this->resolveOrganizationId($validated['organization_id'] ?? null);
+        if ($resp = $this->rejectForeignOrganizationRequest($request, isset($validated['organization_id']) ? (int) $validated['organization_id'] : null)) {
+            return $resp;
+        }
+
+        $orgId = $this->resolveOrganizationId($request, isset($validated['organization_id']) ? (int) $validated['organization_id'] : null);
 
         $designation = Designation::create([
             'organization_id' => $orgId,
@@ -418,8 +524,12 @@ class OrganizationController extends Controller
         ], 201);
     }
 
-    public function showDesignation(Designation $designation): JsonResponse
+    public function showDesignation(Request $request, Designation $designation): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $designation->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized access to designation outside your organization.'], 403);
+        }
+
         return response()->json([
             'success' => true,
             'data' => $designation,
@@ -428,6 +538,10 @@ class OrganizationController extends Controller
 
     public function updateDesignation(Request $request, Designation $designation): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $designation->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to update designation outside your organization.'], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:128',
             'code' => 'nullable|string|max:64',
@@ -445,8 +559,19 @@ class OrganizationController extends Controller
         ]);
     }
 
-    public function destroyDesignation(Designation $designation): JsonResponse
+    public function destroyDesignation(Request $request, Designation $designation): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $designation->organization_id)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized to delete designation outside your organization.'], 403);
+        }
+
+        if ($designation->employees()->whereNull('deleted_at')->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete designation with active employees assigned. Reassign employees first.',
+            ], 422);
+        }
+
         $designation->delete();
 
         return response()->json([

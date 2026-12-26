@@ -545,15 +545,14 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
 
         $response = $this->postJson('/api/attendance/manual-entry', [
-            'employee_id' => 1,
+            'employee_id' => $emp->id,
             'punch_time' => Carbon::now()->format('Y-m-d H:i:s'),
             'direction' => 'in',
             'reason' => 'Camera offline during morning arrival',
@@ -568,19 +567,19 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        $emp = \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
-        \App\Models\AttendanceRecord::firstOrCreate(['id' => 1], [
+        $record = \App\Models\AttendanceRecord::firstOrCreate([
             'employee_id' => $emp->id,
             'date' => Carbon::today()->toDateString(),
+        ], [
             'status' => 'absent',
         ]);
 
-        $response = $this->putJson('/api/attendance/1/override', [
+        $response = $this->putJson("/api/attendance/{$record->id}/override", [
             'status' => 'present',
             'remarks' => 'Approved HR exception for client off-site meeting',
         ]);
@@ -619,21 +618,19 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
-        \App\Models\LeaveType::firstOrCreate(['id' => 1], [
+        $lt = \App\Models\LeaveType::firstOrCreate(['code' => 'VAC-ANNUAL'], [
             'name' => 'Annual Vacation',
-            'code' => 'VAC-ANNUAL',
             'max_days_per_year' => 14.0,
         ]);
 
         $response = $this->postJson('/api/leave-balances/allocate', [
-            'employee_id' => 1,
-            'leave_type_id' => 1,
+            'employee_id' => $emp->id,
+            'leave_type_id' => $lt->id,
             'year' => 2026,
             'allocated' => 14.0,
         ]);
@@ -648,15 +645,13 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        $emp = \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
-        $lt = \App\Models\LeaveType::firstOrCreate(['id' => 1], [
+        $lt = \App\Models\LeaveType::firstOrCreate(['code' => 'VAC-ANNUAL'], [
             'name' => 'Annual Vacation',
-            'code' => 'VAC-ANNUAL',
             'max_days_per_year' => 14.0,
         ]);
         \App\Models\LeaveBalance::firstOrCreate(
@@ -665,8 +660,8 @@ class Tier1FeatureCoverageTest extends E2ETestCase
         );
 
         $response = $this->postJson('/api/leave-requests', [
-            'employee_id' => 1,
-            'leave_type_id' => 1,
+            'employee_id' => $emp->id,
+            'leave_type_id' => $lt->id,
             'start_date' => '2026-10-01',
             'end_date' => '2026-10-03',
             'reason' => 'Annual family holiday',
@@ -682,9 +677,9 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        $emp = \App\Models\Employee::firstOrCreate(['id' => 1], ['employee_code' => 'EMP-01', 'first_name' => 'Test', 'employment_status' => 'active']);
-        $lt = \App\Models\LeaveType::firstOrCreate(['id' => 1], ['name' => 'Annual', 'code' => 'ANNUAL']);
-        \App\Models\LeaveRequest::firstOrCreate(['id' => 1], [
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], ['first_name' => 'Test', 'employment_status' => 'active']);
+        $lt = \App\Models\LeaveType::firstOrCreate(['code' => 'ANNUAL'], ['name' => 'Annual']);
+        $leaveReq = \App\Models\LeaveRequest::create([
             'employee_id' => $emp->id,
             'leave_type_id' => $lt->id,
             'start_date' => Carbon::tomorrow()->toDateString(),
@@ -693,7 +688,7 @@ class Tier1FeatureCoverageTest extends E2ETestCase
             'status' => 'pending',
         ]);
 
-        $response = $this->putJson('/api/leave-requests/1/approve');
+        $response = $this->putJson("/api/leave-requests/{$leaveReq->id}/approve");
         $response->assertStatus(200);
     }
 
@@ -712,15 +707,14 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
 
         $response = $this->postJson('/api/regularization-requests', [
-            'employee_id' => 1,
+            'employee_id' => $emp->id,
             'date' => '2026-09-28',
             'requested_in' => '2026-09-28 09:02:00',
             'requested_out' => '2026-09-28 18:05:00',
@@ -737,13 +731,12 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        $emp = \App\Models\Employee::firstOrCreate(['id' => 1], [
-            'employee_code' => 'EMP-01',
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], [
             'first_name' => 'Alice',
             'last_name' => 'Smith',
             'employment_status' => 'active',
         ]);
-        \App\Models\RegularizationRequest::firstOrCreate(['id' => 1], [
+        $reg = \App\Models\RegularizationRequest::create([
             'employee_id' => $emp->id,
             'date' => '2026-09-28',
             'requested_in' => '2026-09-28 09:00:00',
@@ -752,7 +745,7 @@ class Tier1FeatureCoverageTest extends E2ETestCase
             'status' => 'pending',
         ]);
 
-        $response = $this->putJson('/api/regularization-requests/1/approve');
+        $response = $this->putJson("/api/regularization-requests/{$reg->id}/approve");
         $response->assertStatus(200);
     }
 
@@ -790,12 +783,12 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        \App\Models\Visitor::firstOrCreate(['id' => 1], ['first_name' => 'Robert', 'last_name' => 'Langdon']);
-        \App\Models\Employee::firstOrCreate(['id' => 1], ['employee_code' => 'EMP-01', 'first_name' => 'Host', 'employment_status' => 'active']);
+        $vis = \App\Models\Visitor::create(['first_name' => 'Robert', 'last_name' => 'Langdon']);
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], ['first_name' => 'Host', 'employment_status' => 'active']);
 
         $response = $this->postJson('/api/visits/pre-register', [
-            'visitor_id' => 1,
-            'host_employee_id' => 1,
+            'visitor_id' => $vis->id,
+            'host_employee_id' => $emp->id,
             'purpose' => 'meeting',
             'purpose_detail' => 'Consulting discussion',
             'expected_arrival' => Carbon::tomorrow()->setHour(10)->format('Y-m-d H:i:s'),
@@ -812,9 +805,9 @@ class Tier1FeatureCoverageTest extends E2ETestCase
         $this->actingAsAdmin();
         $this->mockCameraSuccess();
 
-        $vis = \App\Models\Visitor::firstOrCreate(['id' => 1], ['first_name' => 'Robert', 'last_name' => 'Langdon']);
-        $emp = \App\Models\Employee::firstOrCreate(['id' => 1], ['employee_code' => 'EMP-01', 'first_name' => 'Host', 'employment_status' => 'active']);
-        \App\Models\Visit::firstOrCreate(['id' => 1], [
+        $vis = \App\Models\Visitor::create(['first_name' => 'Robert', 'last_name' => 'Langdon']);
+        $emp = \App\Models\Employee::firstOrCreate(['employee_code' => 'EMP-01'], ['first_name' => 'Host', 'employment_status' => 'active']);
+        $visit = \App\Models\Visit::create([
             'visitor_id' => $vis->id,
             'host_employee_id' => $emp->id,
             'purpose' => 'meeting',
@@ -822,7 +815,7 @@ class Tier1FeatureCoverageTest extends E2ETestCase
             'expected_arrival' => now(),
         ]);
 
-        $response = $this->putJson('/api/visits/1/check-in', [
+        $response = $this->putJson("/api/visits/{$visit->id}/check-in", [
             'badge_number' => 'BADGE-V-101',
             'nda_signed' => true,
         ]);
@@ -845,14 +838,14 @@ class Tier1FeatureCoverageTest extends E2ETestCase
         $this->actingAsAdmin();
         $this->mockCameraSuccess();
 
-        $visitor = \App\Models\Visitor::firstOrCreate(['id' => 1], ['first_name' => 'Robert', 'last_name' => 'Langdon']);
-        \App\Models\Visit::firstOrCreate(['id' => 1], [
+        $visitor = \App\Models\Visitor::create(['first_name' => 'Robert', 'last_name' => 'Langdon']);
+        $visit = \App\Models\Visit::create([
             'visitor_id' => $visitor->id,
             'purpose' => 'meeting',
             'status' => 'checked_in',
         ]);
 
-        $response = $this->putJson('/api/visits/1/check-out');
+        $response = $this->putJson("/api/visits/{$visit->id}/check-out");
         $response->assertStatus(200);
     }
 
@@ -862,9 +855,9 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
 
-        \App\Models\Visitor::firstOrCreate(['id' => 1], ['first_name' => 'Watchlist', 'last_name' => 'Target']);
+        $visitor = \App\Models\Visitor::create(['first_name' => 'Watchlist', 'last_name' => 'Target']);
 
-        $response = $this->postJson('/api/visitors/1/block', [
+        $response = $this->postJson("/api/visitors/{$visitor->id}/block", [
             'is_blocked' => true,
             'block_reason' => 'Security infraction in prior visit',
         ]);
@@ -1140,7 +1133,6 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $this->actingAsAdmin();
         $group = \App\Models\AccessGroup::create([
-            'id' => 1,
             'name' => 'Zone Sync Test',
             'code' => 'ZONE-SYNC-TEST',
             'is_active' => true,
@@ -1188,7 +1180,6 @@ class Tier1FeatureCoverageTest extends E2ETestCase
         ]);
 
         $request = \App\Models\LeaveRequest::create([
-            'id' => 1,
             'employee_id' => $emp->id,
             'leave_type_id' => $leaveType->id,
             'start_date' => Carbon::tomorrow()->toDateString(),
@@ -1271,12 +1262,12 @@ class Tier1FeatureCoverageTest extends E2ETestCase
             'user_id' => $admin->id,
         ]);
 
+        $date = Carbon::yesterday()->toDateString();
         $reg = \App\Models\RegularizationRequest::create([
-            'id' => 1,
             'employee_id' => $emp->id,
-            'date' => Carbon::yesterday()->toDateString(),
-            'requested_clock_in' => '09:00:00',
-            'requested_clock_out' => '18:00:00',
+            'date' => $date,
+            'requested_in' => "{$date} 09:00:00",
+            'requested_out' => "{$date} 18:00:00",
             'status' => 'pending',
             'reason' => 'Turnstile card misread',
         ]);
@@ -1302,7 +1293,6 @@ class Tier1FeatureCoverageTest extends E2ETestCase
 
         $vis = \App\Models\Visitor::create(['first_name' => 'John', 'last_name' => 'Guest']);
         $visit = \App\Models\Visit::create([
-            'id' => 1,
             'visitor_id' => $vis->id,
             'purpose' => 'audit',
             'status' => 'checked_in',
@@ -1483,8 +1473,7 @@ class Tier1FeatureCoverageTest extends E2ETestCase
         $this->requireTable('bulk_campaigns', 'Milestone 4');
 
         $admin = $this->actingAsAdmin();
-        \App\Models\BulkCampaign::create([
-            'id' => 1,
+        $campaign = \App\Models\BulkCampaign::create([
             'user_id' => $admin->id,
             'campaign_type' => 'sync_personnel',
             'total_items' => 50,
@@ -1493,7 +1482,7 @@ class Tier1FeatureCoverageTest extends E2ETestCase
             'status' => 'completed',
         ]);
 
-        $response = $this->getJson('/api/bulk-campaigns/1');
+        $response = $this->getJson("/api/bulk-campaigns/{$campaign->id}");
         $response->assertStatus(200);
         $response->assertJsonFragment(['status' => 'completed', 'total_items' => 50]);
     }
