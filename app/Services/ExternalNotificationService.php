@@ -4,12 +4,18 @@ namespace App\Services;
 
 use App\Jobs\SendExternalNotificationJob;
 use App\Models\NotificationChannel;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 
 class ExternalNotificationService
 {
+    public const ACTIVE_CHANNELS_CACHE_KEY = 'external_notifications:active_channels';
+
+    public const ACTIVE_CHANNELS_CACHE_TTL_SECONDS = 60;
+
+    private static ?int $registeredDispatcherId = null;
+
     private const DISCORD_COLORS = [
         'info' => 0x4F46E5,     // Indigo
         'warning' => 0xD97706,  // Amber
@@ -24,6 +30,15 @@ class ExternalNotificationService
         'critical' => '🔥',
     ];
 
+    public static function invalidateActiveChannelsCache(): void
+    {
+        try {
+            Cache::forget(self::ACTIVE_CHANNELS_CACHE_KEY);
+        } catch (\Throwable $e) {
+            Log::debug("ExternalNotificationService: Skipped cache invalidation: {$e->getMessage()}");
+        }
+    }
+
     /**
      * Queue delivery to all active external channels matching the notification's category & level.
      */
@@ -35,18 +50,16 @@ class ExternalNotificationService
         ?string $actionUrl = null,
         array $meta = []
     ): int {
-        try {
-            if (! Schema::hasTable('notification_channels')) {
-                return 0;
-            }
+        self::ensureCacheInvalidationListeners();
 
-            $channels = NotificationChannel::where('is_active', true)->get();
+        try {
+            $channels = self::getActiveChannels();
         } catch (\Throwable $e) {
             Log::debug("ExternalNotificationService: Skipped channel lookup: {$e->getMessage()}");
             return 0;
         }
 
-        if ($channels->isEmpty()) {
+        if (empty($channels)) {
             return 0;
         }
 
@@ -61,20 +74,83 @@ class ExternalNotificationService
         ];
 
         $dispatched = 0;
-        foreach ($channels as $channel) {
+        foreach ($channels as $entry) {
+            $channel = (new NotificationChannel())->forceFill([
+                'id' => $entry['id'],
+                'is_active' => $entry['is_active'],
+                'categories' => $entry['categories'],
+                'min_level' => $entry['min_level'],
+            ]);
+
             if (! $channel->matchesNotification($payload['category'], $payload['level'])) {
                 continue;
             }
 
             try {
-                SendExternalNotificationJob::dispatch($channel->id, $payload);
+                SendExternalNotificationJob::dispatch($entry['id'], $payload);
                 $dispatched++;
             } catch (\Throwable $e) {
-                Log::warning("ExternalNotificationService: Failed to queue channel #{$channel->id}: {$e->getMessage()}");
+                Log::warning("ExternalNotificationService: Failed to queue channel #{$entry['id']}: {$e->getMessage()}");
             }
         }
 
         return $dispatched;
+    }
+
+    /**
+     * @return array<int, array{id: int, is_active: bool, categories: ?array, min_level: ?string}>
+     */
+    private static function getActiveChannels(): array
+    {
+        $loader = static function (): array {
+            return NotificationChannel::query()
+                ->where('is_active', true)
+                ->get(['id', 'is_active', 'categories', 'min_level'])
+                ->map(static fn (NotificationChannel $channel): array => [
+                    'id' => (int) $channel->id,
+                    'is_active' => (bool) $channel->is_active,
+                    'categories' => is_array($channel->categories) ? $channel->categories : null,
+                    'min_level' => $channel->min_level,
+                ])
+                ->all();
+        };
+
+        try {
+            $cached = Cache::remember(
+                self::ACTIVE_CHANNELS_CACHE_KEY,
+                self::ACTIVE_CHANNELS_CACHE_TTL_SECONDS,
+                $loader
+            );
+
+            return is_array($cached) ? $cached : [];
+        } catch (\Throwable $e) {
+            return $loader();
+        }
+    }
+
+    private static function ensureCacheInvalidationListeners(): void
+    {
+        $dispatcher = NotificationChannel::getEventDispatcher();
+        if ($dispatcher === null) {
+            return;
+        }
+
+        $dispatcherId = spl_object_id($dispatcher);
+        if (self::$registeredDispatcherId === $dispatcherId) {
+            return;
+        }
+        self::$registeredDispatcherId = $dispatcherId;
+
+        NotificationChannel::saved(static function (NotificationChannel $channel): void {
+            if (
+                $channel->wasRecentlyCreated
+                || $channel->wasChanged(['is_active', 'categories', 'min_level', 'organization_id', 'driver'])
+            ) {
+                self::invalidateActiveChannelsCache();
+            }
+        });
+
+        NotificationChannel::deleted(static fn () => self::invalidateActiveChannelsCache());
     }
 
     /**

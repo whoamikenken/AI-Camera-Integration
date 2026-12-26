@@ -11,7 +11,6 @@ use App\Models\Personnel;
 use App\Models\SyncTask;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class AccessControlService
 {
@@ -25,7 +24,7 @@ class AccessControlService
      */
     public function getAuthorizedDevicesForPersonnel(Personnel $personnel): Collection
     {
-        if (!Schema::hasTable('access_groups') || AccessGroup::count() === 0) {
+        if (! AccessGroup::exists()) {
             return Device::where('is_active', true)->get();
         }
 
@@ -36,14 +35,14 @@ class AccessControlService
 
         // 2. Departmental active access group memberships
         $deptGroupIds = collect();
-        $employee = $personnel->relationLoaded('employee') ? $personnel->employee : $personnel->employee()->first();
+        $employee = $personnel->relationLoaded('employee')
+            ? $personnel->employee
+            : $personnel->employee()->select(['id', 'personnel_id', 'department_id'])->first();
         if ($employee && $employee->department_id) {
-            $department = $employee->relationLoaded('department') ? $employee->department : Department::find($employee->department_id);
-            if ($department) {
-                $deptIds = collect([$department->id]);
-                if (method_exists($department, 'getAncestors')) {
-                    $deptIds = $deptIds->merge($department->getAncestors()->pluck('id'));
-                }
+            $deptId = (int) $employee->department_id;
+            $hierarchy = Department::getHierarchyMap();
+            if (array_key_exists($deptId, $hierarchy['parents'])) {
+                $deptIds = array_merge([$deptId], Department::getAncestorIdsFor($deptId));
 
                 $deptGroupIds = DB::table('access_group_department')
                     ->join('access_groups', 'access_groups.id', '=', 'access_group_department.access_group_id')
@@ -90,7 +89,7 @@ class AccessControlService
             ];
         }
 
-        if (!Schema::hasTable('access_groups') || AccessGroup::count() === 0) {
+        if (! AccessGroup::exists()) {
             $allDeviceIds = $activeDevices->keys()->all();
             $map = [];
             foreach ($personnelRecords as $person) {
@@ -104,21 +103,21 @@ class AccessControlService
 
         $personnelIds = $personnelRecords->pluck('id')->all();
 
-        // Pre-load employees & department hierarchy once (works with any Illuminate\Support\Collection)
-        $empByPersonnel = Schema::hasTable('employees')
-            ? Employee::whereIn('personnel_id', $personnelIds)
-                ->get(['id', 'personnel_id', 'department_id'])
-                ->keyBy('personnel_id')
-            : collect();
-        $deptParents = Schema::hasTable('departments')
-            ? Department::all(['id', 'parent_id'])->pluck('parent_id', 'id')->all()
-            : [];
+        // Pre-load employees & cached department hierarchy once (works with any Illuminate\Support\Collection)
+        $empByPersonnel = Employee::whereIn('personnel_id', $personnelIds)
+            ->get(['id', 'personnel_id', 'department_id'])
+            ->keyBy('personnel_id');
+        $deptParents = Department::getHierarchyMap()['parents'];
 
         $getDeptAncestors = function (int $deptId) use ($deptParents): array {
+            if (! array_key_exists($deptId, $deptParents)) {
+                return [];
+            }
+
             $ids = [];
             $visited = [];
             $curr = $deptId;
-            while ($curr && !isset($visited[$curr])) {
+            while ($curr !== null && ! isset($visited[$curr])) {
                 $visited[$curr] = true;
                 $ids[] = $curr;
                 $curr = $deptParents[$curr] ?? null;
@@ -205,13 +204,11 @@ class AccessControlService
         $deptIds = $group->departments()->pluck('departments.id');
         $deptPersonnel = collect();
         if ($deptIds->isNotEmpty()) {
-            $allDeptIds = collect($deptIds);
-            foreach ($group->departments as $dept) {
-                if (method_exists($dept, 'getDescendantIds')) {
-                    $allDeptIds = $allDeptIds->merge($dept->getDescendantIds());
-                }
+            $allDeptIds = $deptIds->map(static fn ($id): int => (int) $id)->all();
+            foreach ($deptIds as $deptId) {
+                $allDeptIds = array_merge($allDeptIds, Department::getDescendantIdsFor((int) $deptId));
             }
-            $allDeptIds = $allDeptIds->unique();
+            $allDeptIds = array_values(array_unique($allDeptIds));
 
             $deptPersonnel = Personnel::whereHas('employee', function ($q) use ($allDeptIds) {
                 $q->whereIn('department_id', $allDeptIds);

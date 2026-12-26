@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ProcessBotWebhookCommandJob;
 use App\Models\BotIntegration;
+use App\Services\Bots\AdminBotNotificationService;
 use App\Services\Bots\BotCommandRouter;
 use App\Services\Bots\BotDriverManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class BotWebhookController extends Controller
 {
@@ -67,9 +68,13 @@ class BotWebhookController extends Controller
             return response()->json(['ok' => true], 200);
         }
 
-        $replyText = $this->router->handle($matchedIntegration, $inbound);
-
         if ($normalizedPlatform === BotIntegration::PLATFORM_DISCORD) {
+            $replyText = $this->router->handle($matchedIntegration, $inbound);
+
+            if (in_array(strtolower((string) $inbound->command), ['verify', 'mute', 'unmute', 'unlink'], true)) {
+                AdminBotNotificationService::invalidateSubscriptionsCache();
+            }
+
             return response()->json([
                 'type' => 4,
                 'data' => [
@@ -79,11 +84,11 @@ class BotWebhookController extends Controller
             ], 200);
         }
 
-        try {
-            $driver->reply($matchedIntegration, $inbound, $replyText);
-        } catch (\Throwable $e) {
-            Log::warning("BotWebhookController: Failed to send {$normalizedPlatform} reply: {$e->getMessage()}");
-        }
+        ProcessBotWebhookCommandJob::dispatch(
+            $matchedIntegration->id,
+            $normalizedPlatform,
+            ProcessBotWebhookCommandJob::serializeInbound($inbound),
+        );
 
         return response()->json(['ok' => true], 200);
     }
