@@ -17,6 +17,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -30,22 +31,47 @@ class VisitorController extends Controller
     // Visitor Profiles
     // =========================================================================
 
+    /**
+     * Apply SARGable case-insensitive prefix search (ILIKE on PostgreSQL, LIKE on SQLite)
+     * across visitor profile columns without wrapping columns in LOWER(COALESCE(...)).
+     */
+    protected function applyVisitorSearchPredicates($query, string $search, array $columns): void
+    {
+        $likeOp = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $prefix = "{$search}%";
+
+        $query->where(function ($q) use ($columns, $likeOp, $prefix, $search) {
+            foreach ($columns as $idx => $col) {
+                if ($idx === 0) {
+                    $q->where($col, $likeOp, $prefix);
+                } else {
+                    $q->orWhere($col, $likeOp, $prefix);
+                }
+            }
+
+            if (str_contains($search, ' ') && in_array('first_name', $columns, true) && in_array('last_name', $columns, true)) {
+                [$firstPart, $restPart] = preg_split('/\s+/', $search, 2);
+                if ($firstPart !== '' && $restPart !== '') {
+                    $q->orWhere(function ($nameQ) use ($likeOp, $firstPart, $restPart) {
+                        $nameQ->where('first_name', $likeOp, "{$firstPart}%")
+                            ->where('last_name', $likeOp, "{$restPart}%");
+                    });
+                }
+            }
+        });
+    }
+
     public function index(Request $request): JsonResponse
     {
         $query = Visitor::with(['organization', 'latestVisit'])->withCount('visits');
 
         if ($request->filled('search')) {
-            $search = strtolower(trim((string) $request->query('search')));
-            $like = "%{$search}%";
-            $query->where(function ($q) use ($like) {
-                $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                  ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(first_name || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(company, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(id_number, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$like]);
-            });
+            $search = trim((string) $request->query('search'));
+            if ($search !== '') {
+                $this->applyVisitorSearchPredicates($query, $search, [
+                    'first_name', 'last_name', 'phone', 'company', 'id_number', 'email',
+                ]);
+            }
         }
 
         if ($request->has('is_blocked')) {
@@ -61,19 +87,13 @@ class VisitorController extends Controller
      */
     public function search(Request $request): JsonResponse
     {
-        $term = strtolower(trim((string) ($request->query('q') ?? $request->query('search') ?? '')));
+        $term = trim((string) ($request->query('q') ?? $request->query('search') ?? ''));
         $query = Visitor::with(['latestVisit'])->withCount('visits');
 
         if ($term !== '') {
-            $like = "%{$term}%";
-            $query->where(function ($q) use ($like) {
-                $q->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                  ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(first_name || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(company, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$like]);
-            });
+            $this->applyVisitorSearchPredicates($query, $term, [
+                'first_name', 'last_name', 'phone', 'company', 'email',
+            ]);
         }
 
         $visitors = $query->orderByDesc('updated_at')->limit(15)->get();
@@ -121,7 +141,7 @@ class VisitorController extends Controller
     {
         $visitor = Visitor::with([
             'visits.host',
-            'visits.personnel',
+            'visits.personnel:id,customize_id,name,person_type,photo_path',
             'visits.latestAccessLog.device',
             'sourceStrangerSnap',
         ])->withCount(['visits', 'accessLogs'])->findOrFail($id);
@@ -243,8 +263,13 @@ class VisitorController extends Controller
 
     public function listVisits(Request $request): JsonResponse
     {
-        $query = Visit::with(['visitor', 'host', 'personnel', 'latestAccessLog.device'])
-            ->withCount('accessLogs');
+        // Perf Task 8.4: Constrain personnel columns (excluding photo_base64) and replace correlated withCount('accessLogs')
+        $query = Visit::with([
+            'visitor',
+            'host',
+            'personnel:id,customize_id,name,person_type,photo_path',
+            'latestAccessLog.device',
+        ]);
 
         if ($request->filled('status')) {
             $query->where('status', $request->query('status'));
@@ -263,19 +288,22 @@ class VisitorController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = strtolower(trim((string) $request->query('search')));
-            $like = "%{$search}%";
-            $query->where(function ($q) use ($like) {
-                $q->whereRaw("LOWER(COALESCE(badge_number, '')) LIKE ?", [$like])
-                  ->orWhereRaw("LOWER(COALESCE(purpose, '')) LIKE ?", [$like])
-                  ->orWhereHas('visitor', function ($vq) use ($like) {
-                      $vq->whereRaw('LOWER(first_name) LIKE ?', [$like])
-                         ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$like])
-                         ->orWhereRaw("LOWER(first_name || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
-                         ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$like])
-                         ->orWhereRaw("LOWER(COALESCE(company, '')) LIKE ?", [$like]);
-                  });
-            });
+            $search = trim((string) $request->query('search'));
+            if ($search !== '') {
+                $likeOp = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $prefix = "{$search}%";
+
+                // Perf Task 8.5: SARGable prefix ILIKE/LIKE predicates (backed by pg_trgm GIN indexes on PostgreSQL)
+                $query->where(function ($q) use ($likeOp, $prefix, $search) {
+                    $q->where('badge_number', $likeOp, $prefix)
+                      ->orWhere('purpose', $likeOp, $prefix)
+                      ->orWhereHas('visitor', function ($vq) use ($search) {
+                          $this->applyVisitorSearchPredicates($vq, $search, [
+                              'first_name', 'last_name', 'phone', 'company',
+                          ]);
+                      });
+                });
+            }
         }
 
         if ($request->filled('date')) {
@@ -291,6 +319,30 @@ class VisitorController extends Controller
 
         $perPage = (int) $request->query('per_page', 20);
         $paginated = $query->orderByDesc('id')->paginate($perPage);
+
+        // Perf Task 8.4: Batched & cached GROUP BY visit_id counts instead of correlated COUNT(*) subquery
+        $visitIds = $paginated->getCollection()->pluck('id')->all();
+        $countsByVisitId = [];
+        if (!empty($visitIds)) {
+            $sortedIds = $visitIds;
+            sort($sortedIds);
+            $version = (int) Cache::get('visitor_stats:version', 1);
+            $countCacheKey = "visit_access_log_counts:v{$version}:" . md5(implode(',', $sortedIds));
+
+            $countsByVisitId = Cache::remember($countCacheKey, 15, function () use ($sortedIds) {
+                return AccessLog::query()
+                    ->whereIn('visit_id', $sortedIds)
+                    ->selectRaw('visit_id, COUNT(*) as cnt')
+                    ->groupBy('visit_id')
+                    ->pluck('cnt', 'visit_id')
+                    ->map(fn ($cnt) => (int) $cnt)
+                    ->all();
+            });
+        }
+
+        $paginated->getCollection()->each(function (Visit $visit) use ($countsByVisitId) {
+            $visit->setAttribute('access_logs_count', (int) ($countsByVisitId[$visit->id] ?? 0));
+        });
 
         $stats = $this->calculateVisitorStats($request);
         $response = $paginated->toArray();
@@ -541,7 +593,7 @@ class VisitorController extends Controller
 
     public function showVisit(int $id): JsonResponse
     {
-        $visit = Visit::with(['visitor', 'host', 'personnel'])->findOrFail($id);
+        $visit = Visit::with(['visitor', 'host', 'personnel:id,customize_id,name,person_type,photo_path'])->findOrFail($id);
         return response()->json(['data' => $visit]);
     }
 
@@ -578,7 +630,7 @@ class VisitorController extends Controller
 
     public function overstayed(Request $request): JsonResponse
     {
-        $query = Visit::with(['visitor', 'host.department', 'personnel', 'latestAccessLog.device'])
+        $query = Visit::with(['visitor', 'host.department', 'personnel:id,customize_id,name,person_type,photo_path', 'latestAccessLog.device'])
             ->where(function ($q) {
                 $q->where('status', 'overstayed')
                   ->orWhere(function ($sub) {

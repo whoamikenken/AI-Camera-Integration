@@ -35,6 +35,17 @@ class HttpWebhookController extends Controller
         'VisibleKitchenSnapPush',
     ];
 
+    protected const RAW_IMAGE_KEYS = [
+        'SanpPic',
+        'SnapPic',
+        'Pic',
+        'pic',
+        'PlatePic',
+        'ScenePic',
+        'scene',
+        'TemPic',
+    ];
+
     public function __construct(protected ImageStorageService $storageService)
     {
     }
@@ -135,6 +146,18 @@ class HttpWebhookController extends Controller
         ];
     }
 
+    /**
+     * Strip raw camera image keys so Redis queue payloads do not store duplicate copies of large base64 images.
+     */
+    protected function stripRawImageKeys(array $data): array
+    {
+        foreach (self::RAW_IMAGE_KEYS as $key) {
+            unset($data[$key]);
+        }
+
+        return $data;
+    }
+
     protected function parseTimestamp(?string $rawTime): Carbon
     {
         if (empty($rawTime)) {
@@ -164,7 +187,7 @@ class HttpWebhookController extends Controller
             ], 400);
         }
 
-        $device = $deviceId ? Device::where('device_id', $deviceId)->first() : null;
+        $device = $deviceId ? Device::findCachedByDeviceId($deviceId) : null;
         $configuredSecret = config('services.camera.webhook_secret');
         $hasAuthHeader = $request->hasHeader('X-Camera-Secret') || $request->hasHeader('Authorization');
 
@@ -200,7 +223,9 @@ class HttpWebhookController extends Controller
                 event(new DeviceStatusUpdated($device));
             } else {
                 if (!Cache::has($throttleKey)) {
-                    $device->update(['last_heartbeat_at' => now()]);
+                    $now = now();
+                    Device::where('id', $device->id)->update(['last_heartbeat_at' => $now]);
+                    $device->last_heartbeat_at = $now;
                     Cache::put($throttleKey, true, 60);
                     if ($device->is_active) {
                         event(new DeviceStatusUpdated($device));
@@ -240,7 +265,7 @@ class HttpWebhookController extends Controller
             ], 400);
         }
 
-        $device = Device::where('device_id', $deviceId)->first();
+        $device = Device::findCachedByDeviceId($deviceId);
 
         // 1. Authenticate webhook request
         if (!$this->authenticateWebhook($request, $device, $deviceId)) {
@@ -294,16 +319,18 @@ class HttpWebhookController extends Controller
 
         $throttleKey = "device_hb_throttle:{$deviceId}";
         if (!Cache::has($throttleKey)) {
-            $device->update(['last_heartbeat_at' => now()]);
+            Device::where('id', $device->id)->update(['last_heartbeat_at' => now()]);
             Cache::put($throttleKey, true, 60);
         }
 
         // Normalize timestamp safely (never throw HTTP 500 on malformed camera timestamps)
         $capturedAt = $this->parseTimestamp(is_string($rawTime) ? $rawTime : null);
-        $normalizedInfo = is_array($info) ? $info : [];
+        // Perf Task 8.12: Strip duplicate raw base64 image keys before queuing into Redis
+        $cleanPayload = $this->stripRawImageKeys($payload);
+        $normalizedInfo = $this->stripRawImageKeys(is_array($info) ? $info : []);
         $normalizedInfo['CreateTime'] = $capturedAt->toIso8601String();
 
-        $jobPayload = array_merge($payload, [
+        $jobPayload = array_merge($cleanPayload, [
             '_source' => 'http',
             'info' => $normalizedInfo,
             'snap_pic_base64' => $snapPicBase64,
@@ -358,7 +385,7 @@ class HttpWebhookController extends Controller
             ], 400);
         }
 
-        $device = Device::where('device_id', $deviceId)->first();
+        $device = Device::findCachedByDeviceId($deviceId);
 
         // 1. Authenticate webhook request
         if (!$this->authenticateWebhook($request, $device, $deviceId)) {
@@ -423,18 +450,20 @@ class HttpWebhookController extends Controller
 
         $throttleKey = "device_hb_throttle:{$deviceId}";
         if (!Cache::has($throttleKey)) {
-            $device->update(['last_heartbeat_at' => now()]);
+            Device::where('id', $device->id)->update(['last_heartbeat_at' => now()]);
             Cache::put($throttleKey, true, 60);
         }
 
         $capturedAt = $this->parseTimestamp(is_string($rawTime) ? $rawTime : null);
-        $normalizedInfo = is_array($info) ? $info : [];
+        // Perf Task 8.12: Strip duplicate raw base64 image keys before queuing into Redis
+        $cleanPayload = $this->stripRawImageKeys($payload);
+        $normalizedInfo = $this->stripRawImageKeys(is_array($info) ? $info : []);
         $normalizedInfo['CreateTime'] = $capturedAt->toIso8601String();
         if ($forceAlert && empty($normalizedInfo['AlarmAction']) && $operator === 'SnapPush') {
             $normalizedInfo['AlarmAction'] = $payload['AlarmAction'] ?? 'AI Behavioral Alert';
         }
 
-        $jobPayload = array_merge($payload, [
+        $jobPayload = array_merge($cleanPayload, [
             '_source' => 'http',
             'info' => $normalizedInfo,
             'snap_pic_base64' => $snapPicBase64,
@@ -471,7 +500,7 @@ class HttpWebhookController extends Controller
             ], 400);
         }
 
-        $device = Device::where('device_id', $deviceId)->first();
+        $device = Device::findCachedByDeviceId($deviceId);
 
         if (!$this->authenticateWebhook($request, $device, $deviceId)) {
             return response()->json([

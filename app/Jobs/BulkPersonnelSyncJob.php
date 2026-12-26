@@ -105,32 +105,58 @@ class BulkPersonnelSyncJob implements ShouldQueue
                         'DeviceID' => (string) $device->device_id,
                         'operator' => 'AddPersons',
                     ];
-                    $syncTaskIds = [];
+                    $messageId = 'WAN-' . strtoupper(Str::random(10));
+                    $now = now();
+                    $syncTaskRows = [];
+                    $chunkPersonnelIds = [];
                     $customizeIds = [];
 
                     foreach (array_values($chunk) as $idx => $person) {
                         $operatorInfo["Personinfo_{$idx}"] = SyncDevicePersonnelJob::formatWanPersonInfo($person, $cameraService);
-                        $task = SyncTask::create([
+                        $syncTaskRows[] = [
                             'device_id' => $device->device_id,
                             'personnel_id' => $person->id,
                             'action' => 'ADD',
                             'status' => 'PROCESSING',
                             'attempts' => 1,
-                            'payload' => [
+                            'error_message' => null,
+                            'payload' => json_encode([
                                 'person_name' => $person->name,
                                 'customize_id' => $person->customize_id,
-                            ],
-                        ]);
-                        $syncTaskIds[] = $task->id;
+                                'batch_id' => $messageId,
+                            ]),
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                        $chunkPersonnelIds[] = $person->id;
                         $customizeIds[] = (int) $person->customize_id;
                         $processedIds[$person->id] = true;
                     }
 
-                    DB::transaction(function () use ($device, $operatorInfo, $syncTaskIds, $customizeIds) {
-                        $nextTaskId = ((int) DeviceCommand::max('task_id')) + 1;
+                    DB::transaction(function () use ($device, $operatorInfo, $syncTaskRows, $chunkPersonnelIds, $customizeIds, $messageId) {
+                        $beforeMaxId = (int) SyncTask::where('device_id', $device->device_id)->max('id');
+
+                        // Perf Task 8.11: Batch-insert SyncTask rows (100/chunk keeps bindings safely below SQLite 999 limit)
+                        foreach (array_chunk($syncTaskRows, 100) as $insertChunk) {
+                            SyncTask::insert($insertChunk);
+                        }
+
+                        $syncTaskIds = SyncTask::select(['id', 'payload'])
+                            ->where('device_id', $device->device_id)
+                            ->where('id', '>', $beforeMaxId)
+                            ->whereIn('personnel_id', $chunkPersonnelIds)
+                            ->orderBy('id')
+                            ->get()
+                            ->filter(fn (SyncTask $t) => ($t->payload['batch_id'] ?? null) === $messageId)
+                            ->pluck('id')
+                            ->map(fn ($id) => (int) $id)
+                            ->values()
+                            ->all();
+
+                        $nextTaskId = DeviceCommand::nextTaskId();
                         DeviceCommand::create([
                             'device_id' => $device->id,
-                            'message_id' => 'WAN-' . strtoupper(Str::random(10)),
+                            'message_id' => $messageId,
                             'task_id' => $nextTaskId,
                             'operator' => 'AddPersons',
                             'transport' => 'wan_reverse_poll',
@@ -191,6 +217,9 @@ class BulkPersonnelSyncJob implements ShouldQueue
                         }
                     }
 
+                    $now = now();
+                    $syncTaskRows = [];
+
                     foreach ($chunk as $person) {
                         $cIdStr = (string) $person->customize_id;
                         $personFailed = empty($res['success'])
@@ -203,24 +232,31 @@ class BulkPersonnelSyncJob implements ShouldQueue
                                 ?? ($res['error'] ?? 'AddPersons failed');
                         }
 
-                        SyncTask::create([
+                        $syncTaskRows[] = [
                             'device_id' => $device->device_id,
                             'personnel_id' => $person->id,
                             'action' => 'ADD',
                             'status' => $personFailed ? 'FAILED' : 'COMPLETED',
                             'attempts' => 1,
                             'error_message' => $errMsg,
-                            'payload' => [
+                            'payload' => json_encode([
                                 'person_name' => $person->name,
                                 'customize_id' => $person->customize_id,
-                            ],
-                        ]);
+                            ]),
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
 
                         if (!$personFailed) {
                             $processedIds[$person->id] = true;
                         } else {
                             $failedIds[$person->id] = true;
                         }
+                    }
+
+                    // Perf Task 8.11: Single batched INSERT per 50-person chunk
+                    if (!empty($syncTaskRows)) {
+                        SyncTask::insert($syncTaskRows);
                     }
                 } catch (\Throwable $e) {
                     Log::error("BulkPersonnelSyncJob failed AddPersons to device #{$device->id}: " . $e->getMessage());
@@ -292,7 +328,7 @@ class BulkPersonnelSyncJob implements ShouldQueue
             $uniqueCustomIds = array_values(array_unique($customIds));
             if ($device->isWanReversePoll()) {
                 DB::transaction(function () use ($device, $uniqueCustomIds) {
-                    $nextTaskId = ((int) DeviceCommand::max('task_id')) + 1;
+                    $nextTaskId = DeviceCommand::nextTaskId();
                     DeviceCommand::create([
                         'device_id' => $device->id,
                         'message_id' => 'WAN-' . strtoupper(Str::random(10)),

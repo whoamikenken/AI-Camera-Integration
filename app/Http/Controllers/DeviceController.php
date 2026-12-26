@@ -6,9 +6,12 @@ use App\Http\Requests\BulkRebootDeviceRequest;
 use App\Http\Requests\BulkSyncMqttDeviceRequest;
 use App\Http\Requests\StoreDeviceRequest;
 use App\Http\Requests\UpdateDeviceRequest;
+use App\Jobs\AuditDeviceJob;
 use App\Jobs\ImportCameraPersonnelJob;
+use App\Models\AccessLog;
 use App\Models\Device;
 use App\Models\DeviceCommand;
+use App\Models\StrangerSnap;
 use App\Services\CameraService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,17 +26,41 @@ class DeviceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Device::withCount(['accessLogs', 'strangerSnaps'])
-            ->orderBy('id', 'desc');
+        // Perf Task 8.4: Eliminate correlated withCount(['accessLogs', 'strangerSnaps']) subqueries
+        // by reading cached fleet-wide GROUP BY device_id aggregates.
+        $query = Device::query()->orderBy('id', 'desc');
 
-        $transform = function (Device $device): array {
-            $accessLogsCount = (int) ($device->access_logs_count ?? 0);
-            $strangerSnapsCount = (int) ($device->stranger_snaps_count ?? 0);
+        $fleetCounts = Cache::remember('device_fleet_counts', 30, function () {
+            $accessCounts = AccessLog::query()
+                ->selectRaw('device_id, COUNT(*) as cnt')
+                ->groupBy('device_id')
+                ->pluck('cnt', 'device_id')
+                ->map(fn ($v) => (int) $v)
+                ->all();
 
-            Cache::put("device_counts:{$device->device_id}", [
-                'access_logs_count' => $accessLogsCount,
-                'stranger_snaps_count' => $strangerSnapsCount,
-            ], 30);
+            $strangerCounts = StrangerSnap::query()
+                ->selectRaw('device_id, COUNT(*) as cnt')
+                ->groupBy('device_id')
+                ->pluck('cnt', 'device_id')
+                ->map(fn ($v) => (int) $v)
+                ->all();
+
+            return [
+                'access_logs' => $accessCounts,
+                'stranger_snaps' => $strangerCounts,
+            ];
+        });
+
+        $transform = function (Device $device) use ($fleetCounts): array {
+            $accessLogsCount = (int) ($fleetCounts['access_logs'][$device->device_id] ?? 0);
+            $strangerSnapsCount = (int) ($fleetCounts['stranger_snaps'][$device->device_id] ?? 0);
+
+            if (!Cache::has("device_counts:{$device->device_id}")) {
+                Cache::put("device_counts:{$device->device_id}", [
+                    'access_logs_count' => $accessLogsCount,
+                    'stranger_snaps_count' => $strangerSnapsCount,
+                ], 30);
+            }
 
             return [
                 'id' => $device->id,
@@ -456,150 +483,50 @@ class DeviceController extends Controller
     public function audit(Request $request, Device $device): JsonResponse
     {
         $isFresh = $request->boolean('fresh') || $request->boolean('force');
+        $taskToken = null;
+        $refreshQueued = false;
+        $auditStatus = 'CACHED';
 
-        $listResult = ['success' => true, 'data' => []];
-        $sysResult = ['success' => true, 'data' => []];
-        $infoResult = ['success' => true, 'data' => []];
-        $personNumResult = ['success' => true, 'data' => []];
-        $mqttResult = ['success' => true, 'data' => []];
-        $subscribeResult = ['success' => true, 'data' => []];
-        $countResult = ['success' => true, 'data' => []];
-
-        $cameraPersons = [];
-        $compiledListInfo = [];
-
+        // Perf Task 8.10: Offload multi-page synchronous MQTT polling (up to 54 calls) to async AuditDeviceJob.
+        // Under async Redis queues, returns cached state + QUEUED status immediately (202);
+        // under QUEUE_CONNECTION=sync (or after worker completion), reads the freshly cached hardware snapshot.
         if ($isFresh) {
-            try {
-                $beginNo = 0;
-                $pageSize = 100;
-                $maxPages = 50;
-                for ($page = 0; $page < $maxPages; $page++) {
-                    $pageRes = $this->cameraService->searchPersonList($device, $beginNo, $pageSize);
-                    if ($page === 0) {
-                        $listResult = $pageRes;
-                    }
-                    if (empty($pageRes['success'])) {
-                        break;
-                    }
+            $taskToken = (string) Str::uuid();
+            Cache::put("device_audit_task:{$taskToken}", [
+                'status' => 'QUEUED',
+                'device_id' => $device->device_id,
+                'task_token' => $taskToken,
+                'queued_at' => now()->toIso8601String(),
+            ], 3600);
 
-                    $pageData = $pageRes['data'] ?? [];
-                    $pageInfo = $pageData['info'] ?? $pageData;
-                    $pageCount = 0;
-                    $addedThisPage = 0;
+            AuditDeviceJob::dispatch($device, auth()->id(), $taskToken);
 
-                    if (is_array($pageInfo)) {
-                        foreach ($pageInfo as $key => $val) {
-                            if (is_array($val)) {
-                                if (str_starts_with((string) $key, 'Personinfo_') || isset($val['CustomizeID']) || isset($val['customId']) || isset($val['id'])) {
-                                    $pageCount++;
-                                    $cId = (int) ($val['CustomizeID'] ?? $val['customId'] ?? $val['id'] ?? 0);
-                                    if ($cId > 0 && !isset($cameraPersons[$cId])) {
-                                        $cameraPersons[$cId] = [
-                                            'customize_id' => $cId,
-                                            'name' => $val['Name'] ?? $val['name'] ?? "Person {$cId}",
-                                            'person_type' => (int) ($val['PersonType'] ?? $val['personType'] ?? 0),
-                                            'gender' => (int) ($val['Gender'] ?? $val['gender'] ?? 0),
-                                            'id_card' => $val['IDCard'] ?? $val['id_card'] ?? $val['idCard'] ?? null,
-                                            'tel_num' => $val['TelNum'] ?? $val['tel_num'] ?? $val['telnum1'] ?? null,
-                                        ];
-                                        $compiledListInfo['Personinfo_' . count($compiledListInfo)] = $val;
-                                        $addedThisPage++;
-                                    }
-                                } elseif ($key === 'PersonList' || $key === 'persons' || $key === 'list') {
-                                    foreach ($val as $p) {
-                                        if (is_array($p)) {
-                                            $pageCount++;
-                                            $cId = (int) ($p['CustomizeID'] ?? $p['customId'] ?? $p['id'] ?? 0);
-                                            if ($cId > 0 && !isset($cameraPersons[$cId])) {
-                                                $cameraPersons[$cId] = [
-                                                    'customize_id' => $cId,
-                                                    'name' => $p['Name'] ?? $p['name'] ?? "Person {$cId}",
-                                                    'person_type' => (int) ($p['PersonType'] ?? $p['personType'] ?? 0),
-                                                    'gender' => (int) ($p['Gender'] ?? $p['gender'] ?? 0),
-                                                    'id_card' => $p['IDCard'] ?? $p['id_card'] ?? $p['idCard'] ?? null,
-                                                    'tel_num' => $p['TelNum'] ?? $p['tel_num'] ?? $p['telnum1'] ?? null,
-                                                ];
-                                                $compiledListInfo['Personinfo_' . count($compiledListInfo)] = $p;
-                                                $addedThisPage++;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    $totalExpected = (int) ($pageInfo['totalPersonNum'] ?? $pageInfo['TotalNum'] ?? $pageInfo['PersonNum'] ?? 0);
-                    if ($pageCount < $pageSize || $addedThisPage === 0 || ($totalExpected > 0 && count($cameraPersons) >= $totalExpected)) {
-                        break;
-                    }
-
-                    $beginNo += $pageSize;
-                }
-            } catch (\Throwable $e) {
-                $listResult = ['success' => false, 'data' => []];
-            }
-
-            try {
-                $sysResult = $this->cameraService->getSysParam($device);
-            } catch (\Throwable $e) {
-                $sysResult = ['success' => false, 'data' => []];
-            }
-
-            try {
-                $infoResult = $this->cameraService->getDeviceInformation($device);
-            } catch (\Throwable $e) {
-                $infoResult = ['success' => false, 'data' => []];
-            }
-
-            try {
-                $personNumResult = $this->cameraService->searchPersonNum($device);
-            } catch (\Throwable $e) {
-                $personNumResult = ['success' => false, 'data' => []];
-            }
-
-            try {
-                $mqttResult = $this->cameraService->getMqttParam($device);
-            } catch (\Throwable $e) {
-                $mqttResult = ['success' => false, 'data' => []];
-            }
-
-            try {
-                $subscribeResult = $this->cameraService->getSubscribe($device);
-            } catch (\Throwable $e) {
-                $subscribeResult = ['success' => false, 'data' => []];
-            }
-
-            try {
-                $countResult = $this->cameraService->getCount($device);
-            } catch (\Throwable $e) {
-                $countResult = ['success' => false, 'data' => []];
-            }
+            $taskState = Cache::get("device_audit_task:{$taskToken}");
+            $auditStatus = is_array($taskState) ? (string) ($taskState['status'] ?? 'QUEUED') : 'QUEUED';
+            $refreshQueued = in_array($auditStatus, ['QUEUED', 'PROCESSING'], true);
         }
 
-        $listData = $listResult['data'] ?? [];
-        $info = $listData['info'] ?? $listData;
-        if (!empty($compiledListInfo)) {
-            $listData = [
-                'operator' => $listData['operator'] ?? 'SearchPersonList-Ack',
-                'code' => $listData['code'] ?? 200,
-                'info' => array_merge(is_array($info) ? $info : [], $compiledListInfo),
-            ];
-        }
+        $hardwareSnapshot = Cache::get("camera_audit_hardware:{$device->device_id}");
+        $hasSnapshot = is_array($hardwareSnapshot);
 
         $hasAuthoritativeEdgeList = $isFresh
-            && !empty($listResult['success'])
-            && (($info['verified_by'] ?? null) !== 'heartbeat')
-            && (isset($info['PersonNum']) || isset($info['totalPersonNum']) || !empty($cameraPersons));
+            && !$refreshQueued
+            && $hasSnapshot
+            && !empty($hardwareSnapshot['has_authoritative_edge_list']);
 
-        if ($hasAuthoritativeEdgeList) {
-            \Illuminate\Support\Facades\Cache::put("camera_face_list:{$device->device_id}", $listData, 300);
-            \Illuminate\Support\Facades\Cache::put("camera_edge_roster:{$device->device_id}", array_map('strval', array_keys($cameraPersons)), 300);
+        $cameraPersons = [];
+        if ($hasSnapshot && is_array($hardwareSnapshot['camera_persons'] ?? null)) {
+            foreach ($hardwareSnapshot['camera_persons'] as $cId => $cp) {
+                $intCid = (int) $cId;
+                if ($intCid > 0 && is_array($cp)) {
+                    $cameraPersons[$intCid] = $cp;
+                }
+            }
         }
 
         if (empty($cameraPersons) && !$hasAuthoritativeEdgeList) {
-            $cachedFaceList = \Illuminate\Support\Facades\Cache::get("camera_face_list:{$device->device_id}");
-            $cachedEdgeRoster = \Illuminate\Support\Facades\Cache::get("camera_edge_roster:{$device->device_id}");
+            $cachedFaceList = Cache::get("camera_face_list:{$device->device_id}");
+            $cachedEdgeRoster = Cache::get("camera_edge_roster:{$device->device_id}");
 
             if ($cachedFaceList && isset($cachedFaceList['info']) && is_array($cachedFaceList['info'])) {
                 foreach ($cachedFaceList['info'] as $key => $val) {
@@ -716,21 +643,38 @@ class DeviceController extends Controller
             }
         }
 
-        $counts = \Illuminate\Support\Facades\Cache::remember("device_counts:{$device->device_id}", 30, function () use ($device) {
+        $counts = Cache::remember("device_counts:{$device->device_id}", 30, function () use ($device) {
             return [
                 'access_logs_count' => $device->accessLogs()->count(),
                 'stranger_snaps_count' => $device->strangerSnaps()->count(),
             ];
         });
 
-        $recentLogs = \App\Models\AccessLog::where('device_id', $device->device_id)
+        $recentLogs = AccessLog::where('device_id', $device->device_id)
             ->orderBy('captured_at', 'desc')
             ->take(20)
             ->get();
 
+        $realtimeHardware = $hasSnapshot && is_array($hardwareSnapshot['realtime_hardware'] ?? null)
+            ? $hardwareSnapshot['realtime_hardware']
+            : [
+                'sys_param' => null,
+                'device_info' => null,
+                'mqtt_param' => null,
+                'subscribe_info' => null,
+                'flow_count' => null,
+                'person_num' => null,
+            ];
+
+        $httpStatus = $refreshQueued ? 202 : 200;
+
         return response()->json([
             'success' => true,
-            'code' => 200,
+            'code' => $httpStatus,
+            'audit_status' => $auditStatus,
+            'refresh_queued' => $refreshQueued,
+            'task_token' => $taskToken,
+            'audited_at' => $hasSnapshot ? ($hardwareSnapshot['audited_at'] ?? null) : null,
             'device' => array_merge($device->toArray(), [
                 'endpoint_url' => $device->endpoint_url,
                 'is_online' => $device->is_online,
@@ -741,19 +685,12 @@ class DeviceController extends Controller
                 'transport' => $device->isWanReversePoll() ? 'WAN HTTP Reverse Polling v1.01' : 'Pure WAN MQTT Architecture',
                 'mqtt_topic' => $device->mqtt_topic ?: "mqtt/face/{$device->device_id}",
                 'is_online' => $device->is_online,
-                'device_info' => $infoResult['data'] ?? null,
-                'mqtt_config' => $mqttResult['data'] ?? null,
-                'personnel_count' => $personNumResult['data']['info']['PersonNum'] ?? count($cameraPersons) ?: $localPersonnel->count(),
+                'device_info' => $hasSnapshot ? ($hardwareSnapshot['device_info_raw'] ?? null) : null,
+                'mqtt_config' => $hasSnapshot ? ($hardwareSnapshot['mqtt_config_raw'] ?? null) : null,
+                'personnel_count' => ($hasSnapshot ? ($hardwareSnapshot['personnel_count'] ?? null) : null) ?? (count($cameraPersons) ?: $localPersonnel->count()),
             ],
             'recent_logs' => $recentLogs,
-            'realtime_hardware' => [
-                'sys_param' => $sysResult['data']['info'] ?? null,
-                'device_info' => $infoResult['data']['info'] ?? null,
-                'mqtt_param' => $mqttResult['data']['info'] ?? null,
-                'subscribe_info' => $subscribeResult['data']['info'] ?? null,
-                'flow_count' => $countResult['data']['info'] ?? null,
-                'person_num' => $personNumResult['data']['info'] ?? null,
-            ],
+            'realtime_hardware' => $realtimeHardware,
             'face_audit' => [
                 'total_in_db' => $localPersonnel->count(),
                 'total_on_camera' => count($cameraPersons) ?: $syncedCount,
@@ -766,7 +703,7 @@ class DeviceController extends Controller
                 'camera_personnel' => array_values($cameraPersons),
                 'missing_on_camera' => array_values(array_filter($auditList, fn($p) => $p['status'] === 'MISSING' || $p['status'] === 'PENDING')),
             ],
-        ]);
+        ], $httpStatus);
     }
 
     public function upgradeFirmware(Request $request, Device $device): JsonResponse
