@@ -25,7 +25,7 @@
             aria-label="Notifications Panel"
             aria-modal="false"
             @keydown.escape="showDropdown = false"
-            class="absolute right-0 mt-2 w-80 sm:w-[400px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150"
+            class="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-[400px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150"
         >
             <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <div class="flex items-center gap-2">
@@ -55,20 +55,22 @@
             </div>
 
             <!-- Filter Tabs -->
-            <div class="flex items-center gap-1.5">
+            <div role="group" aria-label="Filter notifications" class="flex items-center gap-1.5">
                 <button
                     type="button"
+                    :aria-pressed="activeFilter === 'all' ? 'true' : 'false'"
                     @click="activeFilter = 'all'"
                     :class="activeFilter === 'all' ? 'bg-slate-900 dark:bg-slate-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                     All ({{ notificationStore.notifications.length }})
                 </button>
                 <button
                     type="button"
+                    :aria-pressed="activeFilter === 'unread' ? 'true' : 'false'"
                     @click="activeFilter = 'unread'"
                     :class="activeFilter === 'unread' ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                     Unread ({{ notificationStore.unreadCount }})
                 </button>
@@ -92,7 +94,7 @@
                             <span class="text-sm shrink-0" aria-hidden="true">{{ categoryIcon(n.category) }}</span>
                             <span class="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{{ n.title || 'System Notification' }}</span>
                         </div>
-                        <span class="text-[10px] text-slate-400 dark:text-slate-400 font-mono whitespace-nowrap shrink-0">{{ formatTimestamp(n.created_at) }}</span>
+                        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap shrink-0">{{ formatTimestamp(n.created_at) }}</span>
                     </div>
                     <div class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed pl-5">{{ n.message || n.data?.message || '' }}</div>
                     <div class="flex items-center justify-between pl-5 pt-0.5">
