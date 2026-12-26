@@ -18,7 +18,7 @@
           class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           aria-label="Create new access group"
         >
-          <span aria-hidden="true">➕</span>
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Create Access Group</span>
         </button>
       </div>
@@ -436,6 +436,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import notify from '../../utils/notify';
 

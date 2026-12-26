@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Device;
 use App\Models\Setting;
 use App\Services\SettingService;
 use App\Traits\ResolvesTenantOrganization;
@@ -205,6 +206,31 @@ class SettingController extends Controller
                 $q->where('description', $like, "%{$term}%")
                     ->orWhere('auditable_id', $like, "%{$term}%")
                     ->orWhere('ip_address', $like, "%{$term}%");
+            });
+        }
+
+        if (! $request->boolean('include_heartbeats')) {
+            $driver = DB::getDriverName();
+            $query->where(function ($q) use ($driver) {
+                $q->whereNull('auditable_type')
+                    ->orWhere('action', '!=', 'update')
+                    ->orWhereNotIn('auditable_type', [Device::class, 'Device'])
+                    ->orWhereNull('new_values')
+                    ->orWhereNot(function ($hb) use ($driver) {
+                        if ($driver === 'pgsql') {
+                            $hb->whereRaw("jsonb_typeof(new_values::jsonb) = 'object'")
+                                ->whereRaw("(new_values::jsonb -> 'last_heartbeat_at') IS NOT NULL")
+                                ->whereRaw("(new_values::jsonb - 'last_heartbeat_at' - 'updated_at') = '{}'::jsonb");
+                        } elseif ($driver === 'sqlite') {
+                            $hb->whereRaw('json_valid(new_values)')
+                                ->whereRaw("json_type(new_values) = 'object'")
+                                ->whereRaw("json_type(new_values, '$.last_heartbeat_at') IS NOT NULL")
+                                ->whereRaw("json_remove(new_values, '$.last_heartbeat_at', '$.updated_at') = '{}'");
+                        } else {
+                            $hb->whereRaw("JSON_CONTAINS_PATH(new_values, 'one', '$.last_heartbeat_at')")
+                                ->whereRaw("JSON_LENGTH(JSON_REMOVE(new_values, '$.last_heartbeat_at', '$.updated_at')) = 0");
+                        }
+                    });
             });
         }
 

@@ -7,7 +7,7 @@
     <!-- AUTHENTICATED SYSTEM SHELL: SIDENAV + MAIN CONTENT WORKSPACE -->
     <div
         v-else
-        class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex font-sans antialiased selection:bg-indigo-500 selection:text-white"
+        class="h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex font-sans antialiased selection:bg-indigo-500 selection:text-white"
     >
         <!-- MOBILE BACKDROP OVERLAY -->
         <div
@@ -22,32 +22,32 @@
             ref="sidebarRef"
             aria-label="Main Navigation"
             @keydown.escape="closeMobileMenu(true)"
-            class="fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 shadow-sm lg:shadow-none"
+            class="fixed inset-y-0 left-0 z-50 w-72 h-full lg:h-screen shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 shadow-sm lg:shadow-none"
             :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'"
         >
             <!-- Sidenav Top: Brand & Identity -->
             <div
-                class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between"
+                class="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-2 shrink-0"
             >
-                <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1 space-y-2">
                     <img
                         :src="themeStore.isDark ? logoDark : logoLight"
                         alt="Pinnacle Technologies Logo"
-                        class="h-9 w-auto"
+                        class="h-7 w-auto max-w-[160px] object-contain"
                     />
-                    <div>
-                        <div class="flex items-center gap-1.5">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 min-w-0">
                             <h1
-                                class="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100"
+                                class="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate"
                             >
                                 AI Camera Hub
                             </h1>
                             <span
-                                class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 uppercase font-mono"
-                                >v4.2</span
+                                class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 uppercase font-mono"
+                                >{{ APP_VERSION }}</span
                             >
                         </div>
-                        <p class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
                             Biometric Vision &amp; Attendance
                         </p>
                     </div>
@@ -58,14 +58,14 @@
                     type="button"
                     @click="closeMobileMenu(true)"
                     aria-label="Close navigation menu"
-                    class="lg:hidden text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    class="lg:hidden shrink-0 inline-flex items-center justify-center min-h-[36px] min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
-                    <span aria-hidden="true">✕</span>
+                    <X class="w-4 h-4" aria-hidden="true" />
                 </button>
             </div>
 
             <!-- Sidenav Menu Navigation Links (Grouped & Scrollable) -->
-            <nav class="flex-1 overflow-y-auto px-3.5 py-4 space-y-6 scrollbar-thin">
+            <nav class="min-h-0 flex-1 overflow-y-auto px-3.5 py-4 space-y-6 scrollbar-thin">
                 <div
                     v-for="group in navGroups"
                     :key="group.title"
@@ -149,7 +149,7 @@
             </nav>
 
             <!-- Sidenav Bottom: User Identity & Sign Out -->
-            <div class="p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+            <div class="shrink-0 p-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
                 <div
                     class="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs"
                 >
@@ -177,10 +177,10 @@
                         type="button"
                         @click="handleLogout"
                         aria-label="Sign out"
-                        class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                        class="inline-flex items-center justify-center min-h-[36px] min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         title="Sign Out"
                     >
-                        <span class="text-sm" aria-hidden="true">🚪</span>
+                        <LogOut class="w-4 h-4" aria-hidden="true" />
                     </button>
                 </div>
             </div>
@@ -190,9 +190,9 @@
         <div class="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
             <!-- Top Sticky App Bar -->
             <header
-                class="bg-white/90 dark:bg-slate-900/90 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-30 backdrop-blur-md px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between shadow-2xs"
+                class="bg-white/90 dark:bg-slate-900/90 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 z-30 backdrop-blur-md px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 shadow-2xs shrink-0"
             >
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                     <!-- Mobile Menu Trigger -->
                     <button
                         ref="mobileMenuTriggerRef"
@@ -201,32 +201,32 @@
                         :aria-expanded="mobileMenuOpen"
                         aria-controls="sidebar-nav"
                         aria-label="Open navigation menu"
-                        class="lg:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        class="lg:hidden shrink-0 inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         title="Open Menu"
                     >
-                        <span class="text-sm" aria-hidden="true">☰</span>
+                        <Menu class="w-4 h-4" aria-hidden="true" />
                     </button>
 
                     <!-- Current View Title & Breadcrumb -->
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-base" aria-hidden="true">{{
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                            <span class="text-base shrink-0" aria-hidden="true">{{
                                 currentTabMeta.icon
                             }}</span>
                             <h2
-                                class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight"
+                                class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight truncate min-w-0"
                             >
                                 {{ currentTabMeta.label }}
                             </h2>
                         </div>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block truncate">
                             {{ currentTabMeta.description }}
                         </p>
                     </div>
                 </div>
 
                 <!-- Header Right: Theme Switcher, Notifications & Profile -->
-                <div class="flex items-center gap-2 sm:gap-3">
+                <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                     <ThemeSwitcher :compact="true" />
 
                     <!-- Notification Bell -->
@@ -240,7 +240,7 @@
                             :aria-expanded="userMenuOpen"
                             aria-label="User profile menu"
                             @keydown.escape="userMenuOpen = false"
-                            class="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            class="inline-flex items-center justify-center gap-2 min-h-[36px] min-w-[36px] p-1 sm:px-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         >
                             <div
                                 class="w-7 h-7 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-2xs"
@@ -318,8 +318,8 @@
                 </div>
             </header>
 
-            <!-- KPI Summary Metric Cards -->
-            <section v-if="canViewTelemetryStats" class="px-4 sm:px-6 lg:px-8 pt-6">
+            <!-- KPI Summary Metric Cards (Telemetry & Device views only) -->
+            <section v-if="showTelemetryKpiStrip" class="px-4 sm:px-6 lg:px-8 pt-6">
                 <!-- Skeleton loader when store stats are fetching -->
                 <div
                     v-if="store.statsLoading"
@@ -357,7 +357,7 @@
                             {{ store.stats.telemetry?.total_scans_today || 0 }}
                         </div>
                         <div
-                            class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium mt-0.5"
+                            class="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-0.5"
                         >
                             {{
                                 store.stats.telemetry?.allowed_today || 0
@@ -376,7 +376,7 @@
                             Strangers Today
                         </div>
                         <div
-                            class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 font-mono"
+                            class="text-2xl font-bold text-amber-700 dark:text-amber-400 mt-1 font-mono"
                         >
                             {{ store.stats.telemetry?.strangers_today || 0 }}
                         </div>
@@ -447,7 +447,7 @@
                             Active Cameras
                         </div>
                         <div
-                            class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono"
+                            class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 font-mono"
                         >
                             {{ store.stats.devices?.online || 0 }} /
                             {{ store.stats.devices?.total || 0 }}
@@ -485,9 +485,19 @@
                     <!-- Metric 6: Redis Outbox Queue -->
                     <div
                         class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs"
+                        :class="
+                            store.stats.sync?.failed > 0
+                                ? 'border-rose-300 dark:border-rose-500/40 bg-rose-50/30 dark:bg-rose-500/10'
+                                : ''
+                        "
                     >
                         <div
-                            class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider"
+                            class="text-[11px] font-bold uppercase tracking-wider"
+                            :class="
+                                store.stats.sync?.failed > 0
+                                    ? 'text-rose-700 dark:text-rose-300'
+                                    : 'text-slate-500 dark:text-slate-400'
+                            "
                         >
                             Sync Outbox
                         </div>
@@ -499,17 +509,32 @@
                                     : 'text-slate-900 dark:text-slate-100'
                             "
                         >
-                            {{ store.stats.sync?.pending || 0 }}
+                            {{
+                                (store.stats.sync?.pending || 0) === 0 &&
+                                (store.stats.sync?.failed || 0) > 0
+                                    ? store.stats.sync.failed
+                                    : store.stats.sync?.pending || 0
+                            }}
                         </div>
                         <div
-                            class="text-[10px]"
+                            class="text-[10px] mt-0.5"
                             :class="
                                 store.stats.sync?.failed > 0
-                                    ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                    ? 'text-rose-700 dark:text-rose-400 font-bold'
                                     : 'text-slate-500 dark:text-slate-400 font-medium'
                             "
                         >
-                            {{ store.stats.sync?.failed || 0 }} failed tasks
+                            <template
+                                v-if="
+                                    (store.stats.sync?.pending || 0) === 0 &&
+                                    (store.stats.sync?.failed || 0) > 0
+                                "
+                            >
+                                failed {{ store.stats.sync.failed === 1 ? "task" : "tasks" }} • 0 pending
+                            </template>
+                            <template v-else>
+                                {{ store.stats.sync?.failed || 0 }} failed tasks
+                            </template>
                         </div>
                     </div>
                 </div>
@@ -544,6 +569,10 @@
     </div>
 </template>
 
+<script>
+export const APP_VERSION = "v4.2";
+</script>
+
 <script setup>
 import {
     ref,
@@ -554,9 +583,9 @@ import {
     defineAsyncComponent,
     watch,
 } from "vue";
+import { LogOut, Menu, X } from "lucide-vue-next";
 import logoLight from "../images/pinnacle-logo-light.svg";
 import logoDark from "../images/pinnacle-logo-dark.svg";
-import logoIcon from "../images/pinnacle-icon.svg";
 import { useCameraStore } from "./stores/cameraStore";
 import { useAuthStore } from "./stores/authStore";
 import { useAttendanceStore } from "./stores/attendanceStore";
@@ -944,6 +973,8 @@ const canAccessSettings = computed(() => {
     return settingsItem ? canAccessItem(settingsItem) : authStore.isAdmin;
 });
 
+const TELEMETRY_KPI_TABS = new Set(["live", "strangers", "alerts", "devices", "sync"]);
+
 const canViewTelemetryStats = computed(() => {
     if (authStore.isSuperAdmin || authStore.isAdmin) return true;
     if (Array.isArray(authStore.permissions) && authStore.permissions.length > 0) {
@@ -953,6 +984,10 @@ const canViewTelemetryStats = computed(() => {
         );
     }
     return authStore.hasAnyRole(["super-admin", "admin", "security", "hr-manager", "manager"]);
+});
+
+const showTelemetryKpiStrip = computed(() => {
+    return canViewTelemetryStats.value && TELEMETRY_KPI_TABS.has(currentTab.value);
 });
 
 const navGroups = computed(() => {
@@ -1030,7 +1065,6 @@ const initTelemetry = () => {
 
     if (canDevices || canAttendance) {
         store.fetchStats();
-        store.fetchRecentLogs();
         echo.private("access-logs")
             .listen(".AccessLogReceived", (e) => store.addLiveLog(e));
     }

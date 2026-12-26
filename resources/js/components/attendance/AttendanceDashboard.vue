@@ -52,7 +52,7 @@
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none"></span>
                         <h3 class="font-bold text-slate-900 dark:text-slate-100 text-base">Live Attendance Clock-In Stream</h3>
                     </div>
-                    <span class="text-xs text-slate-400 dark:text-slate-500 font-mono">Channel: attendance</span>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">Real-Time Feed</span>
                 </div>
 
                 <div
@@ -74,7 +74,7 @@
                     <div class="space-y-1 max-w-md mx-auto">
                         <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100">Awaiting Live Attendance Clock-Ins</h4>
                         <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                            No facial recognition clock-in events have been recorded in this session yet. Verified employee scans from edge cameras will stream here automatically over the <code class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">attendance</code> channel.
+                            No facial recognition clock-in events have been recorded in this session yet. Verified employee scans from edge cameras will stream here automatically in real time.
                         </p>
                     </div>
 

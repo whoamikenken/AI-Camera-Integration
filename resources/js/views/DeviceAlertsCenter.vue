@@ -23,27 +23,30 @@
         <div class="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center">
           <button 
             @click="viewMode = 'grid'" 
-            class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer"
+            class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5"
             :class="viewMode === 'grid' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'"
             title="Card Incident View"
           >
-            🚨 Incident Cards
+            <LayoutGrid class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Incident Cards</span>
           </button>
           <button 
             @click="viewMode = 'table'" 
-            class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer"
+            class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5"
             :class="viewMode === 'table' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'"
             title="Table List View"
           >
-            📋 Audit Table
+            <Table2 class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Audit Table</span>
           </button>
         </div>
 
         <button 
-          @click="fetchAlerts" 
+          @click="fetchAlerts(1)" 
           class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
         >
-          <span>🔄</span> Refresh
+          <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Refresh</span>
         </button>
       </div>
     </div>
@@ -80,17 +83,19 @@
 
     <!-- Category Filter Chips -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl space-y-3 shadow-xs">
-      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+      <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Filter alerts by incident category">
         <button 
           v-for="cat in categoryFilters" 
           :key="cat.id"
+          type="button"
+          :aria-pressed="selectedCategory === cat.id"
           @click="selectedCategory = cat.id; fetchAlerts(1)"
-          class="px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5"
+          class="px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           :class="selectedCategory === cat.id 
             ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-xs' 
             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700'"
         >
-          <span>{{ cat.icon }}</span>
+          <span aria-hidden="true">{{ cat.icon }}</span>
           <span>{{ cat.label }}</span>
         </button>
       </div>
@@ -522,6 +527,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
+import { LayoutGrid, Table2, RefreshCw } from 'lucide-vue-next';
 import { useCameraStore } from '../stores/cameraStore';
 import apiClient from '../api/client';
 import echo from '../echo';

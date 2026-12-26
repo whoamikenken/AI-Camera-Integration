@@ -14,28 +14,32 @@
           @click="openDepartmentModal(null)"
           class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>➕ Add Department</span>
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Add Department</span>
         </button>
         <button
           v-else-if="subTab === 'designations'"
           @click="openDesignationModal(null)"
           class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>➕ Add Designation</span>
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Add Designation</span>
         </button>
         <button
           v-else-if="subTab === 'locations'"
           @click="openLocationModal(null)"
           class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>➕ Add Site / Location</span>
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Add Site / Location</span>
         </button>
         <button
           v-else-if="subTab === 'organization' && canManageOrganizations"
           @click="openOrgModal"
           class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>➕ New Organization</span>
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>New Organization</span>
         </button>
       </div>
     </div>
@@ -429,6 +433,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import notify from '../../utils/notify';

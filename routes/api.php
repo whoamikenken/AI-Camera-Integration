@@ -483,6 +483,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
 
     // Sync Tasks Outbox
     Route::get('sync-tasks', [SyncTaskController::class, 'index'])->middleware('permission:devices.manage');
+    Route::post('sync-tasks/retry-failed', [SyncTaskController::class, 'retryFailed'])->middleware('permission:personnel.sync,devices.manage');
     Route::post('sync-tasks/{syncTask}/retry', [SyncTaskController::class, 'retry'])->middleware('permission:personnel.sync,devices.manage');
 });
 

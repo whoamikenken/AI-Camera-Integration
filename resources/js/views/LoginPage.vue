@@ -5,14 +5,15 @@
       <ThemeSwitcher />
     </div>
 
+    <main class="w-full">
     <div class="sm:mx-auto sm:w-full sm:max-w-md">
       <!-- Pinnacle Logo & Branding -->
       <div class="flex justify-center items-center gap-3">
         <img :src="themeStore.isDark ? logoDark : logoLight" alt="Pinnacle Technologies" class="h-10 w-auto" />
       </div>
-      <h2 class="mt-4 text-center text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+      <h1 class="mt-4 text-center text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
         AI Camera Hub &amp; Attendance
-      </h2>
+      </h1>
       <p class="mt-1 text-center text-xs text-slate-500 dark:text-slate-400">
         Enterprise Biometric Access Control &amp; Workforce Portal
       </p>
@@ -54,7 +55,7 @@
                 required
                 :aria-invalid="authStore.loginError ? 'true' : 'false'"
                 placeholder="name@company.com"
-                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
               />
             </div>
           </div>
@@ -73,17 +74,18 @@
                 required
                 :aria-invalid="authStore.loginError ? 'true' : 'false'"
                 placeholder="••••••••"
-                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 pr-10 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
+                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 pr-10 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
               />
               <button
                 type="button"
                 @click="showPassword = !showPassword"
                 :aria-label="showPassword ? 'Hide password' : 'Show password'"
                 :aria-pressed="showPassword"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/30 rounded"
+                class="absolute inset-y-0 right-0 min-w-[36px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 rounded-r-lg"
                 title="Toggle password visibility"
               >
-                <span class="text-xs" aria-hidden="true">{{ showPassword ? '👁️' : '🙈' }}</span>
+                <EyeOff v-if="showPassword" class="w-4 h-4" aria-hidden="true" />
+                <Eye v-else class="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -146,8 +148,8 @@
         <!-- Quick-Fill Developer / Demo Switcher -->
         <div class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
           <div class="flex items-center justify-between mb-2">
-            <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-400 uppercase tracking-wider">Quick Fill Roles</span>
-            <span class="text-[10px] text-slate-400 dark:text-slate-400 font-mono">pw: password</span>
+            <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Quick Fill Roles</span>
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">pw: password</span>
           </div>
           <div class="grid grid-cols-2 gap-2 text-[11px]">
             <button
@@ -182,6 +184,7 @@
         </div>
       </div>
     </div>
+    </main>
     <!-- Self-Registration Modal -->
     <div
       v-if="showRegisterModal"
@@ -203,20 +206,20 @@
         <form @submit.prevent="handleRegister" class="space-y-3">
           <div>
             <label for="reg-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
-            <input id="reg-name" ref="registerNameInput" v-model="registerForm.name" type="text" required aria-required="true" placeholder="Jane Doe" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
+            <input id="reg-name" ref="registerNameInput" v-model="registerForm.name" type="text" required aria-required="true" placeholder="Jane Doe" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
           </div>
           <div>
             <label for="reg-email" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Work Email *</label>
-            <input id="reg-email" v-model="registerForm.email" type="email" required aria-required="true" placeholder="jane@company.com" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
+            <input id="reg-email" v-model="registerForm.email" type="email" required aria-required="true" placeholder="jane@company.com" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
           </div>
           <div>
             <label for="reg-phone" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone</label>
-            <input id="reg-phone" v-model="registerForm.phone" type="text" placeholder="+63 900 000 0000" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
+            <input id="reg-phone" v-model="registerForm.phone" type="text" placeholder="+63 900 000 0000" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="reg-password" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Password *</label>
-              <input id="reg-password" v-model="registerForm.password" type="password" required aria-required="true" minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+              <input id="reg-password" v-model="registerForm.password" type="password" required aria-required="true" minlength="8" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-slate-100" />
             </div>
             <div>
               <label for="reg-password-confirm" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Confirm *</label>
@@ -231,7 +234,7 @@
                 :aria-invalid="registerPasswordMismatch ? 'true' : 'false'"
                 :aria-describedby="registerPasswordMismatch ? 'reg-password-mismatch-error' : undefined"
                 :class="registerPasswordMismatch ? 'border-rose-500 dark:border-rose-400 focus:ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'"
-                class="w-full bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                class="w-full bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-base sm:text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
@@ -259,6 +262,7 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue';
+import { Eye, EyeOff } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 import logoLight from '../../images/pinnacle-logo-light.svg';
 import logoDark from '../../images/pinnacle-logo-dark.svg';
@@ -403,7 +407,7 @@ const openResetTokenFlow = async (prefillEmail = '') => {
 };
 
 const forgotPasswordAlert = async () => {
-  const { modal } = getSwalThemeConfig();
+  const { modal } = getSwalThemeConfig({ denyVariant: 'neutral' });
   const isDark = document.documentElement.classList.contains('dark');
   const result = await Swal.mixin(modal).fire({
     icon: 'info',

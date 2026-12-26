@@ -1,11 +1,11 @@
 <template>
   <div class="space-y-6">
     <!-- Top Action Bar & Metrics -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-      <div>
-        <div class="flex items-center gap-2">
+    <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">Workforce Directory</h2>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 whitespace-nowrap">
             {{ store.totalCount }} Total Employees
           </span>
         </div>
@@ -14,15 +14,17 @@
         </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+      <div class="flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-end gap-2 w-full lg:w-auto shrink-0">
         <!-- View Toggle (Table vs Grid) -->
-        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700" role="group" aria-label="View layout switcher">
+        <div class="inline-flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0" role="group" aria-label="View layout switcher">
           <button
             type="button"
             @click="store.setViewMode('table')"
             :aria-pressed="store.viewMode === 'table'"
-            class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="store.viewMode === 'table' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+            class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            :class="store.viewMode === 'table'
+              ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white border border-slate-200/80 dark:border-indigo-500 shadow-xs'
+              : 'border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
             title="Table View"
           >
             📋 Table
@@ -31,8 +33,10 @@
             type="button"
             @click="store.setViewMode('grid')"
             :aria-pressed="store.viewMode === 'grid'"
-            class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            :class="store.viewMode === 'grid' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+            class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            :class="store.viewMode === 'grid'
+              ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white border border-slate-200/80 dark:border-indigo-500 shadow-xs'
+              : 'border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
             title="Grid Cards"
           >
             🔲 Grid
@@ -43,27 +47,27 @@
         <button
           type="button"
           @click="store.exportCsv"
-          class="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+          class="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
-          <span>📥</span> Export CSV
+          <span aria-hidden="true">📥</span> Export CSV
         </button>
 
         <!-- Import CSV -->
         <button
           type="button"
           @click="openImportModal"
-          class="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+          class="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
-          <span>📤</span> Import
+          <span aria-hidden="true">📤</span> Import
         </button>
 
         <!-- Enroll New Employee -->
         <button
           type="button"
           @click="openCreateModal"
-          class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
+          class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
-          <span>➕</span> Enroll Employee
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Enroll Employee
         </button>
       </div>
     </div>
@@ -254,18 +258,49 @@
     </div>
 
     <!-- Empty State -->
-    <div v-else-if="store.employees.length === 0" class="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center border border-slate-200 dark:border-slate-800 shadow-xs">
-      <div class="text-4xl mb-3">👥</div>
-      <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200">No Employees Found</h3>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-        No employees match the applied filter criteria or no workforce records have been registered yet.
-      </p>
-      <div class="mt-4">
+    <div v-else-if="store.employees.length === 0" class="bg-white dark:bg-slate-900 rounded-2xl p-10 text-center border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+      <div class="text-4xl" aria-hidden="true">👥</div>
+      <div>
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200">No Employees Found</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          {{ store.hasActiveFilters
+            ? 'No employees match the applied filter criteria. Try resetting your filters or searching by a different keyword.'
+            : 'No HR employee records have been linked or registered in the Workforce Directory yet.' }}
+        </p>
+      </div>
+
+      <div
+        v-if="!store.hasActiveFilters"
+        class="max-w-xl mx-auto text-left rounded-xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/30 p-4 text-xs text-slate-700 dark:text-slate-300 space-y-1.5"
+      >
+        <div class="font-bold text-indigo-800 dark:text-indigo-300">
+          How Personnel &amp; Faces link to Employee Directory
+        </div>
+        <p class="leading-relaxed text-slate-600 dark:text-slate-300">
+          Biometric profiles in <strong>Personnel &amp; Faces</strong> store facial templates pushed to edge cameras for access control.
+          Enrolling or linking them here as <strong>Employees</strong> attaches HR departments, shift schedules, leave quotas, and payroll profiles so camera scans automatically generate attendance records.
+        </p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          Tip: You can click <strong>Enroll Employee</strong> below, bulk-import a CSV, or promote existing camera profiles directly from <strong>Personnel &amp; Faces</strong>.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
         <button
-          @click="openCreateModal"
-          class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+          v-if="store.hasActiveFilters"
+          type="button"
+          @click="resetAllFilters"
+          class="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xs transition-colors cursor-pointer"
         >
-          Enroll First Employee
+          Reset Filters
+        </button>
+        <button
+          type="button"
+          @click="openCreateModal"
+          class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
+        >
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Enroll First Employee</span>
         </button>
       </div>
     </div>
@@ -692,6 +727,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import { useEmployeeStore } from '../../stores/employeeStore';
 import EmployeeProfileModal from './EmployeeProfileModal.vue';
 import EmployeeFormModal from './EmployeeFormModal.vue';

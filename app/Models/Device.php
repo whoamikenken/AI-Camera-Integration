@@ -54,6 +54,15 @@ class Device extends Model
         'password',
     ];
 
+    /**
+     * Exclude high-frequency automated heartbeat timestamp updates from the security audit trail.
+     *
+     * @var list<string>
+     */
+    protected array $auditExclude = [
+        'last_heartbeat_at',
+    ];
+
     protected $casts = [
         'port' => 'integer',
         'device_type' => 'integer',

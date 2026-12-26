@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <!-- Top Filter Bar -->
-    <div class="flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-xl shadow-xs">
+    <div class="flex flex-col lg:flex-row lg:items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-xl shadow-xs">
       <div class="relative flex-1 w-full">
         <input
           aria-label="Search audit logs"
@@ -14,34 +14,47 @@
         <span class="absolute left-3 top-2.5 text-slate-400 dark:text-slate-500 text-xs">🔍</span>
       </div>
 
-      <select aria-label="Filter by action" v-model="actionFilter" @change="fetchLogs(1)" class="w-full sm:w-40 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs">
-        <option value="">All Actions</option>
-        <option value="create">Created</option>
-        <option value="update">Updated</option>
-        <option value="delete">Deleted</option>
-        <option value="login">Login</option>
-        <option value="logout">Logout</option>
-      </select>
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full lg:w-auto">
+        <select aria-label="Filter by action" v-model="actionFilter" @change="fetchLogs(1)" class="w-full sm:w-36 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs">
+          <option value="">All Actions</option>
+          <option value="create">Created</option>
+          <option value="update">Updated</option>
+          <option value="delete">Deleted</option>
+          <option value="login">Login</option>
+          <option value="logout">Logout</option>
+        </select>
 
-      <select aria-label="Filter by entity" v-model="entityFilter" @change="fetchLogs(1)" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs">
-        <option value="">All Entities</option>
-        <option value="Department">Department</option>
-        <option value="Designation">Designation</option>
-        <option value="Location">Location</option>
-        <option value="Device">Device</option>
-        <option value="Personnel">Personnel</option>
-        <option value="Setting">Setting</option>
-        <option value="User">User</option>
-      </select>
+        <select aria-label="Filter by entity" v-model="entityFilter" @change="fetchLogs(1)" class="w-full sm:w-40 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs">
+          <option value="">All Entities</option>
+          <option value="Department">Department</option>
+          <option value="Designation">Designation</option>
+          <option value="Location">Location</option>
+          <option value="Device">Device</option>
+          <option value="Personnel">Personnel</option>
+          <option value="Setting">Setting</option>
+          <option value="User">User</option>
+        </select>
 
-      <button
-        @click="fetchLogs(1)"
-        aria-label="Refresh audit logs"
-        class="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg shadow-xs transition-colors cursor-pointer"
-        title="Refresh logs"
-      >
-        🔄
-      </button>
+        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap shrink-0">
+          <input
+            type="checkbox"
+            v-model="includeHeartbeats"
+            @change="fetchLogs(1)"
+            class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
+          />
+          <span>Include automated device heartbeats</span>
+        </label>
+
+        <button
+          type="button"
+          @click="fetchLogs(1)"
+          aria-label="Refresh audit logs"
+          class="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
+          title="Refresh logs"
+        >
+          🔄
+        </button>
+      </div>
     </div>
 
     <!-- Data Table -->
@@ -232,10 +245,12 @@
 <script setup>
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import apiClient from '../../api/client';
+import { formatDateTime } from '../../utils/date';
 
 const search = ref('');
 const actionFilter = ref('');
 const entityFilter = ref('');
+const includeHeartbeats = ref(false);
 const loading = ref(false);
 const logs = ref([]);
 const selectedLog = ref(null);
@@ -389,6 +404,7 @@ const fetchLogs = async (page = 1) => {
         search: search.value || undefined,
         action: actionFilter.value || undefined,
         auditable_type: entityFilter.value || undefined,
+        include_heartbeats: includeHeartbeats.value ? 1 : undefined,
       }
     });
 
@@ -407,8 +423,7 @@ const fetchLogs = async (page = 1) => {
 };
 
 const formatTimestamp = (ts) => {
-  if (!ts) return '--';
-  return new Date(ts).toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
+  return formatDateTime(ts);
 };
 
 const cleanEntityName = (type) => {

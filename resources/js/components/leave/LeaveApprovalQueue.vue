@@ -19,7 +19,7 @@
             </div>
 
             <button @click="showRequestModal = true" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer">
-                <span>➕</span> Apply Leave
+                <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Apply Leave
             </button>
         </div>
 
@@ -145,6 +145,7 @@
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import { useLeaveStore } from '../../stores/leaveStore';
 import LeaveRequestForm from './LeaveRequestForm.vue';
 

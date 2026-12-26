@@ -9,9 +9,10 @@
             <button
                 type="button"
                 @click="openModal(null)"
-                class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
-                ➕ New Role
+                <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>New Role</span>
             </button>
         </div>
 
@@ -191,6 +192,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import notify from '../../utils/notify';
 

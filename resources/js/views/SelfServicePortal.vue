@@ -12,7 +12,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <button @click="showLeaveForm = true" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer">
-                    <span>➕</span> Apply Leave
+                    <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Apply Leave
                 </button>
                 <button @click="openRegularizationModal" class="px-4 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer">
                     <span>⏱️</span> Request Regularization
@@ -51,7 +51,7 @@
         </div>
 
         <!-- Navigation Tabs -->
-        <div role="tablist" aria-label="Self-service request categories" class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800">
+        <div role="tablist" aria-label="Self-service request categories" class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1.5 rounded-2xl shadow-xs">
             <button
                 type="button"
                 role="tab"
@@ -59,8 +59,8 @@
                 :aria-selected="activeTab === 'leaves' ? 'true' : 'false'"
                 aria-controls="panel-leaves"
                 @click="activeTab = 'leaves'"
-                class="px-4 py-2.5 text-xs font-bold transition-colors border-b-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                :class="activeTab === 'leaves' ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                :class="activeTab === 'leaves' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'"
             >
                 🏖️ My Leave Requests ({{ leaveStore.leaveRequests.length }})
             </button>
@@ -71,8 +71,8 @@
                 :aria-selected="activeTab === 'regularizations' ? 'true' : 'false'"
                 aria-controls="panel-regularizations"
                 @click="activeTab = 'regularizations'"
-                class="px-4 py-2.5 text-xs font-bold transition-colors border-b-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                :class="activeTab === 'regularizations' ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                :class="activeTab === 'regularizations' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'"
             >
                 ⏱️ Attendance Regularizations ({{ leaveStore.regularizationRequests.length }})
             </button>
@@ -83,8 +83,8 @@
                 :aria-selected="activeTab === 'overtime' ? 'true' : 'false'"
                 aria-controls="panel-overtime"
                 @click="activeTab = 'overtime'"
-                class="px-4 py-2.5 text-xs font-bold transition-colors border-b-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                :class="activeTab === 'overtime' ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                :class="activeTab === 'overtime' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'"
             >
                 🕒 My Overtime ({{ payrollStore.overtimeRequests.length }})
             </button>
@@ -96,8 +96,8 @@
                 :aria-selected="activeTab === 'payslips' ? 'true' : 'false'"
                 aria-controls="panel-payslips"
                 @click="activeTab = 'payslips'"
-                class="px-4 py-2.5 text-xs font-bold transition-colors border-b-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                :class="activeTab === 'payslips' ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                :class="activeTab === 'payslips' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'"
             >
                 🧾 My Payslips ({{ payrollStore.payslips.length }})
             </button>
@@ -155,7 +155,7 @@
                                             @click="showLeaveForm = true"
                                             class="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
                                         >
-                                            <span aria-hidden="true">➕</span>
+                                            <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                                             <span>Apply for Leave</span>
                                         </button>
                                     </div>
@@ -254,7 +254,7 @@
                                             @click="openRegularizationModal"
                                             class="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
                                         >
-                                            <span aria-hidden="true">➕</span>
+                                            <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                                             <span>Request Regularization</span>
                                         </button>
                                     </div>
@@ -331,6 +331,30 @@
                                     <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20"></div></td>
                                 </tr>
                             </template>
+                            <!-- Inline Non-Blocking Error State for Overtime -->
+                            <tr v-else-if="payrollStore.overtimeError" class="text-center">
+                                <td colspan="5" class="py-12 px-4 text-center">
+                                    <div role="alert" class="flex flex-col items-center justify-center max-w-md mx-auto text-center space-y-3 py-4 px-5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
+                                        <div class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center" aria-hidden="true">
+                                            <AlertTriangle class="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Unable to Load Overtime Requests</h3>
+                                            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                                {{ payrollStore.overtimeError }}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="payrollStore.fetchOvertimeRequests()"
+                                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                        >
+                                            <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                            <span>Retry</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
                             <!-- Structured Empty-State Card for Overtime -->
                             <tr v-else-if="payrollStore.overtimeRequests.length === 0" class="text-center">
                                 <td colspan="5" class="py-12 px-4 text-center">
@@ -349,7 +373,7 @@
                                             @click="openOvertimeModal"
                                             class="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
                                         >
-                                            <span aria-hidden="true">➕</span>
+                                            <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                                             <span>Request Overtime</span>
                                         </button>
                                     </div>
@@ -408,6 +432,30 @@
                                     <td class="px-4 py-3.5 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto"></div></td>
                                 </tr>
                             </template>
+                            <!-- Inline Non-Blocking Error State for Payslips -->
+                            <tr v-else-if="payrollStore.payslipsError" class="text-center">
+                                <td colspan="6" class="py-12 px-4 text-center">
+                                    <div role="alert" class="flex flex-col items-center justify-center max-w-md mx-auto text-center space-y-3 py-4 px-5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
+                                        <div class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center" aria-hidden="true">
+                                            <AlertTriangle class="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Unable to Load Payslips</h3>
+                                            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                                {{ payrollStore.payslipsError }}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="payrollStore.fetchPayslips()"
+                                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                        >
+                                            <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                            <span>Retry</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
                             <!-- Structured Empty-State Card for Payslips -->
                             <tr v-else-if="payrollStore.payslips.length === 0" class="text-center">
                                 <td colspan="6" class="py-12 px-4 text-center">
@@ -828,6 +876,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
+import { Plus, AlertTriangle, RefreshCw } from 'lucide-vue-next';
 import apiClient from '../api/client';
 import { useLeaveStore } from '../stores/leaveStore';
 import { useEmployeeStore } from '../stores/employeeStore';

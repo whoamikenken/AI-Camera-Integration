@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6 max-w-5xl">
+  <div class="space-y-6">
     <!-- Header with Action -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl shadow-xs">
       <div>

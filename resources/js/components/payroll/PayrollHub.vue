@@ -41,18 +41,38 @@
                     v-if="activeTab === 'runs' && canManagePayroll"
                     type="button"
                     @click="showNewRunModal = true"
-                    class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
+                    class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                 >
-                    <span aria-hidden="true">➕</span> Create Payroll Run
+                    <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Create Payroll Run
                 </button>
             </div>
         </div>
 
-        <!-- Tabs Navigation (WAI-ARIA 5 Tabs) -->
+        <!-- Inline Non-Blocking Policy Error Banner -->
+        <div
+            v-if="payrollStore.policiesError"
+            role="alert"
+            class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs"
+        >
+            <div class="flex items-start sm:items-center gap-2.5 text-amber-800 dark:text-amber-200">
+                <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5 sm:mt-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <span>{{ payrollStore.policiesError }}</span>
+            </div>
+            <button
+                type="button"
+                @click="payrollStore.fetchPolicies()"
+                class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-amber-100/60 dark:hover:bg-slate-700 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-500/40 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            >
+                <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Retry</span>
+            </button>
+        </div>
+
+        <!-- Tabs Navigation (WAI-ARIA 5 Tabs — Full-Width Hub Bar) -->
         <div
             role="tablist"
             aria-label="Payroll Hub sections"
-            class="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-xl w-fit max-w-full"
+            class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1.5 rounded-2xl shadow-xs"
         >
             <button
                 v-for="(tab, idx) in tabs"
@@ -66,10 +86,10 @@
                 :aria-controls="`payroll-panel-${tab.id}`"
                 @click="activeTab = tab.id"
                 @keydown="handleTabKeydown($event, idx)"
-                class="px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
                 :class="activeTab === tab.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'"
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'"
             >
                 {{ tab.label }}
             </button>
@@ -108,6 +128,7 @@
 
 <script setup>
 import { ref, computed, nextTick, defineAsyncComponent, onMounted, onUnmounted } from 'vue';
+import { Plus, AlertTriangle, RefreshCw } from 'lucide-vue-next';
 import { useReportStore } from '../../stores/reportStore';
 import { usePayrollStore } from '../../stores/payrollStore';
 import { useAuthStore } from '../../stores/authStore';

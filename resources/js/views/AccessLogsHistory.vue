@@ -8,10 +8,12 @@
       </div>
       <div class="flex items-center gap-2">
         <button @click="showBackfillModal = true" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white border border-indigo-600 dark:border-indigo-500 rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors">
-          <span>📥</span> Historical Backfill
+          <Download class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Historical Backfill</span>
         </button>
-        <button @click="fetchLogs" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold shadow-xs cursor-pointer transition-colors">
-          🔄 Refresh Logs
+        <button @click="fetchLogs(1)" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors">
+          <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Refresh Logs</span>
         </button>
       </div>
     </div>
@@ -27,22 +29,22 @@
         class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
       />
 
-      <select aria-label="Filter by verification status" v-model="filters.status" @change="fetchLogs" class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
+      <select aria-label="Filter by verification status" v-model="filters.status" @change="fetchLogs(1)" class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
         <option value="">All Verification Statuses</option>
         <option value="1">Allowed (Whitelisted)</option>
         <option value="2">Rejected / Denied</option>
         <option value="3">Not Registered</option>
       </select>
 
-      <select aria-label="Filter by camera device" v-model="filters.deviceId" @change="fetchLogs" class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
+      <select aria-label="Filter by camera device" v-model="filters.deviceId" @change="fetchLogs(1)" class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
         <option value="">All Cameras</option>
         <option v-for="d in store.devices" :key="d.device_id" :value="d.device_id">{{ d.name }} ({{ d.device_id }})</option>
       </select>
 
       <input 
         aria-label="Minimum match percentage"
-        v-model.number="filters.minSimilarity" 
-        @change="fetchLogs"
+        v-model="filters.minSimilarity" 
+        @change="fetchLogs(1)"
         type="number" 
         min="0" 
         max="100" 
@@ -82,7 +84,7 @@
             <tr v-for="log in logs" :key="log.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
               <td class="py-3 px-4">
                 <div role="button" tabindex="0" :aria-label="'Inspect face snapshot for ' + (log.person_name || 'Unregistered')" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 cursor-pointer" @click="openImage(log.snap_pic_url, log.scene_pic_url, log.person_name)" @keydown.enter="openImage(log.snap_pic_url, log.scene_pic_url, log.person_name)">
-                  <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" class="w-full h-full object-cover" />
+                  <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" :alt="`Face snapshot of ${log.person_name || 'Unregistered person'}`" class="w-full h-full object-cover" />
                   <span v-else class="w-full h-full flex items-center justify-center text-[10px] text-slate-400 dark:text-slate-500">No Pic</span>
                 </div>
               </td>
@@ -135,11 +137,11 @@
         <div class="grid grid-cols-1 gap-4">
           <div v-if="modal.snapUrl">
             <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Face Crop</div>
-            <img :src="formatMediaUrl(modal.snapUrl)" class="rounded-xl border border-slate-200 dark:border-slate-800 w-full max-h-72 object-contain bg-slate-950" />
+            <img :src="formatMediaUrl(modal.snapUrl)" :alt="`Face crop snapshot of ${modal.title}`" class="rounded-xl border border-slate-200 dark:border-slate-800 w-full max-h-72 object-contain bg-slate-950" />
           </div>
           <div v-if="modal.sceneUrl">
             <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Scene View</div>
-            <img :src="formatMediaUrl(modal.sceneUrl)" class="rounded-xl border border-slate-200 dark:border-slate-800 w-full max-h-72 object-contain bg-slate-950" />
+            <img :src="formatMediaUrl(modal.sceneUrl)" :alt="`Full scene view for ${modal.title}`" class="rounded-xl border border-slate-200 dark:border-slate-800 w-full max-h-72 object-contain bg-slate-950" />
           </div>
         </div>
       </div>
@@ -156,6 +158,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue';
+import { Download, RefreshCw } from 'lucide-vue-next';
 import { useCameraStore } from '../stores/cameraStore';
 import { formatDateTime } from '../utils/date';
 import formatMediaUrl from '../utils/media';
@@ -179,19 +182,28 @@ const {
   pagination,
   fetch: fetchLogsPage,
 } = usePaginatedResource((params) => {
+  const queryParams = { ...params };
+  const searchTerm = String(filters.value.search ?? '').trim();
+  if (searchTerm !== '') {
+    queryParams.search = searchTerm;
+  }
+  if (filters.value.status !== '' && filters.value.status !== null && filters.value.status !== undefined) {
+    queryParams.verify_status = filters.value.status;
+  }
+  if (filters.value.deviceId !== '' && filters.value.deviceId !== null && filters.value.deviceId !== undefined) {
+    queryParams.device_id = filters.value.deviceId;
+  }
+  if (filters.value.minSimilarity !== '' && filters.value.minSimilarity !== null && filters.value.minSimilarity !== undefined) {
+    queryParams.min_similarity = filters.value.minSimilarity;
+  }
   return apiClient.get('/api/access-logs', {
-    params: {
-      ...params,
-      search: filters.value.search,
-      verify_status: filters.value.status,
-      device_id: filters.value.deviceId,
-      min_similarity: filters.value.minSimilarity,
-    }
+    params: queryParams,
   });
 }, { initialPerPage: 15, immediate: false });
 
 function fetchLogs(page = 1) {
-  fetchLogsPage(page);
+  const targetPage = typeof page === 'number' && !Number.isNaN(page) ? page : 1;
+  fetchLogsPage(targetPage);
 }
 
 const modal = ref({ show: false, snapUrl: '', sceneUrl: '', title: '' });
@@ -231,7 +243,9 @@ function openImage(snapUrl, sceneUrl, title) {
 }
 
 onMounted(() => {
-  fetchLogs();
-  store.fetchDevices();
+  fetchLogs(1);
+  if (store.devices.length === 0) {
+    store.fetchDevices();
+  }
 });
 </script>

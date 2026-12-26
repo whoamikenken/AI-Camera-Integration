@@ -2,6 +2,9 @@ import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 
 let audioContextSingleton = null;
+let statsInFlight = null;
+let devicesInFlight = null;
+let recentLogsInFlight = null;
 
 function normalizePayload(e) {
     if (!e) return null;
@@ -61,59 +64,76 @@ export const useCameraStore = defineStore('camera', {
 
     actions: {
         async fetchStats() {
+            if (statsInFlight) return statsInFlight;
             this.statsLoading = true;
-            try {
-                const res = await apiClient.get('/api/stats', { skip403Notify: true });
-                if (res.data) {
-                    this.stats = {
-                        telemetry: {
-                            total_scans_today: res.data.telemetry?.total_scans_today || 0,
-                            allowed_today: res.data.telemetry?.allowed_today || 0,
-                            rejected_today: res.data.telemetry?.rejected_today || 0,
-                            strangers_today: res.data.telemetry?.strangers_today || 0,
-                            alerts_today: res.data.telemetry?.alerts_today || 0,
-                            critical_alerts_today: res.data.telemetry?.critical_alerts_today || 0,
-                            unresolved_alerts: res.data.telemetry?.unresolved_alerts || 0,
-                        },
-                        devices: {
-                            total: res.data.devices?.total || 0,
-                            online: res.data.devices?.online || 0,
-                            offline: res.data.devices?.offline || 0,
-                        },
-                        personnel: {
-                            total: res.data.personnel?.total || 0,
-                            whitelisted: res.data.personnel?.whitelisted || 0,
-                            blacklisted: res.data.personnel?.blacklisted || 0,
-                        },
-                        sync: {
-                            pending: res.data.sync?.pending || 0,
-                            failed: res.data.sync?.failed || 0,
-                        },
-                    };
+            statsInFlight = (async () => {
+                try {
+                    const res = await apiClient.get('/api/stats', { skip403Notify: true });
+                    if (res.data) {
+                        this.stats = {
+                            telemetry: {
+                                total_scans_today: res.data.telemetry?.total_scans_today || 0,
+                                allowed_today: res.data.telemetry?.allowed_today || 0,
+                                rejected_today: res.data.telemetry?.rejected_today || 0,
+                                strangers_today: res.data.telemetry?.strangers_today || 0,
+                                alerts_today: res.data.telemetry?.alerts_today || 0,
+                                critical_alerts_today: res.data.telemetry?.critical_alerts_today || 0,
+                                unresolved_alerts: res.data.telemetry?.unresolved_alerts || 0,
+                            },
+                            devices: {
+                                total: res.data.devices?.total || 0,
+                                online: res.data.devices?.online || 0,
+                                offline: res.data.devices?.offline || 0,
+                            },
+                            personnel: {
+                                total: res.data.personnel?.total || 0,
+                                whitelisted: res.data.personnel?.whitelisted || 0,
+                                blacklisted: res.data.personnel?.blacklisted || 0,
+                            },
+                            sync: {
+                                pending: res.data.sync?.pending || 0,
+                                failed: res.data.sync?.failed || 0,
+                            },
+                        };
+                    }
+                } catch (err) {
+                    console.error('Failed to fetch stats:', err);
+                } finally {
+                    this.statsLoading = false;
+                    statsInFlight = null;
                 }
-            } catch (err) {
-                console.error('Failed to fetch stats:', err);
-            } finally {
-                this.statsLoading = false;
-            }
+            })();
+            return statsInFlight;
         },
 
         async fetchDevices() {
-            try {
-                const res = await apiClient.get('/api/devices', { skip403Notify: true });
-                this.devices = res.data || [];
-            } catch (err) {
-                console.error('Failed to fetch devices:', err);
-            }
+            if (devicesInFlight) return devicesInFlight;
+            devicesInFlight = (async () => {
+                try {
+                    const res = await apiClient.get('/api/devices', { skip403Notify: true });
+                    this.devices = res.data || [];
+                } catch (err) {
+                    console.error('Failed to fetch devices:', err);
+                } finally {
+                    devicesInFlight = null;
+                }
+            })();
+            return devicesInFlight;
         },
 
         async fetchRecentLogs() {
-            try {
-                const res = await apiClient.get('/api/access-logs?per_page=25', { skip403Notify: true });
-                this.liveLogs = res.data?.data || [];
-            } catch (err) {
-                console.error('Failed to fetch access logs:', err);
-            }
+            if (recentLogsInFlight) return recentLogsInFlight;
+            recentLogsInFlight = (async () => {
+                try {
+                    const res = await apiClient.get('/api/access-logs?per_page=25', { skip403Notify: true });
+                    this.liveLogs = res.data?.data || [];
+                } catch (err) {
+                    console.error('Failed to fetch access logs:', err);
+                } finally {
+                    recentLogsInFlight = null;
+                }
+            })();
+            return recentLogsInFlight;
         },
 
         addLiveLog(rawLog) {

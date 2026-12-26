@@ -245,7 +245,7 @@
                         placeholder="Group Name"
                         class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
                     />
-                    <button type="submit" :disabled="payrollStore.saving" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer">+ Add Group</button>
+                    <button type="submit" :disabled="payrollStore.saving" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"><Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Add Group</button>
                 </form>
             </div>
 
@@ -265,6 +265,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import { usePayrollStore } from '../../stores/payrollStore';
 import notify from '../../utils/notify';
 

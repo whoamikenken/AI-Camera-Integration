@@ -10,11 +10,33 @@
       <div class="flex items-center gap-3">
         <button 
           @click="openCreateModal"
-          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>➕ Enroll New Person</span>
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Enroll New Person</span>
         </button>
       </div>
+    </div>
+
+    <!-- Biometric vs HR Employee Directory Guidance Banner -->
+    <div class="bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/30 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+      <div class="flex items-start gap-2.5 text-indigo-950 dark:text-indigo-200">
+        <Info class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" aria-hidden="true" />
+        <p class="leading-relaxed">
+          <strong class="font-semibold">Biometric Face Library vs. HR Employee Directory:</strong>
+          Records here sync face credentials to edge cameras for access control. Link a person to the <strong>Employee Directory</strong> (individually or via bulk selection) to enable attendance, schedules, leave, and payroll tracking using their Custom ID.
+        </p>
+      </div>
+      <button
+        v-if="unlinkedOnPageCount > 0"
+        type="button"
+        @click="selectAllUnlinkedOnPage"
+        class="shrink-0 px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-indigo-100/70 dark:hover:bg-slate-700 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+        title="Select all personnel on this page who are not yet linked to the HR Employee Directory"
+      >
+        <Briefcase class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Select Unlinked ({{ unlinkedOnPageCount }})</span>
+      </button>
     </div>
 
     <!-- Filter & Search Bar -->
@@ -22,22 +44,22 @@
       <div class="relative flex-1 w-full">
         <input 
           v-model="search" 
-          @input="fetchPersonnel"
+          @input="fetchPersonnel(1)"
           type="text" 
           aria-label="Search personnel by name, ID number, phone, or custom ID"
           placeholder="Search by name, ID number, phone, or custom ID..."
           class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
         />
-        <span class="absolute left-3 top-2.5 text-slate-400 dark:text-slate-500 text-xs">🔍</span>
+        <Search class="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400 dark:text-slate-500 pointer-events-none" aria-hidden="true" />
       </div>
 
-      <select v-model="personTypeFilter" @change="fetchPersonnel" aria-label="Filter personnel by category" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
+      <select v-model="personTypeFilter" @change="fetchPersonnel(1)" aria-label="Filter personnel by category" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
         <option value="">All Categories</option>
         <option value="0">Whitelist (Allow)</option>
         <option value="1">Blacklist (Block)</option>
       </select>
 
-      <select v-model="validityFilter" @change="fetchPersonnel" aria-label="Filter personnel by validity schedule" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
+      <select v-model="validityFilter" @change="fetchPersonnel(1)" aria-label="Filter personnel by validity schedule" class="w-full sm:w-44 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs">
         <option value="">All Validity</option>
         <option value="0">Permanent</option>
         <option value="1">Temporary Schedule</option>
@@ -66,6 +88,18 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+          <!-- Bulk Link to HR Employee Directory -->
+          <button
+            v-if="unlinkedSelectedCount > 0"
+            @click="executeBulkConvertToEmployee"
+            :disabled="bulkActionLoading"
+            class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            aria-label="Add selected personnel to HR Employee Directory"
+          >
+            <Briefcase class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Link to Employee Directory ({{ unlinkedSelectedCount }})</span>
+          </button>
+
           <!-- Sync to Cameras -->
           <button 
             @click="executeBulkSyncPersonnel" 
@@ -73,7 +107,7 @@
             class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             aria-label="Sync selected personnel to edge cameras"
           >
-            <span aria-hidden="true">⚡</span>
+            <Zap class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Sync to Cameras ({{ selectedPersonnelCount }})</span>
           </button>
 
@@ -84,17 +118,18 @@
             class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             aria-label="Delete selected personnel records"
           >
-            <span aria-hidden="true">🗑️</span>
+            <Trash2 class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Delete Selected ({{ selectedPersonnelCount }})</span>
           </button>
 
           <!-- Clear Selection -->
           <button 
             @click="clearPersonnelSelection"
-            class="px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-slate-300 dark:text-slate-200 border border-transparent dark:border-slate-600 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+            class="px-2.5 py-1.5 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-slate-300 dark:text-slate-200 border border-transparent dark:border-slate-600 text-xs font-medium rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
             aria-label="Clear personnel selection"
           >
-            ✕ Clear
+            <X class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Clear</span>
           </button>
         </div>
       </div>
@@ -158,7 +193,7 @@
               </td>
               <td class="py-3 px-4">
                 <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
-                  <img v-if="person.photo_url || person.photo_base64" :src="person.photo_url || person.photo_base64" class="w-full h-full object-cover" />
+                  <img v-if="person.photo_url || person.photo_base64" :src="person.photo_url || person.photo_base64" :alt="`Biometric face photo of ${person.name || 'personnel member'}`" class="w-full h-full object-cover" />
                   <div v-else class="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-[10px]">No Pic</div>
                 </div>
               </td>
@@ -183,21 +218,21 @@
                 <div class="flex items-center justify-end gap-1.5">
                   <button 
                     v-if="!person.employee"
+                    type="button"
                     @click="convertToEmployee(person)" 
                     :disabled="convertingId === person.id"
-                    :aria-label="`Add ${person.name} as employee in workforce directory`"
-                    class="px-2.5 py-1 text-[11px] bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-500/30 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50 flex items-center gap-1"
-                    title="Add to Employee Directory using Custom ID as Employee ID"
+                    :aria-label="`Link ${person.name} to HR Employee Directory`"
+                    class="p-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-500/40 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50 inline-flex items-center justify-center"
+                    title="Link to HR Employee Directory (uses Custom ID as Employee ID)"
                   >
-                    <span>👔</span>
-                    <span>{{ convertingId === person.id ? 'Adding...' : 'Add as Employee' }}</span>
+                    <Briefcase class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
                   <span 
                     v-else 
                     class="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 inline-flex items-center gap-1"
-                    title="Enrolled in Employee Directory"
+                    title="Linked to HR Employee Directory"
                   >
-                    <span>👔</span>
+                    <Briefcase class="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>Emp #{{ person.employee.employee_code }}</span>
                   </span>
 
@@ -205,10 +240,11 @@
                     @click="triggerSync(person)" 
                     :disabled="syncingId === person.id" 
                     :aria-label="`Sync ${person.name} to cameras`"
-                    class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 font-semibold border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50" 
-                    title="Sync to cameras"
+                    class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 font-semibold border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1" 
+                    title="Sync face template to edge cameras"
                   >
-                    {{ syncingId === person.id ? 'Syncing...' : '⚡ Sync' }}
+                    <Zap class="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{{ syncingId === person.id ? 'Syncing...' : 'Sync' }}</span>
                   </button>
                   <button 
                     @click="openEditModal(person)" 
@@ -376,6 +412,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { Plus, Search, Zap, Trash2, Briefcase, Info, X } from 'lucide-vue-next';
 import { useBulkCampaignStore } from '../stores/bulkCampaignStore';
 import BulkCampaignProgressModal from '../components/BulkCampaignProgressModal.vue';
 import notify from '../utils/notify';
@@ -394,6 +431,17 @@ const isPersonnelIndeterminate = computed(() => {
   return selectedPersonnelIds.value.length > 0 && selectedPersonnelIds.value.length < records.value.length;
 });
 
+const unlinkedOnPage = computed(() => records.value.filter(p => !p.employee));
+const unlinkedOnPageCount = computed(() => unlinkedOnPage.value.length);
+const unlinkedSelectedRecords = computed(() =>
+  records.value.filter(p => selectedPersonnelIds.value.includes(p.id) && !p.employee)
+);
+const unlinkedSelectedCount = computed(() => unlinkedSelectedRecords.value.length);
+
+function selectAllUnlinkedOnPage() {
+  selectedPersonnelIds.value = unlinkedOnPage.value.map(p => p.id);
+}
+
 function toggleSelectAllPersonnel() {
   if (isAllPersonnelSelected.value) {
     selectedPersonnelIds.value = [];
@@ -404,6 +452,46 @@ function toggleSelectAllPersonnel() {
 
 function clearPersonnelSelection() {
   selectedPersonnelIds.value = [];
+}
+
+async function executeBulkConvertToEmployee() {
+  const targets = unlinkedSelectedRecords.value;
+  if (targets.length === 0) return;
+
+  const confirmed = await notify.confirm(
+    `Link ${targets.length} ${targets.length === 1 ? 'Person' : 'Personnel'} to Employee Directory?`,
+    `This will create HR Employee Directory profiles for the selected biometric records using their Custom ID as Employee ID.`,
+    'Yes, Link to Directory',
+    'Cancel',
+    false
+  );
+
+  if (!confirmed) return;
+
+  bulkActionLoading.value = true;
+  try {
+    const results = await Promise.allSettled(
+      targets.map(person => apiClient.post(`/api/personnel/${person.id}/convert-to-employee`))
+    );
+    const succeeded = results.filter(r => r.status === 'fulfilled').length;
+    const failed = results.length - succeeded;
+
+    if (succeeded > 0) {
+      notify.success(
+        'Linked to Employee Directory',
+        failed > 0
+          ? `Linked ${succeeded} personnel to Employee Directory (${failed} failed).`
+          : `Successfully linked ${succeeded} ${succeeded === 1 ? 'person' : 'personnel'} to the Employee Directory.`
+      );
+    } else {
+      notify.error('Bulk Link Failed', 'Could not link the selected personnel records to the Employee Directory.');
+    }
+
+    clearPersonnelSelection();
+    await fetchPersonnel(pagination.value.current_page);
+  } finally {
+    bulkActionLoading.value = false;
+  }
 }
 
 async function executeBulkSyncPersonnel() {
@@ -485,17 +573,23 @@ const form = ref({
 });
 
 async function fetchPersonnel(page = 1) {
-  if (page === 1) {
+  const targetPage = typeof page === 'number' && !Number.isNaN(page) ? page : 1;
+  if (targetPage === 1) {
     clearPersonnelSelection();
   }
   loading.value = true;
   try {
-    const params = {
-      page,
-      search: search.value,
-      person_type: personTypeFilter.value,
-      temp_valid: validityFilter.value,
-    };
+    const params = { page: targetPage };
+    const searchTerm = String(search.value ?? '').trim();
+    if (searchTerm !== '') {
+      params.search = searchTerm;
+    }
+    if (personTypeFilter.value !== '' && personTypeFilter.value !== null && personTypeFilter.value !== undefined) {
+      params.person_type = personTypeFilter.value;
+    }
+    if (validityFilter.value !== '' && validityFilter.value !== null && validityFilter.value !== undefined) {
+      params.temp_valid = validityFilter.value;
+    }
     const res = await apiClient.get('/api/personnel', { params });
     records.value = res.data.data;
     pagination.value = {

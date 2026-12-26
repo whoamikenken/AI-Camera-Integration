@@ -13,9 +13,9 @@
             <button
                 type="button"
                 @click="openCreateModal"
-                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-xs cursor-pointer transition-colors shrink-0"
+                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
             >
-                <span aria-hidden="true">＋</span> Add Alert Channel
+                <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Add Alert Channel
             </button>
         </div>
 
@@ -348,6 +348,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import notify from '../../utils/notify';
 import AdminBotsManager from './AdminBotsManager.vue';

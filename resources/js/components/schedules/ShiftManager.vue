@@ -14,7 +14,7 @@
         @click="openCreateModal"
         class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
       >
-        <span>➕</span> New Shift
+        <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> New Shift
       </button>
     </div>
 
@@ -30,7 +30,7 @@
         @click="openCreateModal"
         class="mt-4 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
       >
-        <span>➕</span> New Shift
+        <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> New Shift
       </button>
     </div>
 
@@ -258,6 +258,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import { useScheduleStore } from '../../stores/scheduleStore';
 import notify from '../../utils/notify';
 

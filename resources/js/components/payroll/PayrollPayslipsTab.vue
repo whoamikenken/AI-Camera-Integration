@@ -40,6 +40,25 @@
                     </tbody>
                 </table>
             </div>
+            <div v-else-if="payrollStore.payslipsError" role="alert" class="p-8 text-center">
+                <div class="inline-flex flex-col items-center gap-3 max-w-md mx-auto p-5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center" aria-hidden="true">
+                        <AlertTriangle class="w-5 h-5" />
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Unable to Load Payslips</h3>
+                        <p class="text-xs text-slate-600 dark:text-slate-300">{{ payrollStore.payslipsError }}</p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="payrollStore.fetchPayslips()"
+                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                        <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Retry</span>
+                    </button>
+                </div>
+            </div>
             <div v-else-if="payrollStore.payslips.length === 0" class="p-10 text-center text-xs text-slate-500 dark:text-slate-400">No payslips have been issued yet. Finalize an approved payroll run to generate payslips.</div>
             <div v-else class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-xs">
@@ -130,6 +149,7 @@
 
 <script setup>
 import { ref, nextTick, onMounted } from 'vue';
+import { AlertTriangle, RefreshCw } from 'lucide-vue-next';
 import { usePayrollStore } from '../../stores/payrollStore';
 
 const payrollStore = usePayrollStore();

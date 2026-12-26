@@ -12,13 +12,15 @@
           @click="openCreateModal()"
           class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>➕</span> Register Camera
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Register Camera</span>
         </button>
         <button 
           @click="openBackfillModal(null)"
           class="px-4 py-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
         >
-          <span>📥</span> Historical Backfill
+          <Download class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Historical Backfill</span>
         </button>
       </div>
     </div>
@@ -35,7 +37,7 @@
             aria-label="Select all cameras in fleet"
             class="rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
           />
-          <span>Select All ({{ store.devices.length }} Cameras)</span>
+          <span>Select All ({{ store.devices.length }} {{ store.devices.length === 1 ? 'Camera' : 'Cameras' }})</span>
         </label>
         <span v-if="selectedCount > 0" class="text-xs text-indigo-600 dark:text-indigo-300 font-bold bg-indigo-50 dark:bg-indigo-500/15 px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-500/30 font-mono">
           {{ selectedCount }} selected
@@ -171,22 +173,24 @@
         </div>
 
         <!-- Streaming & Network Info -->
-        <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 text-xs space-y-1.5 font-mono text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          <div class="flex justify-between items-center">
-            <span class="text-slate-500 dark:text-slate-400 font-sans">Stream Endpoint:</span>
-            <span class="text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5 truncate max-w-[200px]" :title="formatDeviceEndpoint(device)">
-              <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+        <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 text-xs space-y-2 font-mono text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <div class="space-y-1 pb-2 border-b border-slate-200/70 dark:border-slate-700/70">
+            <div class="flex justify-between items-center gap-2">
+              <span class="text-slate-500 dark:text-slate-400 font-sans">Stream Endpoint:</span>
+              <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 shrink-0">
                 WSS / HTTPS
               </span>
-              <span class="truncate">{{ formatDeviceEndpoint(device) }}</span>
-            </span>
+            </div>
+            <div class="text-indigo-600 dark:text-indigo-400 font-semibold break-all leading-snug" :title="formatDeviceEndpoint(device)">
+              {{ formatDeviceEndpoint(device) }}
+            </div>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-500 dark:text-slate-400 font-sans">MQTT Topic:</span>
-            <span class="text-amber-700 dark:text-amber-400 font-semibold truncate max-w-[170px]">{{ device.mqtt_topic || `mqtt/face/${device.device_id}` }}</span>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-500 dark:text-slate-400 font-sans shrink-0">MQTT Topic:</span>
+            <span class="text-amber-700 dark:text-amber-400 font-semibold truncate" :title="device.mqtt_topic || `mqtt/face/${device.device_id}`">{{ device.mqtt_topic || `mqtt/face/${device.device_id}` }}</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-500 dark:text-slate-400 font-sans">Last Heartbeat:</span>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-500 dark:text-slate-400 font-sans shrink-0">Last Heartbeat:</span>
             <span class="font-semibold">{{ formatHeartbeat(device.last_heartbeat_at) }}</span>
           </div>
         </div>
@@ -207,12 +211,10 @@
         <button 
           @click="openPreview(device)"
           :aria-label="`Open live camera preview for ${device.name}`"
-          class="w-full py-2 px-3 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-xl border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center space-x-2 transition-all shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="w-full py-2 px-3 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-xl border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
-          <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-          </svg>
-          <span>🎥 Live Camera Preview</span>
+          <Video class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+          <span>Live Camera Preview</span>
         </button>
 
         <!-- Secondary Actions -->
@@ -221,9 +223,9 @@
             type="button"
             @click="testConnection(device)"
             :disabled="testingId === device.id"
-            :aria-label="`Check status for ${device.name}`"
+            :aria-label="`Test live connection and MQTT heartbeat status for ${device.name}`"
             class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            title="Check camera status via MQTT Protocol"
+            title="Test live camera reachability and MQTT heartbeat status"
           >
             <span v-if="testingId !== device.id" aria-hidden="true">🔍</span>
             <span>{{ testingId === device.id ? '...' : 'Check' }}</span>
@@ -232,9 +234,9 @@
             type="button"
             @click="importPersonnelFromCamera(device)"
             :disabled="importingId === device.id"
-            :aria-label="`Import personnel library from ${device.name}`"
+            :aria-label="`Import existing personnel and face templates from ${device.name}`"
             class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-500/30 transition-colors disabled:opacity-50 cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            title="Import Personnel & Face Library from Camera"
+            title="Import existing personnel and face templates from this camera into the hub"
           >
             <span v-if="importingId !== device.id" aria-hidden="true">📥</span>
             <span>{{ importingId === device.id ? 'Importing...' : 'Import' }}</span>
@@ -242,9 +244,9 @@
           <button
             type="button"
             @click="auditCameraFaces(device)"
-            :aria-label="`Audit face synchronization for ${device.name}`"
+            :aria-label="`Audit on-device face synchronization mismatches for ${device.name}`"
             class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            title="Audit Face Synchronization"
+            title="Compare hub personnel records against on-device face templates for sync mismatches"
           >
             <span aria-hidden="true">👥</span>
             <span>Audit</span>
@@ -252,9 +254,9 @@
           <button
             type="button"
             @click="openBackfillModal(device)"
-            :aria-label="`Backfill historical logs for ${device.name}`"
+            :aria-label="`Backfill historical verification logs and stranger captures from ${device.name}`"
             class="min-h-[44px] min-w-[44px] w-full py-2 px-2 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-semibold rounded-lg border border-amber-200 dark:border-amber-500/30 transition-colors cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-            title="Backfill Historical Logs"
+            title="Request historical verification logs and stranger captures stored on this camera"
           >
             <span aria-hidden="true">📥</span>
             <span>Backfill</span>
@@ -262,9 +264,9 @@
           <button
             type="button"
             @click="openEditModal(device)"
-            :aria-label="`Configure settings for ${device.name}`"
+            :aria-label="`Configure network, MQTT, clock, and maintenance settings for ${device.name}`"
             class="min-h-[44px] min-w-[44px] w-full col-span-2 sm:col-span-1 py-2 px-2 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer text-center flex items-center justify-center gap-1 shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            title="Configure Device"
+            title="Configure network endpoint, MQTT parameters, clock sync, and maintenance tools"
           >
             <span aria-hidden="true">⚙️</span>
             <span>Config</span>
@@ -282,7 +284,8 @@
         @click="openCreateModal()"
         class="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
       >
-        <span>➕</span> Register AI Camera Device
+        <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span>Register AI Camera Device</span>
       </button>
     </div>
 
@@ -301,7 +304,8 @@
         <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div>
             <h3 id="device-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
-              <span>{{ deviceModal.isEdit ? '⚙️ Camera Configuration & Parameters' : '➕ Register AI Camera Device' }}</span>
+              <Plus v-if="!deviceModal.isEdit" class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+              <span>{{ deviceModal.isEdit ? 'Camera Configuration & Parameters' : 'Register AI Camera Device' }}</span>
               <span v-if="deviceModal.isEdit" class="text-xs px-2 py-0.5 rounded font-mono bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-semibold">
                 ID: {{ deviceForm.device_id }}
               </span>
@@ -400,10 +404,12 @@
             </div>
             <div class="flex items-center gap-2">
               <input 
+                ref="firstModalInputRef"
                 id="device_endpoint"
                 v-model="deviceForm.endpoint" 
                 type="text" 
-                placeholder="e.g. ai-camera.philyra.cloud or wss://ai-camera.philyra.cloud/" 
+                autocomplete="off"
+                placeholder="e.g. camera.example.com or 192.168.1.100:8080" 
                 class="flex-1 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/40 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 shadow-xs"
               />
             </div>
@@ -439,11 +445,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="device_username" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">HTTP Basic Auth Username</label>
-              <input id="device_username" v-model="deviceForm.username" type="text" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <input id="device_username" v-model="deviceForm.username" type="text" autocomplete="off" placeholder="e.g. admin" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
             <div>
               <label for="device_password" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">HTTP Basic Auth Password</label>
-              <input id="device_password" v-model="deviceForm.password" type="password" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
+              <input id="device_password" v-model="deviceForm.password" type="password" autocomplete="new-password" placeholder="Enter device password" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs" />
             </div>
           </div>
 
@@ -512,11 +518,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="mqtt_user" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Username (Optional)</label>
-              <input id="mqtt_user" v-model="mqttForm.MQUser" type="text" placeholder="Leave blank if unauthenticated" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <input id="mqtt_user" v-model="mqttForm.MQUser" type="text" autocomplete="off" placeholder="Leave blank if unauthenticated" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
             </div>
             <div>
               <label for="mqtt_pwd" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">MQTT Password (Optional)</label>
-              <input id="mqtt_pwd" v-model="mqttForm.MQPwd" type="password" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <input id="mqtt_pwd" v-model="mqttForm.MQPwd" type="password" autocomplete="new-password" placeholder="Leave blank if unauthenticated" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-mono shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
             </div>
           </div>
 
@@ -850,7 +856,7 @@
             :disabled="bulkActionLoading"
             class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-50"
           >
-            {{ bulkActionLoading ? 'Dispatching...' : `Sync to ${selectedCount} Cameras` }}
+            {{ bulkActionLoading ? 'Dispatching...' : `Sync to ${selectedCount} ${selectedCount === 1 ? 'Camera' : 'Cameras'}` }}
           </button>
         </div>
       </div>
@@ -867,7 +873,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { Plus, Download, Video } from 'lucide-vue-next';
 import { useCameraStore } from '../stores/cameraStore';
 import { useBulkCampaignStore } from '../stores/bulkCampaignStore';
 import { formatTime, formatDateTime } from '../utils/date';
@@ -972,6 +979,7 @@ const resendingLogs = ref(false);
 const queryingHardware = ref(false);
 
 const deviceModal = ref({ show: false, isEdit: false, id: null });
+const firstModalInputRef = ref(null);
 const modalTab = ref('general');
 const previewModal = ref({ show: false, device: null });
 const auditModal = ref({ show: false, device: null });
@@ -983,10 +991,10 @@ const customTimeInput = ref('');
 const deviceForm = ref({
   device_id: '',
   name: '',
-  endpoint: 'ai-camera.philyra.cloud',
+  endpoint: '',
   ip_address: '',
-  username: 'admin',
-  password: 'admin',
+  username: '',
+  password: '',
   device_type: 0,
   is_active: true,
 });
@@ -1070,22 +1078,24 @@ function openPreview(device) {
   previewModal.value = { show: true, device };
 }
 
-function openCreateModal() {
+async function openCreateModal() {
   deviceModal.value = { show: true, isEdit: false, id: null };
   modalTab.value = 'general';
   deviceForm.value = {
     device_id: '',
     name: '',
-    endpoint: 'ai-camera.philyra.cloud',
-    ip_address: 'ai-camera.philyra.cloud',
-    username: 'admin',
-    password: 'admin',
+    endpoint: '',
+    ip_address: '',
+    username: '',
+    password: '',
     device_type: 0,
     is_active: true,
   };
+  await nextTick();
+  firstModalInputRef.value?.focus();
 }
 
-function openEditModal(device) {
+async function openEditModal(device) {
   deviceModal.value = { show: true, isEdit: true, id: device.id };
   modalTab.value = 'general';
   hardwareInfo.value = null;
@@ -1106,11 +1116,14 @@ function openEditModal(device) {
     name: device.name,
     endpoint: endpointDisplay,
     ip_address: device.ip_address || endpointDisplay,
-    username: device.username || 'admin',
-    password: device.password || 'admin',
+    username: device.username || '',
+    password: device.password || '',
     device_type: device.device_type ?? 0,
     is_active: device.is_active ?? true,
   };
+
+  await nextTick();
+  firstModalInputRef.value?.focus();
 
   const clientHost = window.location.hostname;
   const defaultMqHost = (clientHost && clientHost !== 'localhost' && clientHost !== '127.0.0.1') ? clientHost : '';

@@ -1,44 +1,19 @@
 <template>
-    <div class="space-y-6">
-        <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-                <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-                    <span aria-hidden="true">🏖️</span> Leave Management &amp; Quotas
-                </h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage employee leave applications, approvals, regularizations, leave policies, and balance allocations.</p>
-            </div>
+    <div class="space-y-5">
+        <div class="bg-white dark:bg-slate-900 px-5 py-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                <span aria-hidden="true">🏖️</span> Leave Management &amp; Quotas
+            </h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage employee leave applications, approvals, regularizations, leave policies, and balance allocations.</p>
         </div>
 
-        <!-- WAI-ARIA Tablist -->
-        <div
-            role="tablist"
+        <!-- Unified Module Tab Bar -->
+        <ModuleTabs
+            v-model="activeTab"
+            :tabs="visibleTabs"
+            id-prefix="leave"
             aria-label="Leave management tabs"
-            class="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1"
-        >
-            <button
-                v-for="tab in visibleTabs"
-                :key="tab.id"
-                :id="`leave-tab-${tab.id}`"
-                role="tab"
-                type="button"
-                :aria-selected="activeTab === tab.id ? 'true' : 'false'"
-                :aria-controls="`leave-panel-${tab.id}`"
-                @click="activeTab = tab.id"
-                class="px-4 py-2 text-xs font-semibold rounded-t-lg border-b-2 transition-colors flex items-center gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                :class="activeTab === tab.id
-                    ? 'text-indigo-600 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400 bg-white dark:bg-slate-900 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'"
-            >
-                <span aria-hidden="true">{{ tab.icon }}</span>
-                <span>{{ tab.label }}</span>
-                <span
-                    v-if="tab.badge > 0"
-                    class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
-                >
-                    {{ tab.badge }}
-                </span>
-            </button>
-        </div>
+        />
 
         <!-- TAB 1: Leave Balances, Requests & Calendar -->
         <div
@@ -49,7 +24,7 @@
             tabindex="0"
             class="space-y-6 focus:outline-none"
         >
-            <LeaveBalanceWidget />
+            <LeaveBalanceWidget @manage-allocations="handleManageAllocations" />
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div class="lg:col-span-2">
@@ -205,9 +180,10 @@
                         <button
                             type="button"
                             @click="openLeaveTypeModal(null)"
-                            class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
                         >
-                            ➕ New Leave Type
+                            <Plus class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>New Leave Type</span>
                         </button>
                     </div>
 
@@ -444,11 +420,13 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 import apiClient from '../../api/client';
 import { useLeaveStore } from '../../stores/leaveStore';
 import { useAuthStore } from '../../stores/authStore';
 import notify, { getSwalThemeConfig } from '../../utils/notify';
+import ModuleTabs from '../common/ModuleTabs.vue';
 import LeaveBalanceWidget from './LeaveBalanceWidget.vue';
 import LeaveApprovalQueue from './LeaveApprovalQueue.vue';
 import LeaveCalendarView from './LeaveCalendarView.vue';
@@ -466,6 +444,12 @@ const canManageLeaves = computed(() => authStore.hasPermission('leaves.manage'))
 const canApproveRegularizations = computed(() =>
     authStore.hasPermission('attendance.approve') || authStore.hasPermission('attendance.manage')
 );
+
+const handleManageAllocations = () => {
+    if (canManageLeaves.value) {
+        activeTab.value = 'types-balances';
+    }
+};
 
 const visibleTabs = computed(() => {
     const tabs = [

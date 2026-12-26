@@ -1,27 +1,27 @@
 <template>
-    <div class="space-y-6">
-        <!-- Sub Header & Navigation Tabs -->
-        <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-                <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-                    <span>📊</span> Biometric Attendance Engine
-                </h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Real-time biometric clock logs, shift reconciliation, and daily roster.</p>
-            </div>
+    <div class="space-y-5">
+        <!-- Hub Header -->
+        <div class="bg-white dark:bg-slate-900 px-5 py-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                <span aria-hidden="true">📊</span> Biometric Attendance Engine
+            </h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Real-time biometric clock logs, shift reconciliation, and daily roster.</p>
+        </div>
 
-            <!-- Segmented Pill Tabs -->
-            <div role="tablist" aria-label="Attendance navigation tabs" class="flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 gap-1">
+        <!-- Unified Module Tab Bar -->
+        <ModuleTabs v-slot="{ tablistClass, getTabClass, handleKeydown }">
+            <div role="tablist" aria-label="Attendance navigation tabs" class="flex flex-wrap items-center gap-1.5" :class="tablistClass" @keydown="handleKeydown">
                 <button
                     type="button"
                     role="tab"
                     id="attendance-tab-dashboard"
                     :aria-selected="activeSubTab === 'dashboard' ? 'true' : 'false'"
                     aria-controls="attendance-panel-dashboard"
+                    :tabindex="activeSubTab === 'dashboard' ? 0 : -1"
                     @click="activeSubTab = 'dashboard'"
-                    :class="activeSubTab === 'dashboard' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'"
-                    class="px-4 py-2 rounded-lg transition-all text-xs cursor-pointer flex items-center gap-1.5 font-medium"
+                    :class="getTabClass(activeSubTab === 'dashboard')"
                 >
-                    <span>📈</span> Overview Dashboard
+                    <span aria-hidden="true">📈</span> Overview Dashboard
                 </button>
                 <button
                     type="button"
@@ -29,14 +29,14 @@
                     id="attendance-tab-roster"
                     :aria-selected="activeSubTab === 'roster' ? 'true' : 'false'"
                     aria-controls="attendance-panel-roster"
+                    :tabindex="activeSubTab === 'roster' ? 0 : -1"
                     @click="activeSubTab = 'roster'"
-                    :class="activeSubTab === 'roster' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'"
-                    class="px-4 py-2 rounded-lg transition-all text-xs cursor-pointer flex items-center gap-1.5 font-medium"
+                    :class="getTabClass(activeSubTab === 'roster')"
                 >
-                    <span>📋</span> Daily Roster &amp; Records
+                    <span aria-hidden="true">📋</span> Daily Roster &amp; Records
                 </button>
             </div>
-        </div>
+        </ModuleTabs>
 
         <!-- Sub Tabs Content -->
         <div
@@ -45,6 +45,7 @@
             role="tabpanel"
             aria-labelledby="attendance-tab-dashboard"
             tabindex="0"
+            class="focus:outline-none"
         >
             <AttendanceDashboard />
         </div>
@@ -54,6 +55,7 @@
             role="tabpanel"
             aria-labelledby="attendance-tab-roster"
             tabindex="0"
+            class="focus:outline-none"
         >
             <DailyAttendanceRoster />
         </div>
@@ -62,6 +64,7 @@
 
 <script setup>
 import { ref } from 'vue';
+import ModuleTabs from '../common/ModuleTabs.vue';
 import AttendanceDashboard from './AttendanceDashboard.vue';
 import DailyAttendanceRoster from './DailyAttendanceRoster.vue';
 

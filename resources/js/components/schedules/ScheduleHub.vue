@@ -1,18 +1,18 @@
 <template>
-  <div class="space-y-6">
-    <!-- Hub Header & Segmented Pill Navigation -->
-    <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-          <span>🕐</span> Work Schedules &amp; Rosters
-        </h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Configure shift policies, assign working hours to employees &amp; departments, and manage holiday calendars.
-        </p>
-      </div>
+  <div class="space-y-5">
+    <!-- Hub Header -->
+    <div class="bg-white dark:bg-slate-900 px-5 py-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+        <span aria-hidden="true">🕐</span> Work Schedules &amp; Rosters
+      </h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+        Configure shift policies, assign working hours to employees &amp; departments, and manage holiday calendars.
+      </p>
+    </div>
 
-      <!-- Segmented Pill Tabs -->
-      <div role="tablist" aria-label="Schedule navigation tabs" class="flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 gap-1">
+    <!-- Unified Full-Width Module Tab Bar (single row at desktop) -->
+    <ModuleTabs v-slot="{ tablistClass, getTabClass, handleKeydown }">
+      <div role="tablist" aria-label="Schedule navigation tabs" class="flex flex-wrap items-center gap-1.5" :class="tablistClass" @keydown="handleKeydown">
         <button
           v-for="tab in tabs"
           :key="tab.id"
@@ -21,15 +21,15 @@
           :id="'schedule-tab-' + tab.id"
           :aria-selected="activeTab === tab.id ? 'true' : 'false'"
           :aria-controls="'schedule-panel-' + tab.id"
+          :tabindex="activeTab === tab.id ? 0 : -1"
           @click="activeTab = tab.id"
-          class="px-4 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-2"
-          :class="activeTab === tab.id ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'"
+          :class="getTabClass(activeTab === tab.id)"
         >
-          <span>{{ tab.icon }}</span>
+          <span aria-hidden="true">{{ tab.icon }}</span>
           <span>{{ tab.label }}</span>
         </button>
       </div>
-    </div>
+    </ModuleTabs>
 
     <!-- Active Sub-View -->
     <div>
@@ -39,6 +39,7 @@
         role="tabpanel"
         aria-labelledby="schedule-tab-shifts"
         tabindex="0"
+        class="focus:outline-none"
       >
         <ShiftManager />
       </div>
@@ -48,6 +49,7 @@
         role="tabpanel"
         aria-labelledby="schedule-tab-assignments"
         tabindex="0"
+        class="focus:outline-none"
       >
         <ShiftAssignment />
       </div>
@@ -57,6 +59,7 @@
         role="tabpanel"
         aria-labelledby="schedule-tab-holidays"
         tabindex="0"
+        class="focus:outline-none"
       >
         <HolidayCalendar />
       </div>
@@ -66,6 +69,7 @@
 
 <script setup>
 import { ref } from 'vue';
+import ModuleTabs from '../common/ModuleTabs.vue';
 import ShiftManager from './ShiftManager.vue';
 import ShiftAssignment from './ShiftAssignment.vue';
 import HolidayCalendar from './HolidayCalendar.vue';

@@ -1,14 +1,16 @@
 <template>
-  <div class="space-y-6">
-    <!-- Hub Top Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-xl shadow-xs">
+  <div class="space-y-5">
+    <!-- Compact Hub Top Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-5 py-4 rounded-2xl shadow-xs">
       <div>
-        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">System Administration &amp; Settings</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400">Manage organization hierarchy, biometric parameters, security policies, and audit logs</p>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">System Administration &amp; Settings</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage organization hierarchy, biometric parameters, security policies, and audit logs</p>
       </div>
+    </div>
 
-      <!-- Settings Sub-Navigation Pill Bar -->
-      <div role="tablist" aria-label="Settings navigation tabs" class="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+    <!-- Full-Width Unified Module Tab Bar -->
+    <ModuleTabs v-slot="{ tablistClass, getTabClass, handleKeydown }">
+      <div role="tablist" aria-label="Settings navigation tabs" class="flex flex-wrap items-center gap-1.5" :class="tablistClass" @keydown="handleKeydown">
         <button
           v-for="tab in tabs"
           :key="tab.id"
@@ -17,15 +19,15 @@
           :id="'settings-tab-' + tab.id"
           :aria-selected="activeTab === tab.id ? 'true' : 'false'"
           :aria-controls="'settings-panel-' + tab.id"
+          :tabindex="activeTab === tab.id ? 0 : -1"
           @click="activeTab = tab.id"
-          class="px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
-          :class="activeTab === tab.id ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'"
+          :class="getTabClass(activeTab === tab.id)"
         >
-          <span>{{ tab.icon }}</span>
+          <span aria-hidden="true">{{ tab.icon }}</span>
           <span>{{ tab.label }}</span>
         </button>
       </div>
-    </div>
+    </ModuleTabs>
 
     <!-- Active Sub-View Component -->
     <div>
@@ -99,6 +101,7 @@
 <script setup>
 import { ref, computed, watch, defineAsyncComponent } from 'vue';
 import { useAuthStore } from '../../stores/authStore';
+import ModuleTabs from '../common/ModuleTabs.vue';
 
 const DepartmentManager = defineAsyncComponent(() => import('./DepartmentManager.vue'));
 const AccessGroupManager = defineAsyncComponent(() => import('./AccessGroupManager.vue'));

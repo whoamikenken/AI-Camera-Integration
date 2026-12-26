@@ -20,8 +20,21 @@
                 </div>
             </div>
         </div>
-        <div v-else-if="leaveStore.leaveBalances.length === 0" class="py-6 text-center text-slate-500 dark:text-slate-400 text-sm">
-            No leave balance quotas assigned yet.
+        <div v-else-if="leaveStore.leaveBalances.length === 0" class="py-8 px-4 text-center flex flex-col items-center justify-center space-y-3">
+            <div class="space-y-1 max-w-sm">
+                <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">No leave balance quotas assigned yet.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                    Define leave policies and allocate annual quotas so employees can view entitlements and submit requests.
+                </p>
+            </div>
+            <button
+                type="button"
+                @click="emit('manage-allocations')"
+                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+                <SlidersHorizontal class="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Configure Leave Allocations</span>
+            </button>
         </div>
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             <div v-for="bal in leaveStore.leaveBalances" :key="bal.id" class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 p-4 rounded-xl space-y-2.5">
@@ -45,8 +58,10 @@
 
 <script setup>
 import { onMounted } from 'vue';
+import { SlidersHorizontal } from 'lucide-vue-next';
 import { useLeaveStore } from '../../stores/leaveStore';
 
+const emit = defineEmits(['manage-allocations']);
 const leaveStore = useLeaveStore();
 
 onMounted(() => {

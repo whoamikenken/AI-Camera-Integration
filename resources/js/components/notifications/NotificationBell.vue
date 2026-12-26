@@ -6,7 +6,7 @@
             :aria-expanded="showDropdown"
             :aria-label="notificationStore.unreadCount > 0 ? `${notificationStore.unreadCount} unread notifications` : 'Notifications'"
             @keydown.escape="showDropdown = false"
-            class="relative p-2 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="relative inline-flex items-center justify-center min-h-[36px] min-w-[36px] p-2 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             title="Notifications"
         >
             <span class="text-lg" aria-hidden="true">🔔</span>
@@ -130,7 +130,7 @@ const filteredNotifications = computed(() => {
 
 const toggleDropdown = () => {
     showDropdown.value = !showDropdown.value;
-    if (showDropdown.value && notificationStore.notifications.length === 0) {
+    if (showDropdown.value && notificationStore.notifications.length === 0 && !notificationStore.loading) {
         notificationStore.fetchNotifications();
     }
 };
@@ -206,7 +206,6 @@ const formatTimestamp = (ts) => {
 };
 
 onMounted(() => {
-    notificationStore.fetchNotifications();
     document.addEventListener('click', handleOutsideClick);
 });
 

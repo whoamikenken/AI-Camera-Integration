@@ -16,7 +16,7 @@
             type="button"
             @click="store.setCalendarView('month')"
             class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer"
-            :class="store.calendarViewMode === 'month' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+            :class="store.calendarViewMode === 'month' ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white border border-slate-200/80 dark:border-indigo-500 shadow-xs' : 'border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
           >
             🗓️ Month
           </button>
@@ -24,7 +24,7 @@
             type="button"
             @click="store.setCalendarView('list')"
             class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer"
-            :class="store.calendarViewMode === 'list' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
+            :class="store.calendarViewMode === 'list' ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white border border-slate-200/80 dark:border-indigo-500 shadow-xs' : 'border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
           >
             📋 List
           </button>
@@ -45,7 +45,7 @@
           @click="openCreateModal"
           class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
         >
-          <span>➕</span> Add Holiday
+          <Plus class="w-4 h-4 shrink-0" aria-hidden="true" /> Add Holiday
         </button>
       </div>
     </div>
@@ -182,7 +182,7 @@
                     :aria-label="`Add new holiday for ${store.calendarYear}`"
                     class="mt-2 px-3.5 py-1.5 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <span aria-hidden="true">➕</span>
+                    <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Add Holiday</span>
                   </button>
                 </div>
@@ -400,6 +400,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import { useScheduleStore } from '../../stores/scheduleStore';
 import { useAuthStore } from '../../stores/authStore';
 import notify from '../../utils/notify';

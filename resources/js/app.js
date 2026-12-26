@@ -1,10 +1,10 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
-import App from './App.vue';
+import App, { APP_VERSION } from './App.vue';
 import { useThemeStore } from './stores/themeStore';
 import '../css/app.css';
 
-console.info('Intelligent AI Camera Hub v1.0.2');
+console.info(`Intelligent AI Camera Hub ${APP_VERSION}`);
 
 const app = createApp(App);
 const pinia = createPinia();

@@ -167,6 +167,25 @@
                     </tbody>
                 </table>
             </div>
+            <div v-else-if="payrollStore.summaryError" role="alert" class="p-8 text-center">
+                <div class="inline-flex flex-col items-center gap-3 max-w-md mx-auto p-5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center" aria-hidden="true">
+                        <AlertTriangle class="w-5 h-5" />
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Unable to Load Attendance Summary</h3>
+                        <p class="text-xs text-slate-600 dark:text-slate-300">{{ payrollStore.summaryError }}</p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="$emit('reload')"
+                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                        <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Retry</span>
+                    </button>
+                </div>
+            </div>
             <div v-else-if="filteredRows.length === 0" class="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
                 No payroll records found for the selected period.
             </div>
@@ -223,6 +242,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { AlertTriangle, RefreshCw } from 'lucide-vue-next';
 import { useReportStore } from '../../stores/reportStore';
 import { usePayrollStore } from '../../stores/payrollStore';
 

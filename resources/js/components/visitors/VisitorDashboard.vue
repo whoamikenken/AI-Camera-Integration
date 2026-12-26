@@ -27,17 +27,46 @@
             </button>
         </div>
 
-        <!-- KPI Metrics Grid -->
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <!-- Module Header Bar with Primary Desk CTAs -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 rounded-2xl shadow-xs">
+            <div class="min-w-0">
+                <h2 class="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">Front Desk &amp; Express Check-In</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Check in walk-in guests, pre-register expected arrivals, and monitor temporary biometric camera access.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                    type="button"
+                    @click="openPreRegisterModal"
+                    class="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap"
+                    title="Pre-register expected visitor"
+                >
+                    <CalendarPlus class="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Pre-Register</span>
+                </button>
+                <button
+                    type="button"
+                    @click="showWizard = true"
+                    class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap"
+                >
+                    <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Check In Visitor</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- KPI Metrics Grid (4 Even Cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider">Expected Today</div>
                 <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 font-mono">{{ visitorStore.stats.expected_today }}</div>
-                <div class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Pre-registered</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Pre-registered</div>
             </div>
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                 <div class="text-[11px] text-emerald-700 dark:text-emerald-400 uppercase font-bold tracking-wider">Currently On-Site</div>
                 <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">{{ visitorStore.stats.checked_in }}</div>
-                <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">Active Camera Whitelist</div>
+                <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-1">Active Camera Whitelist</div>
             </div>
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                 <div class="text-[11px] text-rose-700 dark:text-rose-400 uppercase font-bold tracking-wider">Overstay Alert</div>
@@ -47,18 +76,7 @@
             <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                 <div class="text-[11px] text-sky-700 dark:text-sky-400 uppercase font-bold tracking-wider">Checked Out</div>
                 <div class="text-2xl font-bold text-sky-600 dark:text-sky-400 mt-1 font-mono">{{ visitorStore.stats.checked_out }}</div>
-                <div class="text-[10px] text-sky-600 dark:text-sky-400 font-medium mt-1">Access Revoked</div>
-            </div>
-            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs flex flex-col justify-between gap-1.5">
-                <div class="text-[11px] text-indigo-700 dark:text-indigo-400 uppercase font-bold tracking-wider">Express Desk</div>
-                <div class="flex gap-1.5 mt-1">
-                    <button @click="showWizard = true" class="flex-1 py-2 px-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1 shadow-xs cursor-pointer">
-                        <span>🪪</span> Check-In
-                    </button>
-                    <button @click="openPreRegisterModal" class="py-2 px-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer" title="Pre-register expected visitor">
-                        <span>📅</span> Pre-Reg
-                    </button>
-                </div>
+                <div class="text-[10px] text-sky-700 dark:text-sky-400 font-medium mt-1">Access Revoked</div>
             </div>
         </div>
 
@@ -687,6 +705,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
+import { Plus, CalendarPlus } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import { useVisitorStore } from '../../stores/visitorStore';
 import VisitorCheckInWizard from './VisitorCheckInWizard.vue';

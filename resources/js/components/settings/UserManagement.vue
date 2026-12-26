@@ -39,9 +39,10 @@
                     v-if="canManageUsers"
                     type="button"
                     @click="openModal(null)"
-                    class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+                    class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
                 >
-                    ➕ Add User
+                    <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Add User</span>
                 </button>
             </div>
         </div>
@@ -306,6 +307,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import notify from '../../utils/notify';

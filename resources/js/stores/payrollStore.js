@@ -3,6 +3,28 @@ import apiClient from '../api/client.js';
 import notify from '../utils/notify.js';
 import echo from '../echo.js';
 
+const DEFAULT_SAFE_ERROR = 'This section is temporarily unavailable. Please try again shortly.';
+const SENSITIVE_ERROR_PATTERN = /SQLSTATE|Undefined table|relation\s+"|Connection:\s*\w+|Host:\s*\S+|Port:\s*\d+|Database:\s*\S+|SQL:\s*(?:select|insert|update|delete|with)\b|PDOException|QueryException|Stack trace|#0\s+\//i;
+
+export function sanitizeApiError(err, fallback = DEFAULT_SAFE_ERROR) {
+    const status = err?.response?.status;
+    const rawMessage = err?.response?.data?.message;
+
+    if (typeof status === 'number' && status >= 500) {
+        return fallback;
+    }
+
+    if (typeof rawMessage !== 'string' || !rawMessage.trim()) {
+        return fallback;
+    }
+
+    if (SENSITIVE_ERROR_PATTERN.test(rawMessage)) {
+        return fallback;
+    }
+
+    return rawMessage.trim();
+}
+
 export const usePayrollStore = defineStore('payroll', {
     state: () => ({
         loadingPolicies: false,
@@ -15,6 +37,15 @@ export const usePayrollStore = defineStore('payroll', {
         loadingPayslips: false,
         loadingOvertime: false,
         saving: false,
+
+        policiesError: null,
+        summaryError: null,
+        runsError: null,
+        runItemsError: null,
+        compensationError: null,
+        payComponentsError: null,
+        payslipsError: null,
+        overtimeError: null,
 
         defaultPolicy: null,
         policies: [],
@@ -118,6 +149,7 @@ export const usePayrollStore = defineStore('payroll', {
 
         async fetchPolicies() {
             this.loadingPolicies = true;
+            this.policiesError = null;
             try {
                 const res = await apiClient.get('/payroll/policies');
                 const payload = res.data?.data || {};
@@ -126,7 +158,10 @@ export const usePayrollStore = defineStore('payroll', {
                 this.groups = payload.groups || [];
                 return payload;
             } catch (err) {
-                notify.error('Payroll Policy Error', err.response?.data?.message || 'Failed to load payroll policies.');
+                this.policiesError = sanitizeApiError(
+                    err,
+                    'Payroll policies are temporarily unavailable. Please try again shortly.'
+                );
                 return null;
             } finally {
                 this.loadingPolicies = false;
@@ -151,7 +186,7 @@ export const usePayrollStore = defineStore('payroll', {
                 return { ok: true, data: updated };
             } catch (err) {
                 const errors = err.response?.data?.errors || {};
-                const message = err.response?.data?.message || 'Failed to save payroll policy.';
+                const message = sanitizeApiError(err, 'Failed to save payroll policy. Please try again shortly.');
                 notify.error('Validation Error', message);
                 return { ok: false, message, errors };
             } finally {
@@ -167,7 +202,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchPolicies();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Group Creation Failed', err.response?.data?.message || 'Could not create payroll group.');
+                notify.error('Group Creation Failed', sanitizeApiError(err, 'Could not create payroll group. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -182,7 +217,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchPolicies();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Group Update Failed', err.response?.data?.message || 'Could not update payroll group.');
+                notify.error('Group Update Failed', sanitizeApiError(err, 'Could not update payroll group. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -195,7 +230,7 @@ export const usePayrollStore = defineStore('payroll', {
                 notify.toast('Payroll group deleted.', 'info');
                 await this.fetchPolicies();
             } catch (err) {
-                notify.error('Delete Failed', err.response?.data?.message || 'Could not delete payroll group.');
+                notify.error('Delete Failed', sanitizeApiError(err, 'Could not delete payroll group. Please try again shortly.'));
                 throw err;
             }
         },
@@ -218,7 +253,7 @@ export const usePayrollStore = defineStore('payroll', {
                 return this.previewPeriods;
             } catch (err) {
                 this.previewPeriods = [];
-                this.previewError = err.response?.data?.message || 'Invalid cut-off configuration.';
+                this.previewError = sanitizeApiError(err, 'Unable to preview cut-off schedule right now.');
                 return [];
             } finally {
                 this.loadingPreview = false;
@@ -227,12 +262,16 @@ export const usePayrollStore = defineStore('payroll', {
 
         async fetchAttendanceSummary(params = {}) {
             this.loadingSummary = true;
+            this.summaryError = null;
             try {
                 const res = await apiClient.get('/payroll/attendance-summary', { params });
                 this.attendanceSummary = res.data;
                 return res.data;
             } catch (err) {
-                notify.error('Attendance Summary Error', err.response?.data?.message || 'Failed to load payroll attendance summary.');
+                this.summaryError = sanitizeApiError(
+                    err,
+                    'Attendance summary is temporarily unavailable. Please try again shortly.'
+                );
                 return null;
             } finally {
                 this.loadingSummary = false;
@@ -242,6 +281,7 @@ export const usePayrollStore = defineStore('payroll', {
         // Payroll Runs
         async fetchRuns(params = {}) {
             this.loadingRuns = true;
+            this.runsError = null;
             try {
                 const res = await apiClient.get('/payroll/runs', { params });
                 this.runs = res.data?.data || res.data || [];
@@ -250,7 +290,10 @@ export const usePayrollStore = defineStore('payroll', {
                 }
                 return this.runs;
             } catch (err) {
-                notify.error('Payroll Runs Error', err.response?.data?.message || 'Failed to load payroll runs.');
+                this.runsError = sanitizeApiError(
+                    err,
+                    'Payroll runs are temporarily unavailable. Please try again shortly.'
+                );
                 return [];
             } finally {
                 this.loadingRuns = false;
@@ -272,7 +315,7 @@ export const usePayrollStore = defineStore('payroll', {
                 }
                 return run;
             } catch (err) {
-                notify.error('Run Creation Failed', err.response?.data?.message || 'Could not create payroll run.');
+                notify.error('Run Creation Failed', sanitizeApiError(err, 'Could not create payroll run. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -280,6 +323,7 @@ export const usePayrollStore = defineStore('payroll', {
         },
 
         async fetchRun(id) {
+            this.runsError = null;
             try {
                 const res = await apiClient.get(`/payroll/runs/${id}`);
                 const run = res.data?.data;
@@ -290,19 +334,26 @@ export const usePayrollStore = defineStore('payroll', {
                 }
                 return run;
             } catch (err) {
-                notify.error('Payroll Run Error', err.response?.data?.message || 'Failed to load run details.');
+                this.runsError = sanitizeApiError(
+                    err,
+                    'Payroll run details are temporarily unavailable. Please try again shortly.'
+                );
                 return null;
             }
         },
 
         async fetchRunItems(id, params = {}) {
             this.loadingRunItems = true;
+            this.runItemsError = null;
             try {
                 const res = await apiClient.get(`/payroll/runs/${id}/items`, { params });
                 this.runItems = res.data?.data || res.data || [];
                 return this.runItems;
             } catch (err) {
-                notify.error('Ledger Error', err.response?.data?.message || 'Failed to load payroll items.');
+                this.runItemsError = sanitizeApiError(
+                    err,
+                    'Payroll ledger items are temporarily unavailable. Please try again shortly.'
+                );
                 return [];
             } finally {
                 this.loadingRunItems = false;
@@ -330,7 +381,7 @@ export const usePayrollStore = defineStore('payroll', {
                 }
                 return updated;
             } catch (err) {
-                notify.error('Compute Failed', err.response?.data?.message || 'Could not compute payroll run.');
+                notify.error('Compute Failed', sanitizeApiError(err, 'Could not compute payroll run. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -377,7 +428,7 @@ export const usePayrollStore = defineStore('payroll', {
                 }
                 return updated;
             } catch (err) {
-                notify.error('Action Failed', err.response?.data?.message || `Failed to ${action} payroll run.`);
+                notify.error('Action Failed', sanitizeApiError(err, `Failed to ${action} payroll run. Please try again shortly.`));
                 throw err;
             } finally {
                 this.saving = false;
@@ -405,19 +456,23 @@ export const usePayrollStore = defineStore('payroll', {
                 URL.revokeObjectURL(url);
                 notify.toast(`Ledger exported as ${format.toUpperCase()}.`, 'success');
             } catch (err) {
-                notify.error('Export Failed', err.response?.data?.message || 'Failed to export payroll ledger.');
+                notify.error('Export Failed', sanitizeApiError(err, 'Failed to export payroll ledger. Please try again shortly.'));
             }
         },
 
         // Compensation & Pay Components
         async fetchCompensationProfiles(params = {}) {
             this.loadingCompensation = true;
+            this.compensationError = null;
             try {
                 const res = await apiClient.get('/payroll/compensation-profiles', { params });
                 this.compensationProfiles = res.data?.data || res.data || [];
                 return this.compensationProfiles;
             } catch (err) {
-                notify.error('Compensation Error', err.response?.data?.message || 'Failed to load compensation profiles.');
+                this.compensationError = sanitizeApiError(
+                    err,
+                    'Compensation profiles are temporarily unavailable. Please try again shortly.'
+                );
                 return [];
             } finally {
                 this.loadingCompensation = false;
@@ -432,7 +487,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchCompensationProfiles();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Save Failed', err.response?.data?.message || 'Could not save compensation profile.');
+                notify.error('Save Failed', sanitizeApiError(err, 'Could not save compensation profile. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -440,12 +495,16 @@ export const usePayrollStore = defineStore('payroll', {
         },
 
         async fetchPayComponents() {
+            this.payComponentsError = null;
             try {
                 const res = await apiClient.get('/payroll/pay-components');
                 this.payComponents = res.data?.data || res.data || [];
                 return this.payComponents;
             } catch (err) {
-                notify.error('Pay Components Error', err.response?.data?.message || 'Failed to load pay components.');
+                this.payComponentsError = sanitizeApiError(
+                    err,
+                    'Pay components are temporarily unavailable. Please try again shortly.'
+                );
                 return [];
             }
         },
@@ -458,7 +517,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchPayComponents();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Create Failed', err.response?.data?.message || 'Could not create pay component.');
+                notify.error('Create Failed', sanitizeApiError(err, 'Could not create pay component. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -471,7 +530,7 @@ export const usePayrollStore = defineStore('payroll', {
                 notify.toast('Pay component deleted.', 'info');
                 await this.fetchPayComponents();
             } catch (err) {
-                notify.error('Delete Failed', err.response?.data?.message || 'Could not delete pay component.');
+                notify.error('Delete Failed', sanitizeApiError(err, 'Could not delete pay component. Please try again shortly.'));
                 throw err;
             }
         },
@@ -494,7 +553,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchEmployeePayComponents();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Assignment Failed', err.response?.data?.message || 'Could not assign component.');
+                notify.error('Assignment Failed', sanitizeApiError(err, 'Could not assign component. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -507,7 +566,7 @@ export const usePayrollStore = defineStore('payroll', {
                 notify.toast('Employee assignment removed.', 'info');
                 await this.fetchEmployeePayComponents();
             } catch (err) {
-                notify.error('Remove Failed', err.response?.data?.message || 'Could not remove assignment.');
+                notify.error('Remove Failed', sanitizeApiError(err, 'Could not remove assignment. Please try again shortly.'));
                 throw err;
             }
         },
@@ -531,7 +590,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchAdjustments();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Adjustment Failed', err.response?.data?.message || 'Could not create adjustment.');
+                notify.error('Adjustment Failed', sanitizeApiError(err, 'Could not create adjustment. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -544,7 +603,7 @@ export const usePayrollStore = defineStore('payroll', {
                 notify.toast('Adjustment voided.', 'info');
                 await this.fetchAdjustments();
             } catch (err) {
-                notify.error('Void Failed', err.response?.data?.message || 'Could not void adjustment.');
+                notify.error('Void Failed', sanitizeApiError(err, 'Could not void adjustment. Please try again shortly.'));
                 throw err;
             }
         },
@@ -552,12 +611,16 @@ export const usePayrollStore = defineStore('payroll', {
         // Payslips
         async fetchPayslips(params = {}) {
             this.loadingPayslips = true;
+            this.payslipsError = null;
             try {
                 const res = await apiClient.get('/payslips', { params });
                 this.payslips = res.data?.data || res.data || [];
                 return this.payslips;
             } catch (err) {
-                notify.error('Payslips Error', err.response?.data?.message || 'Failed to load payslips.');
+                this.payslipsError = sanitizeApiError(
+                    err,
+                    'Payslips are temporarily unavailable. Please try again shortly.'
+                );
                 return [];
             } finally {
                 this.loadingPayslips = false;
@@ -580,18 +643,23 @@ export const usePayrollStore = defineStore('payroll', {
                 URL.revokeObjectURL(url);
                 notify.toast('Payslip downloaded.', 'success');
             } catch (err) {
-                notify.error('Download Failed', err.response?.data?.message || 'Could not download payslip.');
+                notify.error('Download Failed', sanitizeApiError(err, 'Could not download payslip. Please try again shortly.'));
             }
         },
 
         // Overtime Requests
         async fetchOvertimeRequests(params = {}) {
             this.loadingOvertime = true;
+            this.overtimeError = null;
             try {
                 const res = await apiClient.get('/overtime-requests', { params });
                 this.overtimeRequests = res.data?.data || res.data || [];
                 return this.overtimeRequests;
             } catch (err) {
+                this.overtimeError = sanitizeApiError(
+                    err,
+                    'Overtime requests are temporarily unavailable. Please try again shortly.'
+                );
                 return [];
             } finally {
                 this.loadingOvertime = false;
@@ -606,7 +674,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchOvertimeRequests();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Overtime Failed', err.response?.data?.message || 'Could not submit overtime request.');
+                notify.error('Overtime Failed', sanitizeApiError(err, 'Could not submit overtime request. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -622,7 +690,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchOvertimeRequests();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Approval Failed', err.response?.data?.message || 'Could not approve overtime.');
+                notify.error('Approval Failed', sanitizeApiError(err, 'Could not approve overtime request. Please try again shortly.'));
                 throw err;
             }
         },
@@ -636,7 +704,7 @@ export const usePayrollStore = defineStore('payroll', {
                 await this.fetchOvertimeRequests();
                 return res.data?.data;
             } catch (err) {
-                notify.error('Rejection Failed', err.response?.data?.message || 'Could not reject overtime.');
+                notify.error('Rejection Failed', sanitizeApiError(err, 'Could not reject overtime request. Please try again shortly.'));
                 throw err;
             }
         },
