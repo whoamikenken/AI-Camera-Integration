@@ -125,13 +125,40 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                        <tr v-if="visitorStore.loading" class="text-center">
-                            <td colspan="7" class="py-10 text-slate-500 dark:text-slate-400 text-xs">Loading visitors...</td>
-                        </tr>
+                        <template v-if="visitorStore.loading">
+                            <tr v-for="i in 5" :key="`skel-visit-${i}`" class="animate-pulse motion-reduce:animate-none" aria-hidden="true">
+                                <td class="px-4 py-3">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+                                        <div class="space-y-1.5 flex-1">
+                                            <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-32"></div>
+                                            <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-40"></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-24 mb-1.5"></div>
+                                    <div class="h-4 bg-slate-100 dark:bg-slate-800 rounded-full w-16"></div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="h-3 bg-slate-200 dark:bg-slate-700 rounded w-20 mb-1.5"></div>
+                                    <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-24"></div>
+                                </td>
+                                <td class="px-4 py-3"><div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-full w-20"></div></td>
+                                <td class="px-4 py-3"><div class="h-5 bg-slate-200 dark:bg-slate-700 rounded-full w-16"></div></td>
+                                <td class="px-4 py-3">
+                                    <div class="h-3 bg-slate-200 dark:bg-slate-700 rounded w-24 mb-1.5"></div>
+                                    <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-16"></div>
+                                </td>
+                                <td class="px-4 py-3 text-right">
+                                    <div class="h-6 bg-slate-200 dark:bg-slate-700 rounded-lg w-32 ml-auto"></div>
+                                </td>
+                            </tr>
+                        </template>
                         <tr v-else-if="visitorStore.visits.length === 0" class="text-center">
                             <td colspan="7" class="py-10 text-slate-500 dark:text-slate-400 text-xs">No visits found.</td>
                         </tr>
-                        <tr v-for="visit in visitorStore.visits" :key="visit.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors">
+                        <tr v-else v-for="visit in visitorStore.visits" :key="visit.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors">
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
                                     <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
@@ -313,6 +340,8 @@
             v-if="showHistoryModal"
             role="dialog"
             aria-modal="true"
+            aria-labelledby="visitor-history-modal-title"
+            tabindex="-1"
             class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
             @click.self="showHistoryModal = false"
             @keydown.escape="showHistoryModal = false"
@@ -325,7 +354,7 @@
                             <span v-else class="text-xl text-slate-400 dark:text-slate-500">👤</span>
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">{{ historyData?.visitor?.name || 'Visitor History' }}</h3>
+                            <h3 id="visitor-history-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">{{ historyData?.visitor?.name || 'Visitor History' }}</h3>
                             <p class="text-xs text-slate-500 dark:text-slate-400">
                                 {{ historyData?.visitor?.company || 'Individual' }}
                                 <span v-if="historyData?.visitor?.phone"> · {{ historyData.visitor.phone }}</span>
@@ -336,7 +365,34 @@
                     <button @click="showHistoryModal = false" aria-label="Close visitor history" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold cursor-pointer rounded-lg px-1 focus:outline-none focus:ring-2 focus:ring-indigo-500">&times;</button>
                 </div>
 
-                <div v-if="loadingHistory" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">Loading visitor history &amp; camera movement logs...</div>
+                <div v-if="loadingHistory" class="space-y-5" aria-busy="true">
+                    <span class="sr-only" role="status" aria-live="polite">Loading visitor history and camera movement logs...</span>
+                    <div class="space-y-2" aria-hidden="true">
+                        <div class="h-3.5 w-32 bg-slate-200 dark:bg-slate-700 rounded animate-pulse motion-reduce:animate-none"></div>
+                        <div class="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+                            <div v-for="i in 3" :key="`skel-hist-visit-${i}`" class="grid grid-cols-6 gap-3 px-3 py-2.5 animate-pulse motion-reduce:animate-none">
+                                <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                                <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                                <div class="h-3.5 bg-slate-100 dark:bg-slate-800 rounded"></div>
+                                <div class="h-3.5 bg-slate-100 dark:bg-slate-800 rounded"></div>
+                                <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></div>
+                                <div class="h-3.5 bg-slate-100 dark:bg-slate-800 rounded"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="space-y-2" aria-hidden="true">
+                        <div class="h-3.5 w-48 bg-slate-200 dark:bg-slate-700 rounded animate-pulse motion-reduce:animate-none"></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div v-for="i in 2" :key="`skel-hist-scan-${i}`" class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 animate-pulse motion-reduce:animate-none">
+                                <div class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-700 shrink-0"></div>
+                                <div class="flex-1 space-y-1.5">
+                                    <div class="h-3.5 bg-slate-200 dark:bg-slate-700 rounded w-28"></div>
+                                    <div class="h-2.5 bg-slate-100 dark:bg-slate-800 rounded w-36"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 <template v-else-if="historyData">
                     <!-- Past Visits -->
@@ -348,12 +404,12 @@
                             <table class="w-full text-xs text-left text-slate-700 dark:text-slate-300">
                                 <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
                                     <tr>
-                                        <th class="px-3 py-2">Visit #</th>
-                                        <th class="px-3 py-2">Host / Purpose</th>
-                                        <th class="px-3 py-2">Check-In</th>
-                                        <th class="px-3 py-2">Check-Out</th>
-                                        <th class="px-3 py-2">Status</th>
-                                        <th class="px-3 py-2">Sync</th>
+                                        <th scope="col" class="px-3 py-2">Visit #</th>
+                                        <th scope="col" class="px-3 py-2">Host / Purpose</th>
+                                        <th scope="col" class="px-3 py-2">Check-In</th>
+                                        <th scope="col" class="px-3 py-2">Check-Out</th>
+                                        <th scope="col" class="px-3 py-2">Status</th>
+                                        <th scope="col" class="px-3 py-2">Sync</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -417,10 +473,19 @@
         </div>
 
         <!-- Cancellation Modal -->
-        <div v-if="showCancelModal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4" @keydown.escape="showCancelModal = false">
+        <div
+            v-if="showCancelModal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-visit-modal-title"
+            tabindex="-1"
+            class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+            @click.self="showCancelModal = false"
+            @keydown.escape="showCancelModal = false"
+        >
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 max-w-md w-full p-6 shadow-2xl space-y-4">
                 <div class="flex items-center justify-between">
-                    <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">Cancel Visit</h3>
+                    <h3 id="cancel-visit-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">Cancel Visit</h3>
                     <button @click="showCancelModal = false" aria-label="Close cancel visit modal" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg leading-none cursor-pointer">&times;</button>
                 </div>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -462,11 +527,11 @@
                 </div>
 
                 <form @submit.prevent="submitPreRegister" class="space-y-4">
-                    <div class="flex gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                        <button type="button" @click="preRegForm.mode = 'existing'" class="flex-1 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors" :class="preRegForm.mode === 'existing' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'">
+                    <div role="group" aria-label="Visitor registration mode" class="flex gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                        <button type="button" :aria-pressed="preRegForm.mode === 'existing' ? 'true' : 'false'" @click="preRegForm.mode = 'existing'" class="flex-1 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors" :class="preRegForm.mode === 'existing' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'">
                             Returning Visitor
                         </button>
-                        <button type="button" @click="preRegForm.mode = 'new'" class="flex-1 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors" :class="preRegForm.mode === 'new' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'">
+                        <button type="button" :aria-pressed="preRegForm.mode === 'new' ? 'true' : 'false'" @click="preRegForm.mode = 'new'" class="flex-1 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors" :class="preRegForm.mode === 'new' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'">
                             New Visitor
                         </button>
                     </div>
@@ -568,7 +633,7 @@
                 </p>
 
                 <form @submit.prevent="submitDirectCheckIn" class="space-y-3">
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label for="checkin-badge" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Badge Number</label>
                             <input id="checkin-badge" v-model="directCheckInForm.badge_number" type="text" placeholder="e.g. V-105" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono" />
@@ -596,7 +661,7 @@
                             :aria-checked="directCheckInForm.nda_signed ? 'true' : 'false'"
                             aria-label="NDA signed"
                             @click="directCheckInForm.nda_signed = !directCheckInForm.nda_signed"
-                            class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer"
+                            class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-800"
                             :class="directCheckInForm.nda_signed ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'"
                         >
                             <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform" :class="directCheckInForm.nda_signed ? 'translate-x-4.5' : 'translate-x-1'" />

@@ -142,6 +142,7 @@
                                 <button
                                     v-if="canManageUsers"
                                     type="button"
+                                    :aria-label="`Edit user ${u.name}`"
                                     @click="openModal(u)"
                                     class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-700 rounded shadow-xs cursor-pointer"
                                 >
@@ -150,6 +151,7 @@
                                 <button
                                     v-if="canManageUsers"
                                     type="button"
+                                    :aria-label="`Delete user ${u.name}`"
                                     :disabled="u.id === authStore.user?.id"
                                     @click="deleteUser(u)"
                                     class="px-2.5 py-1 text-[11px] bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-40 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-500/30 rounded shadow-xs cursor-pointer disabled:cursor-not-allowed"
@@ -260,7 +262,7 @@
                     <!-- Roles Multi-Select -->
                     <fieldset class="border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2">
                         <legend class="text-xs font-semibold text-slate-700 dark:text-slate-300 px-1">Assigned Roles</legend>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <label
                                 v-for="role in assignableRoles"
                                 :key="role.id"

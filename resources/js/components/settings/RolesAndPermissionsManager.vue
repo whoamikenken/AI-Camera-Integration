@@ -60,6 +60,7 @@
                             <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                                 <button
                                     type="button"
+                                    :aria-label="`Edit permissions for ${role.name}`"
                                     @click="openModal(role)"
                                     class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-700 rounded shadow-xs cursor-pointer"
                                 >
@@ -68,6 +69,7 @@
                                 <button
                                     v-if="!role.is_system"
                                     type="button"
+                                    :aria-label="`Delete role ${role.name}`"
                                     @click="deleteRole(role)"
                                     class="px-2.5 py-1 text-[11px] bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-500/30 rounded shadow-xs cursor-pointer"
                                 >
@@ -135,12 +137,16 @@
                                 :key="groupName"
                                 class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2"
                             >
-                                <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-1.5">
-                                    <legend class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                                        {{ groupName || 'General' }}
-                                    </legend>
+                                <legend class="px-1.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                    {{ groupName || 'General' }}
+                                </legend>
+                                <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-1.5 -mt-1">
+                                    <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                        {{ perms.filter(p => roleForm.permissions.includes(p.id)).length }} / {{ perms.length }} selected
+                                    </span>
                                     <button
                                         type="button"
+                                        :aria-label="`${isGroupAllSelected(perms) ? 'Clear' : 'Select all'} ${groupName || 'General'} permissions`"
                                         @click="toggleGroup(perms)"
                                         class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                                     >

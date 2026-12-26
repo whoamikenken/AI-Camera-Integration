@@ -97,15 +97,16 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, defineAsyncComponent } from 'vue';
 import { useAuthStore } from '../../stores/authStore';
-import DepartmentManager from './DepartmentManager.vue';
-import AccessGroupManager from './AccessGroupManager.vue';
-import UserManagement from './UserManagement.vue';
-import RolesAndPermissionsManager from './RolesAndPermissionsManager.vue';
-import SystemSettings from './SystemSettings.vue';
-import NotificationChannelsManager from './NotificationChannelsManager.vue';
-import AuditLogViewer from './AuditLogViewer.vue';
+
+const DepartmentManager = defineAsyncComponent(() => import('./DepartmentManager.vue'));
+const AccessGroupManager = defineAsyncComponent(() => import('./AccessGroupManager.vue'));
+const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'));
+const RolesAndPermissionsManager = defineAsyncComponent(() => import('./RolesAndPermissionsManager.vue'));
+const SystemSettings = defineAsyncComponent(() => import('./SystemSettings.vue'));
+const NotificationChannelsManager = defineAsyncComponent(() => import('./NotificationChannelsManager.vue'));
+const AuditLogViewer = defineAsyncComponent(() => import('./AuditLogViewer.vue'));
 
 const authStore = useAuthStore();
 const activeTab = ref('departments');
