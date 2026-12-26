@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\AssignShiftRequest;
 use App\Http\Requests\StoreEmployeeRequest;
 use App\Http\Requests\UpdateEmployeeRequest;
+use App\Jobs\BulkPersonnelSyncJob;
 use App\Models\Employee;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\Personnel;
@@ -15,7 +16,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EmployeeController extends Controller
@@ -372,52 +373,36 @@ class EmployeeController extends Controller
         $totalOvertimeHours = 0.0;
         $recentPunches = [];
 
-        // Progressive integration: query attendance_records if table exists (M3+)
-        if (Schema::hasTable('attendance_records')) {
-            $records = DB::table('attendance_records')
-                ->where('employee_id', $employee->id)
-                ->whereBetween('date', [$from->format('Y-m-d'), $to->format('Y-m-d')])
-                ->get();
+        $records = DB::table('attendance_records')
+            ->where('employee_id', $employee->id)
+            ->whereBetween('date', [$from->format('Y-m-d'), $to->format('Y-m-d')])
+            ->get();
 
-            foreach ($records as $record) {
-                if (in_array($record->status, ['present', 'late', 'early_out', 'late_and_early_out'])) {
-                    $presentDays++;
-                } elseif ($record->status === 'absent') {
-                    $absentDays++;
-                } elseif ($record->status === 'half_day') {
-                    $halfDays++;
-                } elseif ($record->status === 'on_leave') {
-                    $onLeaveDays++;
-                }
-
-                if (!empty($record->is_late)) {
-                    $lateDays++;
-                }
-
-                $totalWorkHours += (float) ($record->total_work_hours ?? 0);
-                $totalOvertimeHours += (float) ($record->overtime_hours ?? 0);
+        foreach ($records as $record) {
+            if (in_array($record->status, ['present', 'late', 'early_out', 'late_and_early_out'])) {
+                $presentDays++;
+            } elseif ($record->status === 'absent') {
+                $absentDays++;
+            } elseif ($record->status === 'half_day') {
+                $halfDays++;
+            } elseif ($record->status === 'on_leave') {
+                $onLeaveDays++;
             }
+
+            if (!empty($record->is_late)) {
+                $lateDays++;
+            }
+
+            $totalWorkHours += (float) ($record->total_work_hours ?? 0);
+            $totalOvertimeHours += (float) ($record->overtime_hours ?? 0);
         }
 
-        // Query raw punches or access logs if available
-        if (Schema::hasTable('attendance_punches')) {
-            $recentPunches = DB::table('attendance_punches')
-                ->where('employee_id', $employee->id)
-                ->whereBetween('punch_time', [$from, $to])
-                ->orderBy('punch_time', 'desc')
-                ->limit(10)
-                ->get();
-        } elseif ($employee->personnel_id && Schema::hasTable('access_logs')) {
-            $cId = $employee->personnel?->customize_id;
-            if ($cId) {
-                $recentPunches = DB::table('access_logs')
-                    ->where('customize_id', $cId)
-                    ->whereBetween('captured_at', [$from, $to])
-                    ->orderBy('captured_at', 'desc')
-                    ->limit(10)
-                    ->get();
-            }
-        }
+        $recentPunches = DB::table('attendance_punches')
+            ->where('employee_id', $employee->id)
+            ->whereBetween('punch_time', [$from, $to])
+            ->orderBy('punch_time', 'desc')
+            ->limit(10)
+            ->get();
 
         return response()->json([
             'employee_id' => $employee->id,
@@ -488,8 +473,14 @@ class EmployeeController extends Controller
     {
         $format = $request->query('format', 'csv');
 
-        $query = Employee::with(['department', 'designation', 'location', 'shift'])
-            ->orderBy('employee_code');
+        $query = Employee::with([
+            'department:id,name',
+            'designation:id,name',
+            'location:id,name',
+            'shift:id,name,shift_start,shift_end',
+        ])
+            ->orderBy('employee_code')
+            ->orderBy('id');
         $this->scopeQueryToTenant($query, $request);
 
         if ($format === 'json') {
@@ -501,16 +492,16 @@ class EmployeeController extends Controller
             $callback = function () use ($query) {
                 $handle = fopen('php://output', 'w');
                 fwrite($handle, '{"data":[');
-                
+
                 $first = true;
-                foreach ($query->cursor() as $emp) {
+                foreach ($query->lazy(250) as $emp) {
                     if (!$first) {
                         fwrite($handle, ',');
                     }
                     fwrite($handle, json_encode($emp));
                     $first = false;
                 }
-                
+
                 fwrite($handle, ']}');
                 fclose($handle);
             };
@@ -518,12 +509,27 @@ class EmployeeController extends Controller
             return response()->stream($callback, 200, $headers);
         }
 
+        $csvQuery = (clone $query)->select([
+            'id',
+            'employee_code',
+            'first_name',
+            'last_name',
+            'work_email',
+            'phone',
+            'department_id',
+            'designation_id',
+            'location_id',
+            'shift_id',
+            'employment_status',
+            'date_of_joining',
+        ]);
+
         $headers = [
             'Content-Type' => 'text/csv',
             'Content-Disposition' => 'attachment; filename="employees_export_' . date('Y-m-d') . '.csv"',
         ];
 
-        $callback = function () use ($query) {
+        $callback = function () use ($csvQuery) {
             $handle = fopen('php://output', 'w');
             fputcsv($handle, [
                 'Employee Code',
@@ -539,7 +545,7 @@ class EmployeeController extends Controller
                 'Date of Joining',
             ]);
 
-            foreach ($query->cursor() as $emp) {
+            foreach ($csvQuery->lazy(250) as $emp) {
                 fputcsv($handle, \App\Support\CsvSanitizer::sanitizeRow([
                     $emp->employee_code,
                     $emp->first_name,
@@ -580,10 +586,9 @@ class EmployeeController extends Controller
         $headerCount = count($header);
         $orgId = $this->resolveTenantOrganizationId($request);
 
-        $imported = 0;
+        $parsedRows = [];
         $errors = [];
 
-        DB::beginTransaction();
         try {
             $rowNum = 1;
             while (($row = fgetcsv($handle)) !== false) {
@@ -593,7 +598,9 @@ class EmployeeController extends Controller
                 }
 
                 if (count($row) !== $headerCount) {
-                    throw new \RuntimeException("Row {$rowNum}: Column count mismatch (expected {$headerCount}, got " . count($row) . ').');
+                    return response()->json([
+                        'message' => "Import failed: Row {$rowNum}: Column count mismatch (expected {$headerCount}, got " . count($row) . ').',
+                    ], 422);
                 }
 
                 $data = array_combine($header, $row);
@@ -608,68 +615,228 @@ class EmployeeController extends Controller
                     continue;
                 }
 
-                $fullName = trim("{$firstName} {$lastName}");
-                $existing = Employee::where('employee_code', $employeeCode)->first();
-
-                if ($existing) {
-                    if (! $this->canAccessTenantOrg($request, $existing->organization_id)) {
-                        DB::rollBack();
-
-                        return response()->json([
-                            'message' => "Unauthorized to update employee {$employeeCode} belonging to another organization.",
-                        ], 403);
-                    }
-
-                    if (! $existing->personnel_id) {
-                        $personnel = Personnel::create([
-                            'name' => $fullName,
-                            'person_type' => in_array($existing->employment_status, ['suspended', 'terminated', 'resigned']) ? 1 : 0,
-                            'tel_num' => $phone ?: $existing->phone,
-                            'notes' => "Employee: {$employeeCode}",
-                        ]);
-                        $existing->personnel_id = $personnel->id;
-                    } elseif ($existing->personnel) {
-                        $existing->personnel->update([
-                            'name' => $fullName,
-                            'tel_num' => $phone ?: $existing->personnel->tel_num,
-                        ]);
-                    }
-
-                    $existing->fill([
-                        'first_name' => $firstName,
-                        'last_name' => $lastName ?: null,
-                        'work_email' => $email ?: $existing->work_email,
-                        'phone' => $phone ?: $existing->phone,
-                    ]);
-                    $existing->save();
-                } else {
-                    $personnel = Personnel::create([
-                        'name' => $fullName,
-                        'person_type' => 0,
-                        'tel_num' => $phone ?: null,
-                        'notes' => "Employee: {$employeeCode}",
-                    ]);
-
-                    Employee::create([
-                        'organization_id' => $orgId,
-                        'personnel_id' => $personnel->id,
-                        'employee_code' => $employeeCode,
-                        'first_name' => $firstName,
-                        'last_name' => $lastName ?: null,
-                        'work_email' => $email ?: null,
-                        'phone' => $phone ?: null,
-                        'employment_status' => 'active',
-                    ]);
-                }
-
-                $imported++;
+                $parsedRows[] = [
+                    'row_num' => $rowNum,
+                    'employee_code' => $employeeCode,
+                    'first_name' => $firstName,
+                    'last_name' => $lastName,
+                    'full_name' => trim("{$firstName} {$lastName}"),
+                    'work_email' => $email,
+                    'phone' => $phone,
+                ];
             }
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            return response()->json(['message' => 'Import failed: ' . $e->getMessage()], 422);
         } finally {
             fclose($handle);
+        }
+
+        if (empty($parsedRows)) {
+            return response()->json([
+                'message' => 'Successfully imported 0 employees.',
+                'imported_count' => 0,
+                'errors' => $errors,
+            ]);
+        }
+
+        // Pre-fetch existing employees by employee_code in chunks (Perf Task 8.11)
+        $allCodes = array_values(array_unique(array_column($parsedRows, 'employee_code')));
+        $existingByCode = collect();
+        foreach (array_chunk($allCodes, 500) as $codeChunk) {
+            $found = Employee::with('personnel:id,customize_id,name,tel_num,person_type')
+                ->whereIn('employee_code', $codeChunk)
+                ->get();
+            foreach ($found as $emp) {
+                $existingByCode->put($emp->employee_code, $emp);
+            }
+        }
+
+        // Pre-flight tenant authorization check before committing any chunk
+        foreach ($parsedRows as $item) {
+            $existing = $existingByCode->get($item['employee_code']);
+            if ($existing && ! $this->canAccessTenantOrg($request, $existing->organization_id)) {
+                return response()->json([
+                    'message' => "Unauthorized to update employee {$item['employee_code']} belonging to another organization.",
+                ], 403);
+            }
+        }
+
+        // Pre-flight unique work_email collision check (both in-CSV and against DB) before committing any chunk
+        $emailToCodeInCsv = [];
+        foreach ($parsedRows as $item) {
+            if ($item['work_email'] === '') {
+                continue;
+            }
+            $emailKey = strtolower($item['work_email']);
+            if (isset($emailToCodeInCsv[$emailKey]) && $emailToCodeInCsv[$emailKey] !== $item['employee_code']) {
+                return response()->json([
+                    'message' => "Import failed: Duplicate work_email '{$item['work_email']}' in CSV at row {$item['row_num']}.",
+                ], 422);
+            }
+            $emailToCodeInCsv[$emailKey] = $item['employee_code'];
+        }
+
+        $nonEmptyEmails = array_values(array_unique(array_filter(array_column($parsedRows, 'work_email'), fn ($e) => $e !== '')));
+        foreach (array_chunk($nonEmptyEmails, 500) as $emailChunk) {
+            $existingEmails = Employee::withTrashed()
+                ->whereIn('work_email', $emailChunk)
+                ->get(['employee_code', 'work_email']);
+
+            foreach ($existingEmails as $existingEmailRow) {
+                $emailKey = strtolower((string) $existingEmailRow->work_email);
+                $targetCode = $emailToCodeInCsv[$emailKey] ?? null;
+                if ($targetCode !== null && $existingEmailRow->employee_code !== $targetCode) {
+                    return response()->json([
+                        'message' => "Import failed: Duplicate work_email '{$existingEmailRow->work_email}' already belongs to another employee.",
+                    ], 422);
+                }
+            }
+        }
+
+        $imported = 0;
+        $syncedPersonnelIds = [];
+
+        try {
+            // Process in bounded chunked DB transactions, suppressing per-row PersonnelObserver sync storms
+            foreach (array_chunk($parsedRows, 200) as $chunk) {
+                DB::transaction(function () use ($chunk, $orgId, &$existingByCode, &$imported, &$syncedPersonnelIds) {
+                    // Identify unique employee_codes in this chunk that require a newly provisioned Personnel row
+                    $needsPersonnelMeta = [];
+                    foreach ($chunk as $item) {
+                        $code = $item['employee_code'];
+                        if (isset($needsPersonnelMeta[$code])) {
+                            continue;
+                        }
+                        $existing = $existingByCode->get($code);
+                        if (! $existing) {
+                            $needsPersonnelMeta[$code] = [
+                                'name' => mb_substr($item['full_name'], 0, 64),
+                                'person_type' => 0,
+                                'tel_num' => $item['phone'] !== '' ? mb_substr($item['phone'], 0, 32) : null,
+                                'notes' => "Employee: {$code}",
+                            ];
+                        } elseif (! $existing->personnel_id) {
+                            $tel = $item['phone'] !== '' ? $item['phone'] : $existing->phone;
+                            $needsPersonnelMeta[$code] = [
+                                'name' => mb_substr($item['full_name'], 0, 64),
+                                'person_type' => in_array($existing->employment_status, ['suspended', 'terminated', 'resigned']) ? 1 : 0,
+                                'tel_num' => $tel ? mb_substr((string) $tel, 0, 32) : null,
+                                'notes' => "Employee: {$code}",
+                            ];
+                        }
+                    }
+
+                    $newPersonnelByCode = [];
+                    if (! empty($needsPersonnelMeta)) {
+                        $neededCount = count($needsPersonnelMeta);
+                        $allocatedIds = [];
+                        if (DB::getDriverName() === 'pgsql') {
+                            $seqRows = DB::select(
+                                "SELECT nextval('personnel_customize_id_seq') AS id FROM generate_series(1, ?)",
+                                [$neededCount]
+                            );
+                            foreach ($seqRows as $seqRow) {
+                                $allocatedIds[] = (int) $seqRow->id;
+                            }
+                        } else {
+                            $nextId = max(((int) Personnel::max('customize_id')) + 1, 1000);
+                            for ($i = 0; $i < $neededCount; $i++) {
+                                $allocatedIds[] = $nextId++;
+                            }
+                        }
+
+                        $now = now();
+                        $insertRows = [];
+                        $codeByCustomizeId = [];
+                        $idx = 0;
+                        foreach ($needsPersonnelMeta as $code => $meta) {
+                            $cId = $allocatedIds[$idx++];
+                            $codeByCustomizeId[$cId] = $code;
+                            $insertRows[] = [
+                                'customize_id' => $cId,
+                                'person_uuid' => (string) Str::uuid(),
+                                'name' => $meta['name'],
+                                'person_type' => $meta['person_type'],
+                                'tel_num' => $meta['tel_num'],
+                                'notes' => $meta['notes'],
+                                'created_at' => $now,
+                                'updated_at' => $now,
+                            ];
+                        }
+
+                        // Bulk insert bypasses PersonnelObserver::created sync storms
+                        Personnel::insert($insertRows);
+
+                        $insertedPersonnel = Personnel::query()
+                            ->select(['id', 'customize_id', 'name', 'tel_num', 'person_type'])
+                            ->whereIn('customize_id', $allocatedIds)
+                            ->get();
+
+                        foreach ($insertedPersonnel as $person) {
+                            $code = $codeByCustomizeId[(int) $person->customize_id] ?? null;
+                            if ($code !== null) {
+                                $newPersonnelByCode[$code] = $person;
+                            }
+                        }
+                    }
+
+                    Personnel::withoutEvents(function () use ($chunk, $orgId, $newPersonnelByCode, &$existingByCode, &$imported, &$syncedPersonnelIds) {
+                        foreach ($chunk as $item) {
+                            $code = $item['employee_code'];
+                            $existing = $existingByCode->get($code);
+
+                            if ($existing) {
+                                if (! $existing->personnel_id && isset($newPersonnelByCode[$code])) {
+                                    $personnel = $newPersonnelByCode[$code];
+                                    $existing->personnel_id = $personnel->id;
+                                    $existing->setRelation('personnel', $personnel);
+                                } elseif ($existing->personnel) {
+                                    $existing->personnel->update([
+                                        'name' => mb_substr($item['full_name'], 0, 64),
+                                        'tel_num' => $item['phone'] !== '' ? mb_substr($item['phone'], 0, 32) : $existing->personnel->tel_num,
+                                    ]);
+                                }
+
+                                $existing->fill([
+                                    'first_name' => $item['first_name'],
+                                    'last_name' => $item['last_name'] !== '' ? $item['last_name'] : null,
+                                    'work_email' => $item['work_email'] !== '' ? $item['work_email'] : $existing->work_email,
+                                    'phone' => $item['phone'] !== '' ? $item['phone'] : $existing->phone,
+                                ]);
+                                $existing->save();
+
+                                if ($existing->personnel_id) {
+                                    $syncedPersonnelIds[(int) $existing->personnel_id] = true;
+                                }
+                            } else {
+                                $personnel = $newPersonnelByCode[$code];
+                                $employee = new Employee([
+                                    'organization_id' => $orgId,
+                                    'personnel_id' => $personnel->id,
+                                    'employee_code' => $code,
+                                    'first_name' => $item['first_name'],
+                                    'last_name' => $item['last_name'] !== '' ? $item['last_name'] : null,
+                                    'work_email' => $item['work_email'] !== '' ? $item['work_email'] : null,
+                                    'phone' => $item['phone'] !== '' ? $item['phone'] : null,
+                                    'employment_status' => 'active',
+                                ]);
+                                $employee->setRelation('personnel', $personnel);
+                                $employee->save();
+
+                                $existingByCode->put($code, $employee);
+                                $syncedPersonnelIds[(int) $personnel->id] = true;
+                            }
+
+                            $imported++;
+                        }
+                    });
+                });
+            }
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Import failed: ' . $e->getMessage()], 422);
+        }
+
+        // Dispatch a single BulkPersonnelSyncJob after commit instead of N per-row SyncPersonnelJob dispatches
+        if (! empty($syncedPersonnelIds)) {
+            BulkPersonnelSyncJob::dispatch(array_keys($syncedPersonnelIds), null, 'sync');
         }
 
         return response()->json([

@@ -12,7 +12,6 @@ use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 
 class AttendanceController extends Controller
 {
@@ -27,10 +26,21 @@ class AttendanceController extends Controller
      */
     public function daily(Request $request): JsonResponse
     {
-        $date = $request->query('date', Carbon::today()->toDateString());
+        $rawDate = (string) $request->query('date', Carbon::today()->toDateString());
+        $date = $rawDate;
+        $validDate = true;
+        try {
+            $date = Carbon::parse($rawDate)->toDateString();
+        } catch (\Throwable) {
+            $validDate = false;
+        }
 
-        $query = AttendanceRecord::with(['employee.department', 'employee.designation', 'employee.location', 'shift'])
-            ->whereDate('date', $date);
+        $query = AttendanceRecord::with(['employee.department', 'employee.designation', 'employee.location', 'shift']);
+        if ($validDate) {
+            $query->where('date', $date);
+        } else {
+            $query->whereRaw('1 = 0');
+        }
 
         $this->scopeRelationToTenant($query, $request);
 
@@ -45,8 +55,13 @@ class AttendanceController extends Controller
         $perPage = (int) $request->query('per_page', 50);
         $paginated = $query->paginate($perPage);
 
-        // Count summary metrics via a single SQL conditional aggregation query
-        $summaryQuery = AttendanceRecord::whereDate('date', $date);
+        // Count summary metrics via a single SQL conditional aggregation query (SARGable equality predicate)
+        $summaryQuery = AttendanceRecord::query();
+        if ($validDate) {
+            $summaryQuery->where('date', $date);
+        } else {
+            $summaryQuery->whereRaw('1 = 0');
+        }
         $this->scopeRelationToTenant($summaryQuery, $request);
         if ($request->filled('department_id')) {
             $summaryQuery->whereHas('employee', fn($q) => $q->where('department_id', $request->query('department_id')));
@@ -201,19 +216,15 @@ class AttendanceController extends Controller
         ]);
 
         $validated['source'] = 'manual';
-        if (array_key_exists('total_work_hours', $validated) && $validated['total_work_hours'] !== null && Schema::hasColumn('attendance_records', 'worked_minutes')) {
+        if (array_key_exists('total_work_hours', $validated) && $validated['total_work_hours'] !== null) {
             $validated['worked_minutes'] = (int) round((float) $validated['total_work_hours'] * 60);
         }
         if (array_key_exists('overtime_hours', $validated) && $validated['overtime_hours'] !== null) {
             $otMinutes = (int) round((float) $validated['overtime_hours'] * 60);
-            if (Schema::hasColumn('attendance_records', 'overtime_minutes')) {
-                $validated['overtime_minutes'] = $otMinutes;
-            }
-            if (Schema::hasColumn('attendance_records', 'approved_overtime_minutes')) {
-                $validated['approved_overtime_minutes'] = $otMinutes;
-            }
+            $validated['overtime_minutes'] = $otMinutes;
+            $validated['approved_overtime_minutes'] = $otMinutes;
         }
-        if (isset($validated['status']) && $validated['status'] !== 'incomplete' && Schema::hasColumn('attendance_records', 'is_anomaly')) {
+        if (isset($validated['status']) && $validated['status'] !== 'incomplete') {
             $validated['is_anomaly'] = false;
             $validated['anomaly_type'] = null;
         }

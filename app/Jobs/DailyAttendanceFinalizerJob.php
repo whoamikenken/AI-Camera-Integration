@@ -14,7 +14,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 class DailyAttendanceFinalizerJob implements ShouldQueue
 {
@@ -36,19 +36,17 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
     public function handle(AttendanceProcessingService $service): void
     {
         $dateStr = $this->date->toDateString();
-        $hasWorkDayType = Schema::hasColumn('attendance_records', 'work_day_type');
-        $hasLockCol = Schema::hasColumn('attendance_records', 'locked_by_payroll_run_id');
+        $dateUpper = DB::getDriverName() === 'sqlite' ? "{$dateStr} 23:59:59" : $dateStr;
 
-        // 1. Pre-load existing attendance records for $dateStr
-        $selectCols = ['id', 'employee_id', 'first_clock_in', 'status'];
-        if ($hasLockCol) {
-            $selectCols[] = 'locked_by_payroll_run_id';
-        }
-        $existingRecords = AttendanceRecord::whereDate('date', $dateStr)
-            ->get($selectCols)
+        // 1. Pre-load existing attendance records for $dateStr (SARGable equality predicate)
+        $existingRecords = AttendanceRecord::where('date', $dateStr)
+            ->get(['id', 'employee_id', 'first_clock_in', 'status', 'locked_by_payroll_run_id'])
             ->keyBy('employee_id');
 
-        // 2. Pre-load shift map, active shift assignments, and approved leaves in bulk (Perf Task 7.7)
+        // 2. Pre-load FINALIZED/PAID payroll runs & compensation group mappings once before chunking (Perf Task 8.2)
+        $lockContext = $service->preloadDateLockContext($dateStr);
+
+        // 3. Pre-load shift map, active shift assignments, and approved leaves in bulk (Perf Task 7.7 & 8.5)
         $shiftsMap = $service->getCachedShiftsMap();
         $activeShiftByOrg = [];
         foreach ($shiftsMap as $shiftItem) {
@@ -58,10 +56,10 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
         }
         $globalActiveShiftId = $shiftsMap->first(fn ($s) => $s->is_active && $s->organization_id === null)?->id;
 
-        $assignmentsByEmp = EmployeeShiftAssignment::whereDate('effective_from', '<=', $dateStr)
+        $assignmentsByEmp = EmployeeShiftAssignment::where('effective_from', '<=', $dateUpper)
             ->where(function ($q) use ($dateStr) {
                 $q->whereNull('effective_to')
-                    ->orWhereDate('effective_to', '>=', $dateStr);
+                    ->orWhere('effective_to', '>=', $dateStr);
             })
             ->orderBy('effective_from', 'desc')
             ->orderBy('id', 'desc')
@@ -70,8 +68,8 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
 
         $leavesByEmp = LeaveRequest::with('leaveType:id,name,is_paid')
             ->where('status', 'approved')
-            ->whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
+            ->where('start_date', '<=', $dateUpper)
+            ->where('end_date', '>=', $dateStr)
             ->get()
             ->keyBy('employee_id');
 
@@ -83,31 +81,31 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
             ->pluck('employee_id')
             ->flip();
 
-        // 3. Inclusive cohort: active, probation, and mid-period separated staff
+        // 4. Inclusive cohort: active, probation, and mid-period separated staff (SARGable date predicates)
         $cohortQuery = Employee::query()
             ->where(function ($q) use ($dateStr) {
                 $q->whereIn('employment_status', ['active', 'probation'])
                     ->orWhere(function ($sep) use ($dateStr) {
                         $sep->whereIn('employment_status', ['terminated', 'resigned'])
                             ->whereNotNull('date_of_leaving')
-                            ->whereDate('date_of_leaving', '>=', $dateStr);
+                            ->where('date_of_leaving', '>=', $dateStr);
                     });
             })
-            ->where(function ($q) use ($dateStr) {
+            ->where(function ($q) use ($dateUpper) {
                 $q->whereNull('date_of_joining')
-                    ->orWhereDate('date_of_joining', '<=', $dateStr);
+                    ->orWhere('date_of_joining', '<=', $dateUpper);
             });
 
         $cohortQuery->chunkById(250, function ($employees) use (
             $service,
             $dateStr,
             $existingRecords,
+            $lockContext,
             $assignmentsByEmp,
             $leavesByEmp,
             $punchedEmpIds,
             $activeShiftByOrg,
-            $globalActiveShiftId,
-            $hasWorkDayType
+            $globalActiveShiftId
         ) {
             $upsertRows = [];
             $now = now();
@@ -120,8 +118,8 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
                     continue;
                 }
 
-                // Never mutate dates locked by a FINALIZED/PAID payroll run even if AttendanceRecord did not exist yet
-                if ($service->isDateLockedForEmployee($employee, $dateStr)) {
+                // Never mutate dates locked by a FINALIZED/PAID payroll run (O(1) in-memory check)
+                if ($service->isDateLockedForEmployee($employee, $dateStr, $lockContext)) {
                     continue;
                 }
 
@@ -162,7 +160,9 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
                     $remarks = null;
                 }
 
-                $row = [
+                $workDayType = $this->resolveWorkDayType($isRestDay, $holiday);
+
+                $upsertRows[] = [
                     'employee_id' => $employee->id,
                     'date' => $dateStr,
                     'shift_id' => $effectiveShiftId,
@@ -177,27 +177,21 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
                     'early_out_minutes' => 0,
                     'source' => 'auto',
                     'remarks' => $remarks,
+                    'work_day_type' => $workDayType,
+                    'worked_minutes' => 0,
+                    'undertime_minutes' => 0,
+                    'overtime_minutes' => 0,
+                    'approved_overtime_minutes' => 0,
+                    'night_diff_minutes' => 0,
+                    'is_anomaly' => false,
+                    'anomaly_type' => null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
-
-                if ($hasWorkDayType) {
-                    $workDayType = $this->resolveWorkDayType($isRestDay, $holiday);
-                    $row['work_day_type'] = $workDayType;
-                    $row['worked_minutes'] = 0;
-                    $row['undertime_minutes'] = 0;
-                    $row['overtime_minutes'] = 0;
-                    $row['approved_overtime_minutes'] = 0;
-                    $row['night_diff_minutes'] = 0;
-                    $row['is_anomaly'] = false;
-                    $row['anomaly_type'] = null;
-                }
-
-                $upsertRows[] = $row;
             }
 
             if (! empty($upsertRows)) {
-                $updateCols = [
+                AttendanceRecord::upsert($upsertRows, ['employee_id', 'date'], [
                     'shift_id',
                     'first_clock_in',
                     'last_clock_out',
@@ -210,23 +204,16 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
                     'early_out_minutes',
                     'source',
                     'remarks',
+                    'work_day_type',
+                    'worked_minutes',
+                    'undertime_minutes',
+                    'overtime_minutes',
+                    'approved_overtime_minutes',
+                    'night_diff_minutes',
+                    'is_anomaly',
+                    'anomaly_type',
                     'updated_at',
-                ];
-                if ($hasWorkDayType) {
-                    array_push(
-                        $updateCols,
-                        'work_day_type',
-                        'worked_minutes',
-                        'undertime_minutes',
-                        'overtime_minutes',
-                        'approved_overtime_minutes',
-                        'night_diff_minutes',
-                        'is_anomaly',
-                        'anomaly_type'
-                    );
-                }
-
-                AttendanceRecord::upsert($upsertRows, ['employee_id', 'date'], $updateCols);
+                ]);
             }
         });
     }
