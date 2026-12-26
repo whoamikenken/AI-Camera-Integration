@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ComputePayrollRunJob;
+use App\Jobs\FinalizePayrollRunJob;
 use App\Models\PayrollGroup;
 use App\Models\PayrollItem;
 use App\Models\PayrollPolicy;
@@ -150,6 +151,7 @@ class PayrollRunController extends Controller
         }
 
         // Reject overlapping active (non-VOIDED, non-FAILED) payroll runs for the same (org, group)
+        $periodEndExclusive = Carbon::parse($periodEnd)->addDay()->toDateString();
         $overlapExists = PayrollRun::where('organization_id', $orgId)
             ->when(
                 $group !== null,
@@ -157,8 +159,8 @@ class PayrollRunController extends Controller
                 fn ($q) => $q->whereNull('payroll_group_id')
             )
             ->whereNotIn('status', [PayrollRun::STATUS_VOIDED, PayrollRun::STATUS_FAILED])
-            ->whereDate('period_start', '<=', $periodEnd)
-            ->whereDate('period_end', '>=', $periodStart)
+            ->where('period_start', '<', $periodEndExclusive)
+            ->where('period_end', '>=', $periodStart)
             ->exists();
 
         if ($overlapExists) {
@@ -327,20 +329,21 @@ class PayrollRunController extends Controller
 
     public function finalize(Request $request, int $id): JsonResponse
     {
-        $run = PayrollRun::findOrFail($id);
+        $run = PayrollRun::with('policy')->findOrFail($id);
 
         if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
             return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
         }
 
-        $finalized = $this->computationService->finalizeRun($run, $request->user());
-        AuditService::log('payroll_run.finalized', $finalized, "Finalized payroll run {$finalized->run_code}");
+        $this->computationService->assertCanFinalize($run);
+
+        FinalizePayrollRunJob::dispatch($run->id, (int) $request->user()->id);
 
         return response()->json([
             'success' => true,
-            'message' => 'Payroll run finalized, attendance records locked, and payslips issued.',
-            'data' => $finalized,
-        ]);
+            'message' => "Payroll finalization queued for {$run->run_code}.",
+            'data' => $run->fresh(['policy', 'group']),
+        ], 202);
     }
 
     public function markPaid(Request $request, int $id): JsonResponse
@@ -440,16 +443,34 @@ class PayrollRunController extends Controller
         }
 
         $format = strtolower((string) $request->query('format', 'csv'));
-        $items = PayrollItem::with(['employee.department:id,name', 'employee.designation:id,name', 'lines'])
-            ->where('payroll_run_id', $run->id)
-            ->orderBy('id')
-            ->get();
 
         if ($format === 'json') {
-            return response()->json([
-                'success' => true,
-                'run' => $run,
-                'items' => $items,
+            $jsonQuery = PayrollItem::with([
+                'employee:id,organization_id,department_id,designation_id,employee_code,first_name,last_name',
+                'employee.department:id,name',
+                'employee.designation:id,name',
+                'lines',
+            ])
+                ->where('payroll_run_id', $run->id)
+                ->orderBy('id');
+
+            return response()->stream(function () use ($run, $jsonQuery) {
+                $handle = fopen('php://output', 'w');
+                fwrite($handle, '{"success":true,"run":' . json_encode($run) . ',"items":[');
+
+                $first = true;
+                foreach ($jsonQuery->lazy(250) as $item) {
+                    if (! $first) {
+                        fwrite($handle, ',');
+                    }
+                    fwrite($handle, json_encode($item));
+                    $first = false;
+                }
+
+                fwrite($handle, ']}');
+                fclose($handle);
+            }, 200, [
+                'Content-Type' => 'application/json',
             ]);
         }
 
@@ -488,6 +509,48 @@ class PayrollRunController extends Controller
             'Net Pay',
             'Arrears Carried',
         ];
+
+        $tabularQuery = PayrollItem::select([
+            'id',
+            'payroll_run_id',
+            'employee_id',
+            'pay_basis',
+            'base_rate',
+            'daily_rate',
+            'hourly_rate',
+            'scheduled_days',
+            'present_days',
+            'half_days',
+            'paid_leave_days',
+            'absent_days',
+            'payable_days',
+            'late_minutes',
+            'undertime_minutes',
+            'overtime_minutes',
+            'night_diff_minutes',
+            'basic_pay',
+            'overtime_pay',
+            'holiday_rest_pay',
+            'night_diff_pay',
+            'allowances_total',
+            'adjustments_net',
+            'gross_pay',
+            'late_deduction',
+            'undertime_deduction',
+            'absence_deduction',
+            'statutory_deductions',
+            'tax_deduction',
+            'other_deductions',
+            'total_deductions',
+            'net_pay',
+            'arrears_carried_over',
+        ])
+            ->with([
+                'employee:id,department_id,employee_code,first_name,last_name',
+                'employee.department:id,name',
+            ])
+            ->where('payroll_run_id', $run->id)
+            ->orderBy('id');
 
         $mapRow = function (PayrollItem $item): array {
             $emp = $item->employee;
@@ -529,34 +592,51 @@ class PayrollRunController extends Controller
             ];
         };
 
-        if ($format === 'xlsx' && class_exists(Spreadsheet::class)) {
-            $spreadsheet = new Spreadsheet;
-            $sheet = $spreadsheet->getActiveSheet();
-            $sheet->setTitle('Payroll Ledger');
-            $sheet->fromArray(CsvSanitizer::sanitizeRow($headersRow), null, 'A1');
-
-            $rowIdx = 2;
-            foreach ($items as $item) {
-                $sheet->fromArray(CsvSanitizer::sanitizeRow($mapRow($item)), null, "A{$rowIdx}");
-                $rowIdx++;
-            }
-
+        if ($format === 'xlsx') {
             $filename = "payroll_ledger_{$run->run_code}.xlsx";
 
-            return response()->streamDownload(function () use ($spreadsheet) {
-                $writer = new Xlsx($spreadsheet);
-                $writer->save('php://output');
-            }, $filename, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ]);
+            if (class_exists(\ZipArchive::class) && class_exists(\XMLWriter::class)) {
+                return response()->streamDownload(function () use ($headersRow, $tabularQuery, $mapRow) {
+                    $this->streamXlsxToOutput($headersRow, $tabularQuery, $mapRow);
+                }, $filename, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                ]);
+            }
+
+            if (class_exists(Spreadsheet::class)) {
+                return response()->streamDownload(function () use ($headersRow, $tabularQuery, $mapRow) {
+                    $spreadsheet = new Spreadsheet;
+                    try {
+                        $sheet = $spreadsheet->getActiveSheet();
+                        $sheet->setTitle('Payroll Ledger');
+                        $sheet->fromArray(CsvSanitizer::sanitizeRow($headersRow), null, 'A1');
+
+                        $rowIdx = 2;
+                        foreach ($tabularQuery->lazy(250) as $item) {
+                            $sheet->fromArray(CsvSanitizer::sanitizeRow($mapRow($item)), null, "A{$rowIdx}");
+                            $rowIdx++;
+                        }
+
+                        $writer = new Xlsx($spreadsheet);
+                        $writer->setPreCalculateFormulas(false);
+                        $writer->setUseDiskCaching(true, sys_get_temp_dir());
+                        $writer->save('php://output');
+                    } finally {
+                        $spreadsheet->disconnectWorksheets();
+                        unset($spreadsheet);
+                    }
+                }, $filename, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                ]);
+            }
         }
 
         $filename = "payroll_ledger_{$run->run_code}.csv";
 
-        return response()->stream(function () use ($headersRow, $items, $mapRow) {
+        return response()->stream(function () use ($headersRow, $tabularQuery, $mapRow) {
             $handle = fopen('php://output', 'w');
             fputcsv($handle, $headersRow);
-            foreach ($items as $item) {
+            foreach ($tabularQuery->lazy(250) as $item) {
                 fputcsv($handle, CsvSanitizer::sanitizeRow($mapRow($item)));
             }
             fclose($handle);
@@ -564,5 +644,134 @@ class PayrollRunController extends Controller
             'Content-Type' => 'text/csv',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
+    }
+
+    /**
+     * Stream an OOXML (.xlsx) workbook directly to disk via XMLWriter + ZipArchive in O(1) memory.
+     *
+     * @param  array<int, string>  $headersRow
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  callable(PayrollItem): array<int, mixed>  $mapRow
+     */
+    private function streamXlsxToOutput(array $headersRow, $query, callable $mapRow): void
+    {
+        $tmpDir = sys_get_temp_dir();
+        $sheetTmp = tempnam($tmpDir, 'payroll_sheet_');
+        $xlsxTmp = tempnam($tmpDir, 'payroll_xlsx_');
+
+        try {
+            $colLetters = [];
+            $colCount = count($headersRow);
+            for ($c = 0; $c < $colCount; $c++) {
+                $colLetters[$c] = $this->excelColumnLetter($c);
+            }
+
+            $xml = new \XMLWriter;
+            $xml->openUri($sheetTmp);
+            $xml->startDocument('1.0', 'UTF-8', 'yes');
+            $xml->startElement('worksheet');
+            $xml->writeAttribute('xmlns', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            $xml->startElement('sheetData');
+
+            $writeRow = function (int $rowNum, array $values) use ($xml, $colLetters): void {
+                $xml->startElement('row');
+                $xml->writeAttribute('r', (string) $rowNum);
+                foreach ($values as $colIdx => $val) {
+                    $cellRef = ($colLetters[$colIdx] ?? $this->excelColumnLetter($colIdx)) . $rowNum;
+                    $xml->startElement('c');
+                    $xml->writeAttribute('r', $cellRef);
+                    if (is_int($val) || is_float($val)) {
+                        $xml->writeAttribute('t', 'n');
+                        $xml->writeElement('v', (string) $val);
+                    } else {
+                        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string) ($val ?? '')) ?? '';
+                        $xml->writeAttribute('t', 'inlineStr');
+                        $xml->startElement('is');
+                        $xml->writeElement('t', $text);
+                        $xml->endElement();
+                    }
+                    $xml->endElement();
+                }
+                $xml->endElement();
+            };
+
+            $writeRow(1, CsvSanitizer::sanitizeRow($headersRow));
+
+            $rowNum = 2;
+            foreach ($query->lazy(250) as $item) {
+                $writeRow($rowNum, CsvSanitizer::sanitizeRow($mapRow($item)));
+                if ($rowNum % 250 === 0) {
+                    $xml->flush(true);
+                }
+                $rowNum++;
+            }
+
+            $xml->endElement(); // sheetData
+            $xml->endElement(); // worksheet
+            $xml->endDocument();
+            $xml->flush(true);
+
+            $zip = new \ZipArchive;
+            if ($zip->open($xlsxTmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                throw new \RuntimeException('Failed to create XLSX archive.');
+            }
+
+            $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                . '<Default Extension="xml" ContentType="application/xml"/>'
+                . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                . '</Types>');
+
+            $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                . '</Relationships>');
+
+            $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                . '<sheets><sheet name="Payroll Ledger" sheetId="1" r:id="rId1"/></sheets>'
+                . '</workbook>');
+
+            $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                . '</Relationships>');
+
+            $zip->addFile($sheetTmp, 'xl/worksheets/sheet1.xml');
+            $zip->close();
+
+            $out = fopen('php://output', 'wb');
+            $in = fopen($xlsxTmp, 'rb');
+            if ($in && $out) {
+                stream_copy_to_stream($in, $out);
+            }
+            if ($in) {
+                fclose($in);
+            }
+            if ($out) {
+                fclose($out);
+            }
+        } finally {
+            if ($sheetTmp && file_exists($sheetTmp)) {
+                @unlink($sheetTmp);
+            }
+            if ($xlsxTmp && file_exists($xlsxTmp)) {
+                @unlink($xlsxTmp);
+            }
+        }
+    }
+
+    private function excelColumnLetter(int $zeroBasedIndex): string
+    {
+        $letter = '';
+        $n = $zeroBasedIndex;
+        while ($n >= 0) {
+            $letter = chr(65 + ($n % 26)) . $letter;
+            $n = intdiv($n, 26) - 1;
+        }
+
+        return $letter;
     }
 }

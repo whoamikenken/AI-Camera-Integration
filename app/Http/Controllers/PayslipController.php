@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PayslipController extends Controller
 {
@@ -45,7 +46,9 @@ class PayslipController extends Controller
         }
 
         if ($request->filled('year')) {
-            $query->whereYear('period_end', (int) $request->query('year'));
+            $year = (int) $request->query('year');
+            $query->where('period_end', '>=', sprintf('%04d-01-01', $year))
+                ->where('period_end', '<', sprintf('%04d-01-01', $year + 1));
         }
 
         $perPage = (int) $request->query('per_page', 20);
@@ -73,7 +76,7 @@ class PayslipController extends Controller
         ]);
     }
 
-    public function download(Request $request, int $id): Response|JsonResponse
+    public function download(Request $request, int $id): Response|StreamedResponse|JsonResponse
     {
         $payslip = Payslip::with(['employee:id,organization_id,user_id,employee_code,first_name,last_name', 'payrollRun'])
             ->findOrFail($id);
@@ -87,21 +90,26 @@ class PayslipController extends Controller
             $payslip->update(['viewed_at' => now()]);
         }
 
-        $binary = null;
-        if ($payslip->pdf_storage_path && Storage::disk('local')->exists($payslip->pdf_storage_path)) {
-            $binary = Storage::disk('local')->get($payslip->pdf_storage_path);
+        $filename = 'payslip_' . $payslip->payslip_number . '.pdf';
+        $headers = [
+            'Content-Type' => 'application/pdf',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+
+        $disk = Storage::disk('local');
+        if ($payslip->pdf_storage_path && $disk->exists($payslip->pdf_storage_path)) {
+            return $disk->response($payslip->pdf_storage_path, $filename, $headers, 'attachment');
         }
 
-        if ($binary === null) {
-            $binary = $this->pdfService->renderPdfBinary($payslip);
-        }
+        $storedPath = $this->pdfService->storePdf($payslip);
+        if ($storedPath !== null) {
+            if ($payslip->pdf_storage_path !== $storedPath) {
+                $payslip->update(['pdf_storage_path' => $storedPath]);
+            }
 
-        if ($binary !== null) {
-            return response($binary, 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="payslip_' . $payslip->payslip_number . '.pdf"',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            if ($disk->exists($storedPath)) {
+                return $disk->response($storedPath, $filename, $headers, 'attachment');
+            }
         }
 
         $html = $this->pdfService->renderHtml($payslip);
