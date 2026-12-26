@@ -19,7 +19,7 @@ const configuredPort = metaEnv.VITE_REVERB_PORT
 const echo = typeof window !== 'undefined'
     ? new Echo({
         broadcaster: 'reverb',
-        client: Pusher,
+        Pusher,
         key: metaEnv.VITE_REVERB_APP_KEY || 'camera_hub_key',
         wsHost: wsHost,
         wsPort: configuredPort,
