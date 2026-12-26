@@ -9,6 +9,28 @@ This codebase already includes Milestones M1–M6, asynchronous HTTP/MQTT teleme
 
 The proposals and tasks below target the highest-leverage **remaining** business, compliance, security, and DX gaps.
 
+> [!WARNING]
+> **Deployment drift (verified Dec 26, 2026):** The Payroll R2 engine described above exists in code but is **not applied** on the `camera-dev` host. `php artisan migrate:status` shows 6 pending migrations (`2026_12_21_100001_add_wan_reverse_poll_to_device_commands_table`, `2026_12_22_000001_alter_tables_for_payroll_r2`, `2026_12_22_000002_create_payroll_r2_tables`, `2026_12_22_000003_add_pg_trgm_search_indexes`, `2026_12_26_000001_create_device_commands_task_id_seq`, `2026_12_26_000002_add_visitor_search_pg_trgm_indexes`). As a result, `/api/payslips`, `/api/payroll/runs`, and `/api/overtime-requests` return HTTP `500`, and the raw `SQLSTATE` text is shown to users (see `ui-ux-findings.md` P0 #1). Features 2 and 4 build on these tables, so **Priority 0 below must ship first**.
+
+---
+
+## Priority 0: Deployment Integrity & Release Gates (Prerequisite)
+
+**Impact vs. Effort:** Critical Impact / Low Effort | **Complexity:** `S`
+
+- **Current Friction (verified):**
+  - 6 pending migrations on the dev host (see warning above), and no automated check that catches them.
+  - `.env` on the shared dev host runs `APP_ENV=local`, `APP_DEBUG=true`, `DB_DATABASE=camera_hub_testing`, even though it is publicly reachable at `https://camera-dev.8gategames.com/`. `bootstrap/app.php` only calls `shouldRenderJsonWhen(...)`, so `QueryException` messages (including DB host, port, and schema) reach the browser.
+  - There is no `.github/workflows/` directory, so tests, `npm run build`, and migration status are never run as a gate.
+  - The login page always shows **Quick Fill Roles** with `pw: password` in production Vite builds (`LoginPage.vue` has no `import.meta.env` gate).
+- **Tasks:**
+  - [ ] Run `php artisan migrate --force` on `camera-dev`, and add `php artisan migrate --force` to the deploy script.
+  - [ ] Set `APP_DEBUG=false` on any internet-facing host, and point it at a non-`_testing` database name.
+  - [ ] In `bootstrap/app.php`, render `QueryException` / `PDOException` for `api/*` as a generic `ApiResponse::error('Service temporarily unavailable', 503)` with a correlation ID, and keep full details in the logs only.
+  - [ ] Frontend: in `payrollStore.js` (lines 216 and 480) and similar stores, stop passing `err.response.data.message` from `5xx` responses into blocking `notify.error()` modals. Show an inline section error state with a Retry button instead.
+  - [ ] Add a CI workflow (`.github/workflows/ci.yml`) that runs `composer install`, `php artisan migrate:status` against a fresh PostgreSQL service, `php artisan test`, and `npm ci && npm run build`.
+  - [ ] Gate the Quick Fill Roles panel behind `import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true'`.
+
 ---
 
 ## High-Leverage Feature Proposals
@@ -22,6 +44,9 @@ The proposals and tasks below target the highest-leverage **remaining** business
 | **5** | **Hardened Outbound Webhook Engine (HMAC, Delivery Ledger, Replay & Tenant Isolation)** | High | Medium | **High Impact / Medium Effort** | `M` |
 | **6** | **Biometric Data Retention, Scheduled Pruning & Consent Compliance Engine** | High | Medium | **High Impact / Medium Effort** | `M` |
 | **7** | **Time-Windowed Access Schedules (Activating `schedule_rule_id`)** | Medium–High | Medium | **Medium Impact / Medium Effort** | `M` |
+
+> [!NOTE]
+> **Ranking revision:** Consider moving **Feature 6 (Biometric Retention & Consent)** ahead of Feature 5. `routes/console.php` confirms only `sanctum:prune-expired` prunes data, and the dev host already holds 273 stranger face snapshots with no retention policy. For a biometric system, unbounded retention of faces is a bigger legal exposure (BIPA / GDPR / PH Data Privacy Act) than unsigned webhooks.
 
 ---
 
@@ -134,11 +159,13 @@ The proposals and tasks below target the highest-leverage **remaining** business
 - **Current Friction:**
   - `ExternalNotificationService::dispatchForNotification()` queries `NotificationChannel::where('is_active', true)->get()` globally without `organization_id`, leaking alerts across tenants.
   - `NotificationChannelController::update()`, `destroy()`, and `test()` call `NotificationChannel::findOrFail($id)` without verifying `canAccessTenantOrg()` (IDOR).
-  - `DeviceController` and `PersonnelController` do not apply `ResolvesTenantOrganization`.
+  - `DeviceController`, `PersonnelController`, `VisitorController`, and `AccessLogController` do not apply `ResolvesTenantOrganization` (verified: the trait is used by 18 controllers, none of these four).
+  - `access_logs` and `stranger_snaps` have **no `organization_id` column**; only `devices` does (`2026_09_30_000010_add_organization_and_role_to_devices_table`). Tenant scoping for telemetry must therefore join through `devices.organization_id`, or a denormalized `organization_id` column must be added and backfilled.
   - No `app/Policies/` directory exists; object-level ownership and manager-subordinate checks are duplicated inside controllers.
 - **Recommended Evolution & Tasks:**
   - [ ] Pass `?int $organizationId` into `ExternalNotificationService::dispatchForNotification()` and filter channels to `organization_id = $orgId OR organization_id IS NULL`.
   - [ ] Add `ResolvesTenantOrganization` checks to `NotificationChannelController` (`update`, `destroy`, `test`), `DeviceController`, `PersonnelController`, `VisitorController`, and `AccessLogController`.
+  - [ ] Add an indexed, backfilled `organization_id` to `access_logs` and `stranger_snaps` (set at ingest from `devices.organization_id` in `ProcessTelemetryPacketJob`) so tenant filters don't need a join on high-volume tables.
   - [ ] Introduce `app/Policies/` (`PayrollRunPolicy`, `PayslipPolicy`, `OvertimeRequestPolicy`, `DevicePolicy`, `NotificationChannelPolicy`) and replace inline authorization logic in controllers.
 
 ---
@@ -157,9 +184,9 @@ The proposals and tasks below target the highest-leverage **remaining** business
 ---
 
 ### 3. Decompose Monolithic Controllers & Remove Production Test/Host Conditionals
-- **Area:** `app/Http/Controllers/DeviceController.php` (871 lines), `app/Http/Controllers/PayrollExportController.php` (471 lines), `app/Observers/EmployeeObserver.php`, `app/Providers/AppServiceProvider.php`
+- **Area:** `app/Http/Controllers/DeviceController.php` (808 lines), `app/Http/Controllers/PayrollExportController.php` (514 lines), `app/Observers/EmployeeObserver.php`, `app/Providers/AppServiceProvider.php`
 - **Current Friction:**
-  - `DeviceController` (871 lines) mixes CRUD, downlink MQTT/SysParam commands, firmware upgrades, live stream credentials, face DB imports, audits, and bulk campaigns.
+  - `DeviceController` (808 lines) mixes CRUD, downlink MQTT/SysParam commands, firmware upgrades, live stream credentials, face DB imports, audits, and bulk campaigns.
   - Production code branches on `app()->runningUnitTests()` / `app()->environment('testing')` in `DeviceController::importPersonnel()`, `EmployeeObserver::deleting()`, and `AppServiceProvider::register()`.
   - `AppServiceProvider::boot()` unconditionally grants `viewApiDocs` (`fn () => true`) publicly in production and hardcodes hostnames (`camera-dev`, `8gategames.com`) for Vite hot-file suppression.
 - **Recommended Evolution & Tasks:**
@@ -168,13 +195,56 @@ The proposals and tasks below target the highest-leverage **remaining** business
 
 ---
 
-### 4. Scale Nightly Batch Jobs, Add Frontend Test/Lint DX & Demo Seeding
-- **Area:** `routes/console.php`, `app/Jobs/DailyAttendanceFinalizerJob.php`, `package.json`, `database/seeders/DatabaseSeeder.php`
-- **Current Friction:**
-  - `DailyAttendanceFinalizerJob` processes all active employees in a single queued job at `23:55`, risking timeouts at multi-tenant enterprise headcounts.
-  - `package.json` lacks frontend test or lint scripts (`vitest`, `@vue/test-utils`, `eslint`).
-  - `DatabaseSeeder` seeds only reference/statutory data with no opt-in demo sandbox seeder for local development and QA.
+### 4. Scale Nightly Batch Jobs, Add Frontend Test/Lint DX & Consolidate Demo Seeding
+- **Area:** `routes/console.php`, `app/Jobs/DailyAttendanceFinalizerJob.php`, `package.json`, `database/seeders/`
+- **Current Friction (corrected):**
+  - `DailyAttendanceFinalizerJob` already batches with `chunkById(250)` and pre-loads payroll locks, but all chunks still run **sequentially inside one queued job** at `23:55`. One slow tenant or a single failure blocks or aborts the whole night's run, and there is no per-chunk retry.
+  - `package.json` has no frontend test or lint scripts (`vitest`, `@vue/test-utils`, `eslint`). Frontend checks today are a standalone `node tests/empirical_composables_challenge.mjs` script.
+  - Demo seeders **already exist** (`CompleteSystemDemoSeeder`, `DummyDataSeeder`, `EmployeeWithPictureDemoSeeder`, plus `dummydata.php`), but they overlap, are undocumented, and are not guarded against running in production.
 - **Recommended Evolution & Tasks:**
-  - [ ] Refactor `DailyAttendanceFinalizerJob` to fan out per-organization / 250-employee slices via `Bus::batch()`.
-  - [ ] Add `vitest`, `@vue/test-utils`, and `eslint` to `package.json` with CI-ready `npm test` and `npm run lint` scripts.
-  - [ ] Create an opt-in `DevelopmentDemoSeeder` (`php artisan db:seed --class=DevelopmentDemoSeeder`) populating realistic multi-tenant devices, employees, compensation profiles, finalized payroll runs, and telemetry logs.
+  - [ ] Keep the existing pre-load logic, but dispatch each 250-employee chunk as its own `FinalizeAttendanceChunkJob` inside `Bus::batch()` (per organization), with `allowFailures()` and a `finally()` summary notification.
+  - [ ] Add `vitest`, `@vue/test-utils`, and `eslint` to `package.json` with CI-ready `npm test` and `npm run lint` scripts, and migrate `tests/empirical_composables_challenge.mjs` into Vitest specs.
+  - [ ] Consolidate the three demo seeders into one documented `DevelopmentDemoSeeder` entry point, and make it refuse to run when `app()->isProduction()`.
+
+---
+
+### 5. Audit Trail Signal-to-Noise: Stop Auditing Device Heartbeats
+- **Area:** `app/Models/Device.php`, `app/Services/CameraHttpService.php`, `app/Traits/Auditable.php`
+- **Current Friction (verified):**
+  - `Device` uses `Auditable`, which records every Eloquent `updated` event. It defines no `$auditExclude`, so `last_heartbeat_at` changes are audited.
+  - `CameraHttpService.php:201` calls `$device->update(['last_heartbeat_at' => now()])` on every successful HTTP call, which writes a `System / Auto` `UPDATE` row to the Audit Trail roughly every minute (observed live: `3:06:10`, `3:05:10`, `3:05:00`, `3:04:10` AM...). Human admin actions get buried.
+  - `MqttListenCommand` already uses query-builder `Device::where(...)->update(...)`, which skips model events, so the two heartbeat paths behave differently.
+  - `Auditable::bootAuditable()` records an `update` even when every changed attribute is excluded.
+- **Recommended Evolution & Tasks:**
+  - [ ] Add `protected array $auditExclude = ['last_heartbeat_at', 'last_seen_ip'];` to `Device`.
+  - [ ] In `Auditable`, skip `AuditService::record()` when `array_diff(array_keys($model->getChanges()), $model->getAuditExclude())` is empty.
+  - [ ] Make `CameraHttpService` use `Device::whereKey($device->id)->update([...])` (or `updateQuietly`) for heartbeats, matching `MqttListenCommand`.
+  - [ ] Add a scheduled prune of old audit rows to the Feature 6 retention settings (`retention.audit_logs_days`).
+
+---
+
+### 6. Request Filter Hygiene (`has()` vs `filled()`)
+- **Area:** `app/Http/Controllers/AccessLogController.php` (lines 20, 24), `app/Http/Controllers/PersonnelController.php` (line 46)
+- **Current Friction (verified):** Laravel's `ConvertEmptyStringsToNull` middleware turns `?verify_status=` into `null`. The check `$request->has('verify_status') && $request->input('verify_status') !== ''` then passes (`null !== ''`), and `(int) null` produces `WHERE verify_status = 0`. This is why **Access Audit Logs shows 0 of 65 records** on the live site (`ui-ux-findings.md` P0 #2). `PersonnelController` uses the same pattern for `person_type`; it hasn't broken visibly only because `person_type = 0` (whitelist) is the most common value, so blacklisted people would be silently hidden.
+- **Recommended Evolution & Tasks:**
+  - [ ] Replace these checks with `$request->filled('verify_status')` / `$request->filled('person_type')`.
+  - [ ] Grep for the same `has(...) && ... !== ''` pattern across all controllers and add a feature test that sends empty filter params and asserts the unfiltered count.
+  - [ ] Longer term, move list filters into Form Requests with `nullable|integer` rules (ties into Refactor #2).
+
+---
+
+### 7. Frontend Shell & Design-System Consolidation
+- **Area:** `resources/js/App.vue`, `resources/js/utils/notify.js`, hub components (`SettingsHub.vue`, `ScheduleHub.vue`, payroll/leave hubs)
+- **Current Friction:** The live UI audit in `ui-ux-findings.md` found structural issues that are cheaper to fix once in shared components than per view:
+  - The desktop sidebar is not height-locked (`lg:static` without `lg:h-screen`), so it grows to 1010px on a 900px screen and hides the sign-out footer.
+  - The 6-card camera KPI strip renders on all 16 modules, including Payroll, Leave, and Settings.
+  - There are 4 different tab-bar patterns across hubs.
+  - Emoji icons are used in buttons even though `lucide-vue-next` is already installed (e.g., a near-invisible purple `➕` on indigo buttons, double camera icons).
+  - `notify.js` always styles `denyButton` as destructive red, so neutral actions like "Have a reset token?" look dangerous.
+- **Recommended Evolution & Tasks:**
+  - [ ] Change the shell to `h-screen overflow-hidden` with `lg:h-screen` on `<aside>`.
+  - [ ] Scope the KPI strip to telemetry routes (`live`, `strangers`, `alerts`, `devices`, `sync`) via route metadata.
+  - [ ] Extract a shared `<ModuleTabs>` component and adopt it in every hub.
+  - [ ] Replace emoji icons in buttons/nav with Lucide components.
+  - [ ] Add a `variant: 'neutral' | 'destructive'` option for `denyButton` in `notify.js` and use `actions: 'gap-2'` for button spacing.
+  - [ ] Extend `tests/Feature/ThemeSystemContractTest.php` with a light-mode contrast rule (no `text-slate-400` on white for body text).
