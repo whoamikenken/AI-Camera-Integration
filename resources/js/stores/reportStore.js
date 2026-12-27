@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { sanitizeApiError } from '../utils/apiError';
 
 export const useReportStore = defineStore('report', {
     state: () => ({
         loading: false,
+        error: null,
         dailyReportData: null,
         monthlyReportData: null,
         departmentReportData: null,
@@ -14,6 +16,7 @@ export const useReportStore = defineStore('report', {
     actions: {
         async fetchDailyReport(date, departmentId = null) {
             this.loading = true;
+            this.error = null;
             try {
                 const params = { date };
                 if (departmentId) params.department_id = departmentId;
@@ -21,7 +24,8 @@ export const useReportStore = defineStore('report', {
                 this.dailyReportData = res.data;
                 return res.data;
             } catch (err) {
-                notify.error('Report Error', err.response?.data?.message || 'Failed to load daily report.');
+                this.error = sanitizeApiError(err, 'Daily attendance report is temporarily unavailable. Please try again shortly.');
+                return null;
             } finally {
                 this.loading = false;
             }
@@ -29,6 +33,7 @@ export const useReportStore = defineStore('report', {
 
         async fetchMonthlyReport(month, year, departmentId = null) {
             this.loading = true;
+            this.error = null;
             try {
                 const params = { month, year };
                 if (departmentId) params.department_id = departmentId;
@@ -36,7 +41,8 @@ export const useReportStore = defineStore('report', {
                 this.monthlyReportData = res.data;
                 return res.data;
             } catch (err) {
-                notify.error('Report Error', err.response?.data?.message || 'Failed to load monthly report.');
+                this.error = sanitizeApiError(err, 'Monthly attendance report is temporarily unavailable. Please try again shortly.');
+                return null;
             } finally {
                 this.loading = false;
             }
@@ -44,6 +50,7 @@ export const useReportStore = defineStore('report', {
 
         async fetchDepartmentReport(startDate, endDate) {
             this.loading = true;
+            this.error = null;
             try {
                 const res = await apiClient.get('/reports/attendance/department', {
                     params: { start_date: startDate, end_date: endDate },
@@ -51,7 +58,8 @@ export const useReportStore = defineStore('report', {
                 this.departmentReportData = res.data;
                 return res.data;
             } catch (err) {
-                notify.error('Report Error', 'Failed to load department analytics.');
+                this.error = sanitizeApiError(err, 'Department analytics are temporarily unavailable. Please try again shortly.');
+                return null;
             } finally {
                 this.loading = false;
             }
@@ -80,6 +88,7 @@ export const useReportStore = defineStore('report', {
 
         async fetchPayrollPreview(month, year, extraParams = {}) {
             this.loading = true;
+            this.error = null;
             try {
                 const res = await apiClient.get('/payroll/export', {
                     params: { month, year, format: 'json', ...extraParams },
@@ -88,7 +97,8 @@ export const useReportStore = defineStore('report', {
                 this.payrollData = res.data;
                 return res.data;
             } catch (err) {
-                notify.error('Payroll Error', err.response?.data?.message || 'Failed to load payroll summary.');
+                this.error = sanitizeApiError(err, 'Payroll summary is temporarily unavailable. Please try again shortly.');
+                return null;
             } finally {
                 this.loading = false;
             }

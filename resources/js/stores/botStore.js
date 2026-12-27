@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { sanitizeApiError } from '../utils/apiError';
 
 function upsertByKey(list, item, key) {
     if (!item || item[key] === undefined) return list;
@@ -20,6 +21,8 @@ export const useBotStore = defineStore('bot', {
         verificationCode: null,
         loadingIntegrations: false,
         loadingSubscriptions: false,
+        integrationsError: null,
+        subscriptionsError: null,
         issuingCode: false,
         savingPlatform: null,
         registeringPlatform: null,
@@ -40,6 +43,7 @@ export const useBotStore = defineStore('bot', {
     actions: {
         async fetchIntegrations() {
             this.loadingIntegrations = true;
+            this.integrationsError = null;
             try {
                 const res = await apiClient.get('/bots/integrations', {
                     skip403Notify: true,
@@ -48,9 +52,9 @@ export const useBotStore = defineStore('bot', {
                 return this.integrations;
             } catch (err) {
                 if (err.response?.status !== 403) {
-                    notify.error(
-                        'Load Error',
-                        err.response?.data?.message || 'Failed to load admin bot integrations.'
+                    this.integrationsError = sanitizeApiError(
+                        err,
+                        'Admin bot integrations are temporarily unavailable. Please try again shortly.'
                     );
                 }
                 return this.integrations;
@@ -73,7 +77,7 @@ export const useBotStore = defineStore('bot', {
                 if (err.response?.status !== 422 && err.response?.status !== 403) {
                     notify.error(
                         'Save Failed',
-                        err.response?.data?.message || 'Could not save bot integration.'
+                        sanitizeApiError(err, 'Could not save bot integration. Please try again shortly.')
                     );
                 }
                 throw err;
@@ -100,7 +104,7 @@ export const useBotStore = defineStore('bot', {
                 if (err.response?.status !== 422 && err.response?.status !== 403) {
                     notify.error(
                         'Webhook Registration Failed',
-                        err.response?.data?.message || 'Could not register bot webhook.'
+                        sanitizeApiError(err, 'Could not register bot webhook. Please try again shortly.')
                     );
                 }
                 throw err;
@@ -119,7 +123,7 @@ export const useBotStore = defineStore('bot', {
                 if (err.response?.status !== 422 && err.response?.status !== 403) {
                     notify.error(
                         'Code Generation Failed',
-                        err.response?.data?.message || 'Could not issue verification code.'
+                        sanitizeApiError(err, 'Could not issue verification code. Please try again shortly.')
                     );
                 }
                 throw err;
@@ -130,6 +134,7 @@ export const useBotStore = defineStore('bot', {
 
         async fetchSubscriptions(params = {}) {
             this.loadingSubscriptions = true;
+            this.subscriptionsError = null;
             try {
                 const res = await apiClient.get('/bots/subscriptions', {
                     params,
@@ -139,9 +144,9 @@ export const useBotStore = defineStore('bot', {
                 return this.subscriptions;
             } catch (err) {
                 if (err.response?.status !== 403) {
-                    notify.error(
-                        'Load Error',
-                        err.response?.data?.message || 'Failed to load verified bot subscribers.'
+                    this.subscriptionsError = sanitizeApiError(
+                        err,
+                        'Verified bot subscribers are temporarily unavailable. Please try again shortly.'
                     );
                 }
                 return this.subscriptions;
@@ -164,7 +169,7 @@ export const useBotStore = defineStore('bot', {
                 if (err.response?.status !== 422 && err.response?.status !== 403) {
                     notify.error(
                         'Update Failed',
-                        err.response?.data?.message || 'Could not update subscriber preferences.'
+                        sanitizeApiError(err, 'Could not update subscriber preferences. Please try again shortly.')
                     );
                 }
                 throw err;
@@ -189,7 +194,7 @@ export const useBotStore = defineStore('bot', {
                 if (err.response?.status !== 403) {
                     notify.error(
                         'Revoke Failed',
-                        err.response?.data?.message || 'Could not revoke bot subscription.'
+                        sanitizeApiError(err, 'Could not revoke bot subscription. Please try again shortly.')
                     );
                 }
                 throw err;
@@ -216,7 +221,7 @@ export const useBotStore = defineStore('bot', {
                 if (err.response?.status !== 422 && err.response?.status !== 403) {
                     notify.error(
                         'Delivery Failed',
-                        err.response?.data?.message || 'Failed to deliver test DM.'
+                        sanitizeApiError(err, 'Failed to deliver test DM. Please try again shortly.')
                     );
                 }
                 throw err;

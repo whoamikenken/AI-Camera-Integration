@@ -240,7 +240,7 @@
                     <td colspan="5" class="px-3 py-8 text-center text-slate-500 dark:text-slate-400">
                       <div class="text-2xl mb-1">👥</div>
                       <div class="font-medium text-slate-700 dark:text-slate-200">No personnel records found matching filters.</div>
-                      <div class="text-[11px] text-slate-400 dark:text-slate-400 mt-0.5">Enroll personnel in the Personnel &amp; Faces directory to sync to this camera fleet.</div>
+                      <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Enroll personnel in the Personnel &amp; Faces directory to sync to this camera fleet.</div>
                     </td>
                   </tr>
                 </tbody>

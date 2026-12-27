@@ -2,61 +2,79 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreNotificationChannelRequest;
+use App\Http\Responses\ApiResponse;
 use App\Models\NotificationChannel;
+use App\Models\NotificationChannelDelivery;
 use App\Services\ExternalNotificationService;
+use App\Traits\ResolvesTenantOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
 class NotificationChannelController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function __construct(private readonly ExternalNotificationService $externalService)
     {
     }
 
     public function index(Request $request): JsonResponse
     {
-        $channels = NotificationChannel::query()
-            ->when($request->user()?->organization_id, fn ($q, $orgId) => $q->where(function ($sub) use ($orgId) {
-                $sub->where('organization_id', $orgId)->orWhereNull('organization_id');
-            }))
+        $query = NotificationChannel::query()
             ->orderByDesc('is_active')
-            ->orderBy('name')
-            ->get()
+            ->orderBy('name');
+
+        $this->scopeQueryToTenantOrGlobal($query, $request);
+
+        $channels = $query->get()
             ->map(fn (NotificationChannel $c) => $c->toSafeArray())
             ->values();
 
-        return response()->json([
-            'success' => true,
-            'data' => $channels,
-        ]);
+        return ApiResponse::success($channels);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreNotificationChannelRequest $request): JsonResponse
     {
-        $validated = $this->validateChannel($request);
+        $validated = $request->validated();
         $config = $this->buildConfig($validated['driver'], $validated['config'] ?? []);
 
+        $plainSigningSecret = null;
+        if (! empty($validated['signing_secret'])) {
+            $plainSigningSecret = trim((string) $validated['signing_secret']);
+        } elseif ($validated['driver'] === NotificationChannel::DRIVER_WEBHOOK) {
+            $plainSigningSecret = NotificationChannel::generateSigningSecret();
+        }
+
         $channel = NotificationChannel::create([
-            'organization_id' => $request->user()?->organization_id,
+            'organization_id' => $this->resolveTenantOrganizationId($request),
             'name' => $validated['name'],
             'driver' => $validated['driver'],
             'is_active' => (bool) ($validated['is_active'] ?? true),
             'config' => $config,
+            'signing_secret' => $plainSigningSecret,
             'categories' => $this->normalizeCategories($validated['categories'] ?? ['all']),
             'min_level' => $validated['min_level'] ?? 'info',
+            'consecutive_failures' => 0,
         ]);
+
+        if ($plainSigningSecret === null) {
+            return ApiResponse::created($channel->toSafeArray(), 'Notification channel created successfully.');
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Notification channel created successfully.',
             'data' => $channel->toSafeArray(),
+            'signing_secret' => $plainSigningSecret,
         ], 201);
     }
 
     public function update(Request $request, int $id): JsonResponse
     {
-        $channel = NotificationChannel::findOrFail($id);
+        $channel = $this->findAuthorizedChannel($request, $id);
         $validated = $this->validateChannel($request, $channel);
 
         $existingConfig = is_array($channel->config) ? $channel->config : [];
@@ -73,39 +91,42 @@ class NotificationChannelController extends Controller
             }
         }
 
-        $channel->fill([
+        $wasActive = (bool) $channel->is_active;
+        $nextActive = array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $wasActive;
+
+        $attributes = [
             'name' => $validated['name'] ?? $channel->name,
             'driver' => $driver,
-            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $channel->is_active,
+            'is_active' => $nextActive,
             'config' => $this->buildConfig($driver, $incomingConfig),
             'categories' => array_key_exists('categories', $validated)
                 ? $this->normalizeCategories($validated['categories'])
                 : $channel->categories,
             'min_level' => $validated['min_level'] ?? $channel->min_level,
-        ]);
+        ];
+
+        // Re-enabling a paused/circuit-broken channel resets consecutive failures
+        if (! $wasActive && $nextActive) {
+            $attributes['consecutive_failures'] = 0;
+        }
+
+        $channel->fill($attributes);
         $channel->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Notification channel updated successfully.',
-            'data' => $channel->toSafeArray(),
-        ]);
+        return ApiResponse::success($channel->toSafeArray(), 'Notification channel updated successfully.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
-        $channel = NotificationChannel::findOrFail($id);
+        $channel = $this->findAuthorizedChannel($request, $id, 'delete');
         $channel->delete();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Notification channel deleted.',
-        ]);
+        return ApiResponse::message('Notification channel deleted.');
     }
 
     public function test(Request $request, int $id): JsonResponse
     {
-        $channel = NotificationChannel::findOrFail($id);
+        $channel = $this->findAuthorizedChannel($request, $id, 'test');
 
         $result = $this->externalService->sendToChannel($channel, [
             'title' => 'Test Admin Alert — Intelligent AI Camera Hub',
@@ -127,11 +148,91 @@ class NotificationChannelController extends Controller
             ], 422);
         }
 
+        return ApiResponse::success($channel->fresh()->toSafeArray(), 'Test notification delivered successfully.');
+    }
+
+    public function deliveries(Request $request, int $id): JsonResponse
+    {
+        $channel = $this->findAuthorizedChannel($request, $id, 'view');
+        $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
+
+        $paginator = $channel->deliveries()
+            ->orderByDesc('id')
+            ->paginate($perPage);
+
         return response()->json([
             'success' => true,
-            'message' => 'Test notification delivered successfully.',
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+            'channel' => $channel->toSafeArray(),
+        ]);
+    }
+
+    public function replayDelivery(Request $request, int $id, int $deliveryId): JsonResponse
+    {
+        $channel = $this->findAuthorizedChannel($request, $id);
+        $original = $channel->deliveries()->whereKey($deliveryId)->firstOrFail();
+
+        $payload = is_array($original->payload) ? $original->payload : [];
+        $result = $this->externalService->sendToChannel($channel, $payload);
+
+        $replayed = $result['delivery_id']
+            ? NotificationChannelDelivery::find($result['delivery_id'])
+            : null;
+
+        if (! $result['ok']) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['error'] ?? 'Failed to replay webhook delivery.',
+                'data' => $replayed,
+                'channel' => $channel->fresh()->toSafeArray(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Webhook delivery replayed successfully.',
+            'data' => $replayed,
+            'channel' => $channel->fresh()->toSafeArray(),
+        ]);
+    }
+
+    public function rotateSecret(Request $request, int $id): JsonResponse
+    {
+        $channel = $this->findAuthorizedChannel($request, $id);
+        $newSecret = NotificationChannel::generateSigningSecret();
+
+        $channel->forceFill([
+            'signing_secret' => $newSecret,
+        ])->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Webhook signing secret rotated. Copy and store it now; it will not be shown again.',
+            'signing_secret' => $newSecret,
             'data' => $channel->fresh()->toSafeArray(),
         ]);
+    }
+
+    private function findAuthorizedChannel(Request $request, int $id, string $ability = 'update'): NotificationChannel
+    {
+        $channel = NotificationChannel::findOrFail($id);
+        $user = $request->user();
+
+        $allowed = $user
+            ? Gate::forUser($user)->allows($ability, $channel)
+            : $this->canAccessTenantOrg($request, $channel->organization_id, false);
+
+        if (! $allowed) {
+            abort(403, 'Forbidden: you do not have access to this notification channel.');
+        }
+
+        return $channel;
     }
 
     private function validateChannel(Request $request, ?NotificationChannel $existing = null): array
@@ -145,6 +246,7 @@ class NotificationChannelController extends Controller
             'name' => [$existing ? 'sometimes' : 'required', 'string', 'max:128'],
             'driver' => [$existing ? 'sometimes' : 'required', 'in:' . implode(',', NotificationChannel::SUPPORTED_DRIVERS)],
             'is_active' => ['sometimes', 'boolean'],
+            'signing_secret' => ['nullable', 'string', 'min:16', 'max:255'],
             'categories' => ['sometimes', 'array'],
             'categories.*' => ['string', 'max:40'],
             'min_level' => ['sometimes', 'in:info,warning,error,critical'],
@@ -180,6 +282,11 @@ class NotificationChannelController extends Controller
                 $url = trim((string) ($cfg['webhook_url'] ?? ($sameDriverEdit ? ($existingCfg['webhook_url'] ?? '') : '')));
                 if ($url === '') {
                     $v->errors()->add('config.webhook_url', ucfirst($driver) . ' Webhook URL is required.');
+                } else {
+                    $ssrfError = ExternalNotificationService::validateOutboundUrl($url);
+                    if ($ssrfError !== null) {
+                        $v->errors()->add('config.webhook_url', $ssrfError);
+                    }
                 }
             }
         });

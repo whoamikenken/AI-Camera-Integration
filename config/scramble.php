@@ -153,6 +153,12 @@ return [
         RestrictedDocsAccess::class,
     ],
 
+    /*
+     * Allow unauthenticated/non-admin access to /docs/api in production when
+     * explicitly opted in via SCRAMBLE_PUBLIC_DOCS=true.
+     */
+    'public_docs' => (bool) env('SCRAMBLE_PUBLIC_DOCS', false),
+
     'extensions' => [],
 
     /*

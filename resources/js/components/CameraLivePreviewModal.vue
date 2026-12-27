@@ -128,7 +128,7 @@
             <div class="absolute inset-0 rounded-full border-4 border-t-indigo-500 border-r-transparent border-b-transparent border-l-transparent animate-spin motion-reduce:animate-none"></div>
           </div>
           <p class="text-sm font-semibold text-white tracking-wide uppercase">{{ playerStatus.message || 'Connecting to WebSocket Feed...' }}</p>
-          <p class="text-xs text-slate-400 mt-1 font-mono">Negotiating auth key with {{ previewHost }}</p>
+          <p class="text-xs text-slate-300 mt-1 font-mono">Negotiating auth key with {{ previewHost }}</p>
         </div>
 
         <!-- Error Overlay -->

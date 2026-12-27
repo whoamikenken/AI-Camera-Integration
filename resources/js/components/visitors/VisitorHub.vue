@@ -7,6 +7,13 @@
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Visitor registration, host notifications, badge issuance, and temporary biometric whitelist sync.</p>
         </div>
 
+        <!-- Inline Non-Blocking Error Banner -->
+        <SectionErrorBanner
+            :message="visitorStore.error || ''"
+            :retrying="visitorStore.loading"
+            @retry="visitorStore.fetchVisits(visitorStore.pagination.current_page)"
+        />
+
         <!-- Unified Module Tab Bar -->
         <ModuleTabs v-slot="{ tablistClass, getTabClass, handleKeydown }">
             <div role="tablist" aria-label="Visitor management tabs" class="flex flex-wrap items-center gap-1.5" :class="tablistClass" @keydown="handleKeydown">
@@ -63,9 +70,12 @@
 
 <script setup>
 import { ref } from 'vue';
+import { useVisitorStore } from '../../stores/visitorStore';
 import ModuleTabs from '../common/ModuleTabs.vue';
+import SectionErrorBanner from '../common/SectionErrorBanner.vue';
 import VisitorDashboard from './VisitorDashboard.vue';
 import WatchlistManager from './WatchlistManager.vue';
 
+const visitorStore = useVisitorStore();
 const activeSubTab = ref('dashboard');
 </script>

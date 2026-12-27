@@ -10,8 +10,10 @@ Artisan::command('inspire', function () {
 
 Schedule::command('camera:sync-personnel')->everyFiveMinutes();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+Schedule::command('model:prune')->daily();
 Schedule::job(new \App\Jobs\DetectOverstayVisitorsJob())->everyFiveMinutes();
 Schedule::job(new \App\Jobs\ExpireNoShowVisitsJob())->dailyAt('00:00');
+Schedule::job(new \App\Jobs\ProcessScheduledOffboardingsJob())->dailyAt('00:05');
 Schedule::job(new \App\Jobs\DailyAttendanceFinalizerJob())->dailyAt('23:55');
 Schedule::job(new \App\Jobs\ReapExpiredDeviceCommandsJob())->everyMinute();
 

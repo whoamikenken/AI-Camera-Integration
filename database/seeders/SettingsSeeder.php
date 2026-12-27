@@ -259,6 +259,48 @@ class SettingsSeeder extends Seeder
                 'description' => 'Standard paid hours per regular workday',
                 'is_public' => false,
             ],
+
+            // Data Retention & Privacy Group
+            [
+                'group' => 'retention',
+                'key' => 'retention.stranger_snaps_days',
+                'value' => '30',
+                'type' => 'integer',
+                'description' => 'Number of days to retain stranger capture snapshots and associated face images (0 disables pruning)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'retention',
+                'key' => 'retention.access_logs_days',
+                'value' => '365',
+                'type' => 'integer',
+                'description' => 'Number of days to retain biometric verification access logs and snapshot media (0 disables pruning)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'retention',
+                'key' => 'retention.device_commands_days',
+                'value' => '30',
+                'type' => 'integer',
+                'description' => 'Number of days to retain edge camera downlink command history (0 disables pruning)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'retention',
+                'key' => 'retention.sync_tasks_days',
+                'value' => '30',
+                'type' => 'integer',
+                'description' => 'Number of days to retain personnel synchronization outbox tasks (0 disables pruning)',
+                'is_public' => false,
+            ],
+            [
+                'group' => 'retention',
+                'key' => 'retention.audit_logs_days',
+                'value' => '365',
+                'type' => 'integer',
+                'description' => 'Number of days to retain system audit trail entries (0 disables pruning)',
+                'is_public' => false,
+            ],
         ];
 
         foreach ($settings as $setting) {

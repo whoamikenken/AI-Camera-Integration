@@ -513,7 +513,7 @@
                                 <div class="text-xs font-mono text-slate-800 dark:text-slate-200">
                                     {{ sub.platform_username ? `@${sub.platform_username}` : sub.platform_user_id }}
                                 </div>
-                                <div v-if="sub.platform_username" class="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                <div v-if="sub.platform_username" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                                     ID: {{ sub.platform_user_id }}
                                 </div>
                             </td>
@@ -572,7 +572,7 @@
                                     >
                                         {{ sub.last_delivery_status === 'sent' ? '✓ Sent' : '✕ Failed' }}
                                     </span>
-                                    <div v-if="sub.last_notified_at" class="text-[10px] text-slate-400 dark:text-slate-500">
+                                    <div v-if="sub.last_notified_at" class="text-[10px] text-slate-500 dark:text-slate-400">
                                         {{ formatTimestamp(sub.last_notified_at) }}
                                     </div>
                                 </div>

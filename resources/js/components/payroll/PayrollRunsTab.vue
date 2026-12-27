@@ -229,6 +229,82 @@
                 </div>
             </div>
 
+            <!-- Finalized / Paid Disbursement & Compliance Actions -->
+            <div
+                v-if="['FINALIZED', 'PAID'].includes(payrollStore.activeRun.status)"
+                class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+            >
+                <div class="space-y-0.5">
+                    <h4 class="text-xs font-bold text-slate-900 dark:text-slate-100">Disbursement &amp; Statutory Compliance</h4>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Export bank credit files, monthly remittance schedules, or batch-distribute payslips.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Bank Disbursement Export -->
+                    <div class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
+                        <label for="bank-disbursement-format" class="sr-only">Bank disbursement template</label>
+                        <select
+                            id="bank-disbursement-format"
+                            v-model="bankDisbursementFormat"
+                            class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                            <option value="generic">Generic Bank</option>
+                            <option value="bdo">BDO Payroll</option>
+                            <option value="bpi">BPI ExpressLink</option>
+                        </select>
+                        <label for="bank-disbursement-file-format" class="sr-only">Bank disbursement file format</label>
+                        <select
+                            id="bank-disbursement-file-format"
+                            v-model="bankDisbursementFileFormat"
+                            class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                            <option value="csv">CSV</option>
+                            <option value="xlsx">XLSX</option>
+                        </select>
+                        <button
+                            type="button"
+                            @click="handleExportBankDisbursement"
+                            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                            🏦 Export Bank Disbursement
+                        </button>
+                    </div>
+
+                    <!-- Statutory Remittance Export -->
+                    <div class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
+                        <label for="statutory-agency-select" class="sr-only">Statutory remittance agency</label>
+                        <select
+                            id="statutory-agency-select"
+                            v-model="statutoryAgency"
+                            class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                            <option value="all">All Statutory</option>
+                            <option value="sss">SSS</option>
+                            <option value="philhealth">PhilHealth</option>
+                            <option value="pagibig">Pag-IBIG</option>
+                            <option value="withholding_tax">Withholding Tax</option>
+                        </select>
+                        <button
+                            type="button"
+                            @click="handleExportStatutoryRemittance"
+                            class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                            📑 Export Statutory Remittance
+                        </button>
+                    </div>
+
+                    <!-- Distribute Payslips -->
+                    <button
+                        v-if="canFinalizePayroll || canManagePayroll"
+                        type="button"
+                        @click="openDistributeModal"
+                        :disabled="payrollStore.saving"
+                        class="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+                    >
+                        ✉ Distribute Payslips
+                    </button>
+                </div>
+            </div>
+
             <!-- Live Compute / Finalize Progress Bar -->
             <div v-if="['CALCULATING', 'FINALIZING'].includes(payrollStore.activeRun.status)" class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 space-y-2">
                 <div class="flex items-center justify-between text-xs text-indigo-700 dark:text-indigo-300 font-semibold">
@@ -447,6 +523,53 @@
                 </div>
             </div>
         </div>
+        <!-- Distribute Payslips Modal -->
+        <div
+            v-if="showDistributeModal"
+            ref="distributeModalRef"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="distribute-payslips-title"
+            tabindex="-1"
+            @keydown.escape="closeDistributeModal"
+            @click.self="closeDistributeModal"
+            class="fixed inset-0 z-50 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                    <h3 id="distribute-payslips-title" class="text-base font-bold text-slate-900 dark:text-slate-100">Distribute Payslips</h3>
+                    <button type="button" @click="closeDistributeModal" aria-label="Close distribute payslips dialog" class="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">&times;</button>
+                </div>
+                <p class="text-xs text-slate-600 dark:text-slate-300">
+                    Queue batch payslip delivery for <span class="font-mono font-semibold text-slate-900 dark:text-slate-100">{{ payrollStore.activeRun?.run_code }}</span>.
+                </p>
+                <fieldset class="space-y-2">
+                    <legend class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Delivery Channels</legend>
+                    <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" value="email" v-model="distributeForm.channels" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500" />
+                        <span>Email (with PDF attachment)</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" value="telegram" v-model="distributeForm.channels" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500" />
+                        <span>Telegram Bot (linked accounts)</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" value="viber" v-model="distributeForm.channels" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500" />
+                        <span>Viber Bot (linked accounts)</span>
+                    </label>
+                </fieldset>
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" v-model="distributeForm.password_protect" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500" />
+                        <span>Password-protect PDF attachments (uses Employee Code)</span>
+                    </label>
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="closeDistributeModal" class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer">Cancel</button>
+                    <button type="button" @click="confirmDistributePayslips" :disabled="distributeForm.channels.length === 0 || payrollStore.saving" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer">Queue Distribution</button>
+                </div>
+            </div>
+        </div>
     </section>
 </template>
 
@@ -478,8 +601,18 @@ const voidReason = ref('');
 const newRunModalRef = ref(null);
 const voidModalRef = ref(null);
 const voidReasonRef = ref(null);
+const showDistributeModal = ref(false);
+const distributeModalRef = ref(null);
+const bankDisbursementFormat = ref('generic');
+const bankDisbursementFileFormat = ref('csv');
+const statutoryAgency = ref('all');
+const distributeForm = reactive({
+    channels: ['email'],
+    password_protect: false,
+});
 let newRunTriggerEl = null;
 let voidTriggerEl = null;
+let distributeTriggerEl = null;
 
 const canManagePayroll = computed(() => authStore.hasPermission('payroll.manage'));
 const canApprovePayroll = computed(() => authStore.hasPermission('payroll.approve'));
@@ -599,6 +732,56 @@ const confirmVoidRun = async () => {
     if (!payrollStore.activeRun || voidReason.value.trim().length < 10) return;
     await payrollStore.transitionRun(payrollStore.activeRun.id, 'void', { void_reason: voidReason.value.trim() });
     closeVoidModal();
+};
+
+const openDistributeModal = () => {
+    if (typeof document !== 'undefined') {
+        distributeTriggerEl = document.activeElement;
+    }
+    distributeForm.channels = ['email'];
+    distributeForm.password_protect = false;
+    showDistributeModal.value = true;
+    nextTick(() => {
+        distributeModalRef.value?.focus();
+    });
+};
+
+const closeDistributeModal = () => {
+    showDistributeModal.value = false;
+    if (distributeTriggerEl && typeof distributeTriggerEl.focus === 'function') {
+        const el = distributeTriggerEl;
+        distributeTriggerEl = null;
+        nextTick(() => el.focus());
+    }
+};
+
+const confirmDistributePayslips = async () => {
+    if (!payrollStore.activeRun || distributeForm.channels.length === 0) return;
+    await payrollStore.distributePayslips(payrollStore.activeRun.id, {
+        channels: [...distributeForm.channels],
+        password_protect: distributeForm.password_protect,
+    });
+    closeDistributeModal();
+};
+
+const handleExportBankDisbursement = async () => {
+    if (!payrollStore.activeRun) return;
+    await payrollStore.exportBankDisbursement(
+        payrollStore.activeRun.id,
+        payrollStore.activeRun.run_code,
+        bankDisbursementFormat.value,
+        bankDisbursementFileFormat.value
+    );
+};
+
+const handleExportStatutoryRemittance = async () => {
+    if (!payrollStore.activeRun) return;
+    await payrollStore.exportStatutoryRemittance({
+        year: payrollStore.activeRun.period_year,
+        month: payrollStore.activeRun.period_month,
+        agency: statutoryAgency.value,
+        format: 'xlsx',
+    });
 };
 
 onMounted(async () => {

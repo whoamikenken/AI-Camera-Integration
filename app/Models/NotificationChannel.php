@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class NotificationChannel extends Model
 {
@@ -24,6 +25,8 @@ class NotificationChannel extends Model
         self::DRIVER_WEBHOOK,
     ];
 
+    public const CIRCUIT_BREAKER_THRESHOLD = 10;
+
     public const LEVEL_RANK = [
         'info' => 1,
         'warning' => 2,
@@ -37,11 +40,17 @@ class NotificationChannel extends Model
         'driver',
         'is_active',
         'config',
+        'signing_secret',
         'categories',
         'min_level',
         'last_sent_at',
         'last_status',
         'last_error',
+        'consecutive_failures',
+    ];
+
+    protected $hidden = [
+        'signing_secret',
     ];
 
     protected function casts(): array
@@ -50,14 +59,26 @@ class NotificationChannel extends Model
             'organization_id' => 'integer',
             'is_active' => 'boolean',
             'config' => 'encrypted:array',
+            'signing_secret' => 'encrypted',
             'categories' => 'array',
             'last_sent_at' => 'datetime',
+            'consecutive_failures' => 'integer',
         ];
     }
 
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(NotificationChannelDelivery::class, 'notification_channel_id');
+    }
+
+    public static function generateSigningSecret(): string
+    {
+        return 'whsec_' . bin2hex(random_bytes(24));
     }
 
     /**
@@ -125,6 +146,9 @@ class NotificationChannel extends Model
             $maskedConfig['username'] = (string) $cfg['username'];
         }
 
+        $consecutiveFailures = (int) ($this->consecutive_failures ?? 0);
+        $hasSigningSecret = ! empty($this->signing_secret);
+
         return [
             'id' => $this->id,
             'organization_id' => $this->organization_id,
@@ -132,11 +156,15 @@ class NotificationChannel extends Model
             'driver' => $this->driver,
             'is_active' => $this->is_active,
             'config' => $maskedConfig,
+            'has_signing_secret' => $hasSigningSecret,
+            'signing_secret_masked' => $hasSigningSecret ? self::maskSecret((string) $this->signing_secret) : null,
             'categories' => $this->categories ?: ['all'],
             'min_level' => $this->min_level,
             'last_sent_at' => $this->last_sent_at?->toISOString(),
             'last_status' => $this->last_status,
             'last_error' => $this->last_error,
+            'consecutive_failures' => $consecutiveFailures,
+            'circuit_breaker_tripped' => ! $this->is_active && $consecutiveFailures >= self::CIRCUIT_BREAKER_THRESHOLD,
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

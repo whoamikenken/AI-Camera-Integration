@@ -6,6 +6,7 @@ use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\Personnel;
 use App\Models\SyncTask;
+use App\Services\AccessScheduleEvaluator;
 use App\Services\CameraMqttService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -119,7 +120,8 @@ class SyncDevicePersonnelJob implements ShouldQueue
                     return;
                 }
 
-                $info = $cameraService->buildPersonnelInfo($person);
+                $effectivePerson = $this->applyScheduleWindow($person, $device);
+                $info = $cameraService->buildPersonnelInfo($effectivePerson);
                 $payload = [
                     'operator' => 'EditPerson',
                     'info' => array_merge([
@@ -142,7 +144,7 @@ class SyncDevicePersonnelJob implements ShouldQueue
                     'payload' => $loggablePayload,
                 ]);
 
-                $res = $cameraService->addOrUpdatePerson($device, $person);
+                $res = $cameraService->addOrUpdatePerson($device, $effectivePerson);
             }
 
             if ($res['success']) {
@@ -242,7 +244,8 @@ class SyncDevicePersonnelJob implements ShouldQueue
             ];
         } else {
             $operator = $this->action === 'EDIT' ? 'EditPersonsNew' : 'AddPersons';
-            $personPayload = static::formatWanPersonInfo($person, $cameraService);
+            $effectivePerson = $this->applyScheduleWindow($person, $device);
+            $personPayload = static::formatWanPersonInfo($effectivePerson, $cameraService);
             $operatorInfo = [
                 'Total' => 1,
                 'DeviceID' => (string) $device->device_id,
@@ -320,5 +323,24 @@ class SyncDevicePersonnelJob implements ShouldQueue
         }
 
         return $info;
+    }
+
+    /**
+     * Apply time-bounded schedule window overrides to an in-memory clone of the Personnel model
+     * when an active AccessScheduleRule is attached to this personnel + device assignment.
+     */
+    protected function applyScheduleWindow(Personnel $person, Device $device): Personnel
+    {
+        $window = app(AccessScheduleEvaluator::class)->computeValidWindow($person, $device);
+        if (! $window) {
+            return $person;
+        }
+
+        $bounded = clone $person;
+        $bounded->temp_valid = (int) $window['temp_valid'];
+        $bounded->valid_begin = $window['valid_begin'];
+        $bounded->valid_end = $window['valid_end'];
+
+        return $bounded;
     }
 }

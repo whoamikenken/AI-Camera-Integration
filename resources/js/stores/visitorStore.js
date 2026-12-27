@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { sanitizeApiError } from '../utils/apiError';
 
 export const useVisitorStore = defineStore('visitor', {
     state: () => ({
@@ -9,6 +10,7 @@ export const useVisitorStore = defineStore('visitor', {
         watchlist: [],
         loading: false,
         saving: false,
+        error: null,
         filters: {
             status: '',
             sync_status: '',
@@ -40,6 +42,7 @@ export const useVisitorStore = defineStore('visitor', {
     actions: {
         async fetchVisits(page = 1) {
             this.loading = true;
+            this.error = null;
             try {
                 const params = {
                     page,
@@ -74,7 +77,7 @@ export const useVisitorStore = defineStore('visitor', {
                     this.computeVisitorStats();
                 }
             } catch (err) {
-                notify.error('Visits Fetch Error', err.response?.data?.message || 'Unable to load visits.');
+                this.error = sanitizeApiError(err, 'Visitor records are temporarily unavailable. Please try again shortly.');
             } finally {
                 this.loading = false;
             }
@@ -141,7 +144,7 @@ export const useVisitorStore = defineStore('visitor', {
                 notify.success('Visitor Registered', 'Visitor identity created.');
                 return res.data.data || res.data;
             } catch (err) {
-                notify.error('Registration Error', err.response?.data?.message || 'Could not register visitor.');
+                notify.error('Registration Error', sanitizeApiError(err, 'Could not register visitor. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -156,7 +159,7 @@ export const useVisitorStore = defineStore('visitor', {
                 await this.fetchVisits(1);
                 return res.data;
             } catch (err) {
-                notify.error('Pre-registration Failed', err.response?.data?.message || 'Could not pre-register visit.');
+                notify.error('Pre-registration Failed', sanitizeApiError(err, 'Could not pre-register visit. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -170,7 +173,7 @@ export const useVisitorStore = defineStore('visitor', {
                 await this.fetchVisits(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Check-In Failed', err.response?.data?.message || 'Could not check in visitor.');
+                notify.error('Check-In Failed', sanitizeApiError(err, 'Could not check in visitor. Please try again shortly.'));
                 throw err;
             }
         },
@@ -182,7 +185,7 @@ export const useVisitorStore = defineStore('visitor', {
                 await this.fetchVisits(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Check-Out Failed', err.response?.data?.message || 'Could not check out visitor.');
+                notify.error('Check-Out Failed', sanitizeApiError(err, 'Could not check out visitor. Please try again shortly.'));
                 throw err;
             }
         },
@@ -197,7 +200,7 @@ export const useVisitorStore = defineStore('visitor', {
                 await this.fetchVisits(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Watchlist Error', err.response?.data?.message || 'Failed to update watchlist.');
+                notify.error('Watchlist Error', sanitizeApiError(err, 'Failed to update watchlist. Please try again shortly.'));
                 throw err;
             }
         },
@@ -217,7 +220,7 @@ export const useVisitorStore = defineStore('visitor', {
                 const res = await apiClient.get(`/visitors/${visitorId}/history`);
                 return res.data?.data || res.data;
             } catch (err) {
-                notify.error('History Load Error', err.response?.data?.message || 'Could not load visitor history.');
+                notify.error('History Load Error', sanitizeApiError(err, 'Could not load visitor history. Please try again shortly.'));
                 throw err;
             }
         },
@@ -233,7 +236,7 @@ export const useVisitorStore = defineStore('visitor', {
                 await this.fetchVisits(1);
                 return res.data?.data || res.data;
             } catch (err) {
-                notify.error('Check-In Failed', err.response?.data?.message || 'Could not complete visitor check-in.');
+                notify.error('Check-In Failed', sanitizeApiError(err, 'Could not complete visitor check-in. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -253,7 +256,7 @@ export const useVisitorStore = defineStore('visitor', {
                 }
                 return updated;
             } catch (err) {
-                notify.error('Retry Failed', err.response?.data?.message || 'Could not retry camera sync.');
+                notify.error('Retry Failed', sanitizeApiError(err, 'Could not retry camera sync. Please try again shortly.'));
                 throw err;
             }
         },
@@ -354,7 +357,7 @@ export const useVisitorStore = defineStore('visitor', {
                 await this.fetchVisits(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Cancellation Failed', err.response?.data?.message || 'Could not cancel visit.');
+                notify.error('Cancellation Failed', sanitizeApiError(err, 'Could not cancel visit. Please try again shortly.'));
                 throw err;
             }
         },

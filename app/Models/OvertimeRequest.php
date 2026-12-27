@@ -21,6 +21,9 @@ class OvertimeRequest extends Model
         'approved_by',
         'approved_at',
         'rejection_reason',
+        'cancellation_reason',
+        'cancelled_by',
+        'cancelled_at',
     ];
 
     protected function casts(): array
@@ -30,6 +33,7 @@ class OvertimeRequest extends Model
             'requested_minutes' => 'integer',
             'approved_minutes' => 'integer',
             'approved_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -46,5 +50,10 @@ class OvertimeRequest extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 }

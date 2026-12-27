@@ -146,7 +146,7 @@
         </div>
 
         <!-- Quick-Fill Developer / Demo Switcher -->
-        <div class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
+        <div v-if="enableDemoLogin" class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
           <div class="flex items-center justify-between mb-2">
             <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Quick Fill Roles</span>
             <span class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">pw: password</span>
@@ -274,6 +274,7 @@ import notify, { getSwalThemeConfig } from '../utils/notify';
 
 const authStore = useAuthStore();
 const themeStore = useThemeStore();
+const enableDemoLogin = import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
 const showPassword = ref(false);
 const emailInput = ref(null);
 const allowSelfRegistration = ref(false);

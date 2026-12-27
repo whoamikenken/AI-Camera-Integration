@@ -37,7 +37,11 @@ class PersonnelObserver
             }
         }
 
-        SyncPersonnelJob::dispatch($personnel->id, 'EDIT');
+        // Skip dispatching EDIT sync when personnel is revoked or transitioning revocation state;
+        // offboarding/rehire workflows explicitly dispatch DELETE / ADD after transaction commit.
+        if ($personnel->revoked_at === null && ! $personnel->wasChanged('revoked_at')) {
+            SyncPersonnelJob::dispatch($personnel->id, 'EDIT');
+        }
         broadcast(new PersonnelUpdated(
             action: 'updated',
             personType: (int) $personnel->person_type,

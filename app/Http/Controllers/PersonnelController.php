@@ -8,13 +8,17 @@ use App\Http\Requests\StorePersonnelRequest;
 use App\Http\Requests\UpdatePersonnelRequest;
 use App\Jobs\SyncPersonnelJob;
 use App\Models\Personnel;
+use App\Services\DataErasureService;
 use App\Services\ImageStorageService;
+use App\Traits\ResolvesTenantOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PersonnelController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function __construct(protected ImageStorageService $storageService)
     {
     }
@@ -27,9 +31,19 @@ class PersonnelController extends Controller
                 'gender', 'id_card', 'tel_num', 'address', 'native', 'notes',
                 'mj_card_no', 'mj_card_from', 'birthday', 'photo_path',
                 'temp_valid', 'valid_begin', 'valid_end', 'effect_number',
+                'revoked_at', 'revocation_reason',
+                'biometric_consent_at', 'biometric_consent_version',
                 'created_at', 'updated_at',
             ])
-            ->with(['employee:id,personnel_id,employee_code,first_name,last_name,department_id,designation_id']);
+            ->with(['employee:id,personnel_id,organization_id,employee_code,first_name,last_name,department_id,designation_id']);
+
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId !== null) {
+            $query->where(function ($q) use ($tenantOrgId) {
+                $q->whereHas('employee', fn ($eq) => $eq->where('organization_id', $tenantOrgId))
+                    ->orWhereDoesntHave('employee');
+            });
+        }
 
         if ($search = trim((string) $request->input('search'))) {
             $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
@@ -43,11 +57,11 @@ class PersonnelController extends Controller
             });
         }
 
-        if ($request->has('person_type') && $request->input('person_type') !== '') {
+        if ($request->filled('person_type')) {
             $query->where('person_type', (int) $request->input('person_type'));
         }
 
-        if ($request->has('temp_valid') && $request->input('temp_valid') !== '') {
+        if ($request->filled('temp_valid')) {
             $query->where('temp_valid', (int) $request->input('temp_valid'));
         }
 
@@ -104,13 +118,25 @@ class PersonnelController extends Controller
         return response()->json($person, 201);
     }
 
-    public function show(Personnel $personnel): JsonResponse
+    public function show(Request $request, Personnel $personnel): JsonResponse
     {
+        if (! $this->canAccessPersonnel($request, $personnel)) {
+            return response()->json([
+                'message' => 'Unauthorized access to personnel outside your organization.',
+            ], 403);
+        }
+
         return response()->json($personnel);
     }
 
     public function update(UpdatePersonnelRequest $request, Personnel $personnel): JsonResponse
     {
+        if (! $this->canAccessPersonnel($request, $personnel)) {
+            return response()->json([
+                'message' => 'Unauthorized access to personnel outside your organization.',
+            ], 403);
+        }
+
         $validated = $request->validated();
 
         if ($request->hasFile('photo')) {
@@ -150,8 +176,14 @@ class PersonnelController extends Controller
         return response()->json($personnel);
     }
 
-    public function destroy(Personnel $personnel): JsonResponse
+    public function destroy(Request $request, Personnel $personnel): JsonResponse
     {
+        if (! $this->canAccessPersonnel($request, $personnel)) {
+            return response()->json([
+                'message' => 'Unauthorized access to personnel outside your organization.',
+            ], 403);
+        }
+
         $personnel->delete();
 
         return response()->json(['message' => 'Personnel removed successfully']);
@@ -159,14 +191,56 @@ class PersonnelController extends Controller
 
     public function syncNow(Request $request, Personnel $personnel): JsonResponse
     {
+        if (! $this->canAccessPersonnel($request, $personnel)) {
+            return response()->json([
+                'message' => 'Unauthorized access to personnel outside your organization.',
+            ], 403);
+        }
+
         $targetDeviceId = $request->input('device_id');
         SyncPersonnelJob::dispatch($personnel->id, 'ADD', $targetDeviceId);
 
         return response()->json(['message' => 'Sync task dispatched successfully']);
     }
 
-    public function convertToEmployee(Personnel $personnel): JsonResponse
+    public function eraseBiometrics(
+        Request $request,
+        Personnel $personnel,
+        DataErasureService $erasureService
+    ): JsonResponse {
+        $personnel->loadMissing('employee');
+        if ($personnel->employee && ! $this->canAccessTenantOrg($request, $personnel->employee->organization_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized to erase biometric data outside your organization.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:500',
+        ]);
+
+        $result = $erasureService->erasePersonnelBiometrics(
+            $personnel,
+            $validated['reason'] ?? null,
+            $personnel->employee?->organization_id ?? $this->resolveTenantOrganizationId($request)
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Personnel biometric data and PII erased successfully.',
+            'data' => $result,
+        ]);
+    }
+
+    public function convertToEmployee(Request $request, Personnel $personnel): JsonResponse
     {
+        if (! $this->canAccessPersonnel($request, $personnel)) {
+            return response()->json([
+                'message' => 'Unauthorized access to personnel outside your organization.',
+            ], 403);
+        }
+
         $personnel->load('employee');
         if ($personnel->employee) {
             return response()->json([
@@ -186,7 +260,7 @@ class PersonnelController extends Controller
         $firstName = $nameParts[0] ?: "Person {$personnel->customize_id}";
         $lastName = $nameParts[1] ?? '';
 
-        $employee = \App\Models\Employee::create([
+        $employeeData = [
             'personnel_id' => $personnel->id,
             'employee_code' => $employeeCode,
             'first_name' => $firstName,
@@ -196,7 +270,14 @@ class PersonnelController extends Controller
             'phone' => $personnel->tel_num,
             'avatar' => $personnel->photo_path,
             'date_of_joining' => now()->toDateString(),
-        ]);
+        ];
+
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId !== null) {
+            $employeeData['organization_id'] = $tenantOrgId;
+        }
+
+        $employee = \App\Models\Employee::create($employeeData);
 
         return response()->json([
             'message' => "Personnel {$personnel->name} (#{$personnel->customize_id}) added to Employee Directory as Employee #{$employee->employee_code}.",
@@ -207,6 +288,12 @@ class PersonnelController extends Controller
     public function bulkSync(BulkSyncPersonnelRequest $request): JsonResponse
     {
         $validated = $request->validated();
+
+        if (! $this->canAccessAllPersonnel($request, $validated['personnel_ids'])) {
+            return response()->json([
+                'message' => 'Unauthorized to sync personnel outside your organization.',
+            ], 403);
+        }
 
         $campaign = \App\Models\BulkCampaign::create([
             'user_id' => $request->user()?->id,
@@ -239,6 +326,12 @@ class PersonnelController extends Controller
     {
         $validated = $request->validated();
 
+        if (! $this->canAccessAllPersonnel($request, $validated['personnel_ids'])) {
+            return response()->json([
+                'message' => 'Unauthorized to delete personnel outside your organization.',
+            ], 403);
+        }
+
         $campaign = \App\Models\BulkCampaign::create([
             'user_id' => $request->user()?->id,
             'campaign_type' => 'delete_personnel',
@@ -262,6 +355,30 @@ class PersonnelController extends Controller
             'message' => 'Bulk personnel deletion campaign queued.',
             'data' => $campaign,
         ], 202);
+    }
+
+    protected function canAccessPersonnel(Request $request, Personnel $personnel): bool
+    {
+        $personnel->loadMissing('employee');
+        if ($personnel->employee) {
+            return $this->canAccessTenantOrg($request, $personnel->employee->organization_id);
+        }
+
+        return true;
+    }
+
+    protected function canAccessAllPersonnel(Request $request, array $personnelIds): bool
+    {
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId === null) {
+            return true;
+        }
+
+        return ! \App\Models\Employee::query()
+            ->whereIn('personnel_id', $personnelIds)
+            ->whereNotNull('organization_id')
+            ->where('organization_id', '!=', $tenantOrgId)
+            ->exists();
     }
 }
 

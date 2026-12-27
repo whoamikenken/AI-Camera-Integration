@@ -5,10 +5,10 @@
         aria-modal="true"
         aria-labelledby="visitor-wizard-title"
         @keydown.escape="close"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm overflow-y-auto"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm overflow-y-auto"
         @click.self="close"
     >
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-5 max-h-[85vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div class="flex items-center space-x-2">
                     <span class="text-xl" aria-hidden="true">🪪</span>
@@ -23,7 +23,7 @@
                                     :key="step"
                                     :aria-current="currentStep === step ? 'step' : undefined"
                                     class="flex items-center gap-1.5 text-xs font-semibold"
-                                    :class="currentStep === step ? 'text-indigo-600 dark:text-indigo-400' : (currentStep > step ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')"
+                                    :class="currentStep === step ? 'text-indigo-600 dark:text-indigo-400' : (currentStep > step ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400')"
                                 >
                                     <span
                                         class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] border"
@@ -43,8 +43,10 @@
                     type="button"
                     @click="close"
                     aria-label="Close visitor check-in wizard"
-                    class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-bold p-1 cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >✕</button>
+                    class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                    <X class="w-4 h-4" aria-hidden="true" />
+                </button>
             </div>
 
             <!-- Error Banner -->
@@ -95,7 +97,7 @@
                         />
                         <div
                             v-if="searchingVisitors"
-                            class="absolute right-3 top-2 text-[11px] text-slate-400 dark:text-slate-500"
+                            class="absolute right-3 top-2 text-[11px] text-slate-500 dark:text-slate-400"
                         >
                             Searching...
                         </div>
@@ -172,16 +174,27 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="vis_first_name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">First Name *</label>
+                        <label for="vis_first_name" class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                            <span>First Name</span>
+                            <span v-if="!selectedVisitor" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">Required</span>
+                        </label>
                         <input
                             id="vis_first_name"
                             v-model="form.first_name"
+                            @blur="validateStep1Field('first_name')"
+                            @input="fieldErrors.first_name && validateStep1Field('first_name')"
                             :disabled="!!selectedVisitor"
                             type="text"
                             required
                             aria-required="true"
-                            class="w-full bg-white dark:bg-slate-800 disabled:bg-slate-100 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
+                            :aria-invalid="fieldErrors.first_name ? 'true' : undefined"
+                            :aria-describedby="fieldErrors.first_name ? 'vis_first_name_error' : undefined"
+                            class="w-full bg-white dark:bg-slate-800 disabled:bg-slate-100 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-400 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 shadow-xs"
+                            :class="fieldErrors.first_name ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 dark:border-slate-700 focus:ring-indigo-500/20 focus:border-indigo-500'"
                         />
+                        <p v-if="fieldErrors.first_name" id="vis_first_name_error" role="alert" class="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                            {{ fieldErrors.first_name }}
+                        </p>
                     </div>
                     <div>
                         <label for="vis_last_name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Last Name</label>
@@ -222,9 +235,17 @@
                         <input
                             id="vis_email"
                             v-model="form.email"
+                            @blur="validateStep1Field('email')"
+                            @input="fieldErrors.email && validateStep1Field('email')"
                             type="email"
-                            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
+                            :aria-invalid="fieldErrors.email ? 'true' : undefined"
+                            :aria-describedby="fieldErrors.email ? 'vis_email_error' : undefined"
+                            class="w-full bg-white dark:bg-slate-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 shadow-xs"
+                            :class="fieldErrors.email ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 dark:border-slate-700 focus:ring-indigo-500/20 focus:border-indigo-500'"
                         />
+                        <p v-if="fieldErrors.email" id="vis_email_error" role="alert" class="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                            {{ fieldErrors.email }}
+                        </p>
                     </div>
                     <div>
                         <label for="vis_notes" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Notes</label>
@@ -307,47 +328,73 @@
 
             <!-- Step 3: Biometric Face Enrollment & NDA -->
             <div v-if="currentStep === 3" class="space-y-4">
-                <div class="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/30 flex flex-col sm:flex-row items-center gap-4">
+                <div
+                    @dragover.prevent="isDraggingPhoto = true"
+                    @dragenter.prevent="isDraggingPhoto = true"
+                    @dragleave.prevent="isDraggingPhoto = false"
+                    @drop.prevent="handlePhotoDrop"
+                    class="p-4 rounded-xl border-2 border-dashed flex flex-col sm:flex-row items-center gap-4 transition-colors"
+                    :class="
+                        isDraggingPhoto
+                            ? 'bg-indigo-100/70 dark:bg-indigo-500/20 border-indigo-500 dark:border-indigo-400'
+                            : 'bg-indigo-50/60 dark:bg-indigo-500/10 border-indigo-200/80 dark:border-indigo-500/30'
+                    "
+                >
                     <div class="relative shrink-0">
                         <div class="w-24 h-24 rounded-2xl bg-white dark:bg-slate-800 border-2 border-indigo-200 dark:border-indigo-500/40 overflow-hidden shadow-xs flex items-center justify-center">
                             <img v-if="facePreviewUrl" :src="facePreviewUrl" alt="Visitor face biometric preview" class="w-full h-full object-cover" />
-                            <span v-else class="text-3xl text-slate-300 dark:text-slate-600" aria-hidden="true">👤</span>
+                            <User v-else class="w-9 h-9 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                         </div>
                         <button
                             v-if="facePreviewUrl && !selectedVisitor?.photo_url"
                             type="button"
                             @click="clearFace"
                             aria-label="Remove visitor face"
-                            class="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs shadow-xs hover:bg-rose-600 cursor-pointer"
-                        >✕</button>
+                            class="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs shadow-xs hover:bg-rose-600 cursor-pointer"
+                        >
+                            <X class="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
                     </div>
 
                     <div class="flex-1 space-y-2 text-center sm:text-left">
                         <div class="text-xs font-bold text-indigo-950 dark:text-indigo-200">Biometric Face Enrollment</div>
-                        <p class="text-[11px] text-indigo-700/90 dark:text-indigo-300 leading-relaxed">
+                        <p class="text-[11px] text-indigo-800/90 dark:text-indigo-300 leading-relaxed">
                             {{ selectedVisitor?.photo_url && !photoFile && !photoBase64 && !selectedStrangerSnapId
-                                ? 'Reusing this returning visitor’s saved face profile. You may also capture or upload a new photo.'
-                                : 'Attach a clear frontal face photo to sync into the AI IP camera temporary whitelist via the Sync Outbox Queue.' }}
+                                ? 'Reusing this returning visitor’s saved face profile. Drag and drop or capture a new photo to replace it.'
+                                : 'Drag and drop a clear frontal face photo here, upload from disk, or capture via webcam to sync into the camera temporary whitelist.' }}
+                        </p>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-400">
+                            Accepted formats: <strong class="font-semibold">JPG, PNG, WEBP</strong> · Max file size: <strong class="font-semibold">5 MB</strong>
+                        </p>
+                        <p
+                            v-if="fieldErrors.photo"
+                            role="alert"
+                            class="text-[11px] font-medium text-rose-700 dark:text-rose-400"
+                        >
+                            {{ fieldErrors.photo }}
                         </p>
                         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-                            <label for="vis_photo_upload" class="px-3 py-1.5 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-400 dark:hover:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2 dark:focus-within:ring-offset-slate-900">
-                                <span>📁 Upload Photo</span>
+                            <label for="vis_photo_upload" class="px-3 py-1.5 min-h-[44px] sm:min-h-[34px] bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-400 dark:hover:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2 dark:focus-within:ring-offset-slate-900">
+                                <Upload class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>Upload Photo</span>
                                 <input id="vis_photo_upload" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="handleFileUpload" />
                             </label>
                             <button
                                 v-if="hasWebcamSupport"
                                 type="button"
                                 @click="openWebcam"
-                                class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                                class="px-3 py-1.5 min-h-[44px] sm:min-h-[34px] bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors"
                             >
-                                <span>📷 Webcam</span>
+                                <Camera class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>Webcam</span>
                             </button>
                             <button
                                 type="button"
                                 @click="toggleStrangerSnapPicker"
-                                class="px-3 py-1.5 bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                                class="px-3 py-1.5 min-h-[44px] sm:min-h-[34px] bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 font-semibold text-xs rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors"
                             >
-                                <span>🎭 {{ showSnapPicker ? 'Hide Stranger Snaps' : 'From Stranger Snaps' }}</span>
+                                <UserRoundSearch class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>{{ showSnapPicker ? 'Hide Stranger Snaps' : 'From Stranger Snaps' }}</span>
                             </button>
                         </div>
                     </div>
@@ -447,6 +494,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
+import { Camera, Upload, User, UserRoundSearch, X } from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import { useVisitorStore } from '../../stores/visitorStore';
 import { useEmployeeStore } from '../../stores/employeeStore';
@@ -467,6 +515,35 @@ const employeeStore = useEmployeeStore();
 const currentStep = ref(1);
 const submitting = ref(false);
 const stepError = ref('');
+const isDraggingPhoto = ref(false);
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+const fieldErrors = reactive({
+    first_name: '',
+    email: '',
+    photo: '',
+});
+
+const clearFieldErrors = () => {
+    fieldErrors.first_name = '';
+    fieldErrors.email = '';
+    fieldErrors.photo = '';
+};
+
+const validateStep1Field = (field) => {
+    if (field === 'first_name') {
+        fieldErrors.first_name = !selectedVisitor.value && !String(form.first_name || '').trim()
+            ? 'Visitor first name is required.'
+            : '';
+    } else if (field === 'email') {
+        const email = String(form.email || '').trim();
+        fieldErrors.email = email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+            ? 'Please enter a valid email address.'
+            : '';
+    }
+};
 
 // Returning visitor lookup
 const visitorSearchQuery = ref('');
@@ -549,6 +626,8 @@ const setExpiryEndOfDay = () => {
 const resetState = () => {
     currentStep.value = 1;
     stepError.value = '';
+    clearFieldErrors();
+    isDraggingPhoto.value = false;
     visitorSearchQuery.value = '';
     searchResults.value = [];
     selectedVisitor.value = null;
@@ -618,9 +697,18 @@ const clearSelectedVisitor = () => {
     form.notes = '';
 };
 
-const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
+const ingestPhotoFile = async (file) => {
     if (!file) return;
+    fieldErrors.photo = '';
+    if (file.type && !ALLOWED_PHOTO_TYPES.includes(file.type)) {
+        fieldErrors.photo = 'Unsupported file type. Please upload a JPG, PNG, or WEBP image.';
+        return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+        fieldErrors.photo = 'Photo exceeds the 5 MB limit. Please choose a smaller image.';
+        return;
+    }
+
     selectedStrangerSnapId.value = null;
     photoUrl.value = '';
     photoFile.value = file;
@@ -633,6 +721,17 @@ const handleFileUpload = async (e) => {
         };
         reader.readAsDataURL(file);
     }
+};
+
+const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    await ingestPhotoFile(file);
+};
+
+const handlePhotoDrop = async (e) => {
+    isDraggingPhoto.value = false;
+    const file = e.dataTransfer?.files?.[0];
+    await ingestPhotoFile(file);
 };
 
 const openWebcam = async () => {
@@ -687,6 +786,7 @@ const clearFace = () => {
     photoBase64.value = '';
     photoUrl.value = '';
     selectedStrangerSnapId.value = null;
+    fieldErrors.photo = '';
 };
 
 const nextStep = () => {
@@ -696,8 +796,10 @@ const nextStep = () => {
             stepError.value = 'This visitor is on the security watchlist and cannot be checked in.';
             return;
         }
-        if (!selectedVisitor.value && (!form.first_name || !form.first_name.trim())) {
-            stepError.value = "Please provide the visitor's first name or select a returning visitor.";
+        validateStep1Field('first_name');
+        validateStep1Field('email');
+        if (fieldErrors.first_name || fieldErrors.email) {
+            stepError.value = fieldErrors.first_name || fieldErrors.email;
             return;
         }
     }

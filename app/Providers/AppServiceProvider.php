@@ -2,6 +2,16 @@
 
 namespace App\Providers;
 
+use App\Models\Device;
+use App\Models\NotificationChannel;
+use App\Models\OvertimeRequest;
+use App\Models\PayrollRun;
+use App\Models\Payslip;
+use App\Policies\DevicePolicy;
+use App\Policies\NotificationChannelPolicy;
+use App\Policies\OvertimeRequestPolicy;
+use App\Policies\PayrollRunPolicy;
+use App\Policies\PayslipPolicy;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
@@ -19,7 +29,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Contracts\CameraGatewayInterface::class, function ($app) {
-            return $app->environment('testing')
+            return config('camera.gateway_driver', 'mqtt') === 'fake'
                 ? new \App\Gateways\FakeCameraGateway()
                 : $app->make(\App\Gateways\MqttCameraGateway::class);
         });
@@ -78,9 +88,20 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\SyncTask::observe(\App\Observers\SyncTaskObserver::class);
         \App\Models\Device::observe(\App\Observers\DeviceObserver::class);
         \App\Models\User::observe(\App\Observers\UserObserver::class);
+        \App\Models\AccessLog::observe(\App\Observers\AccessLogObserver::class);
+
+        Gate::policy(PayrollRun::class, PayrollRunPolicy::class);
+        Gate::policy(Payslip::class, PayslipPolicy::class);
+        Gate::policy(OvertimeRequest::class, OvertimeRequestPolicy::class);
+        Gate::policy(Device::class, DevicePolicy::class);
+        Gate::policy(NotificationChannel::class, NotificationChannelPolicy::class);
 
         Gate::define('viewApiDocs', function ($user = null) {
-            return true;
+            if (config('scramble.public_docs', false) || ! app()->isProduction()) {
+                return true;
+            }
+
+            return $user !== null && $user->hasRole(['super-admin', 'admin']);
         });
 
         Scramble::afterOpenApiGenerated(function (OpenApi $openApi) {
@@ -89,14 +110,7 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
-        $host = request()->getHost();
-        $forwardedHost = request()->header('X-Forwarded-Host', '');
-        if (
-            app()->environment('production', 'staging') ||
-            str_contains($host, 'camera-dev') ||
-            str_contains($host, '8gategames.com') ||
-            str_contains($forwardedHost, 'camera-dev')
-        ) {
+        if (config('app.disable_vite_hot', false)) {
             \Illuminate\Support\Facades\Vite::useHotFile(storage_path('vite.hot.nonexistent'));
         }
     }

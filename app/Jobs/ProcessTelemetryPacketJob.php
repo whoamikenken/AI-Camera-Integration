@@ -212,8 +212,11 @@ class ProcessTelemetryPacketJob implements ShouldQueue
             $similarity = (float) $info['Similarity'];
         }
 
+        $cachedDevice = $this->deviceId ? Device::findCachedByDeviceId($this->deviceId) : null;
+
         $log = AccessLog::create([
             'device_id' => $this->deviceId,
+            'organization_id' => $cachedDevice?->organization_id,
             'visitor_id' => $linkedVisitorId,
             'visit_id' => $linkedVisit?->id,
             'person_id' => $personId,
@@ -362,8 +365,11 @@ class ProcessTelemetryPacketJob implements ShouldQueue
 
         $capturedAt = $this->parseTimestamp($timeStr);
 
+        $cachedDevice = $this->deviceId ? Device::findCachedByDeviceId($this->deviceId) : null;
+
         $snap = StrangerSnap::create([
             'device_id' => $this->deviceId,
+            'organization_id' => $cachedDevice?->organization_id,
             'snap_id' => $snapId,
             'snap_pic_url' => $snapPicUrl ?: '',
             'scene_pic_url' => $scenePicUrl,

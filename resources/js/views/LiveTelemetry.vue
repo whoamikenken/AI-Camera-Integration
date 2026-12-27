@@ -121,7 +121,7 @@
               class="relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" :alt="`Snapshot of ${log.person_name || 'person'}`" width="64" height="64" loading="lazy" decoding="async" class="w-full h-full object-cover hover:scale-105 transition-transform" />
-              <div v-else class="w-full h-full flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 font-mono">NO PIC</div>
+              <div v-else class="w-full h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 font-mono">NO PIC</div>
             </button>
 
             <!-- Details -->

@@ -4,9 +4,10 @@ function isDarkThemeActive() {
     return typeof document !== 'undefined' && Boolean(document.documentElement && document.documentElement.classList.contains('dark'));
 }
 
-export function getSwalThemeConfig({ isDestructive = false, denyVariant = 'danger' } = {}) {
+export function getSwalThemeConfig({ isDestructive = false, variant, denyVariant = 'destructive' } = {}) {
     const isDark = isDarkThemeActive();
-    const isNeutralDeny = denyVariant === 'neutral';
+    const resolvedDenyVariant = variant ?? denyVariant;
+    const isNeutralDeny = resolvedDenyVariant === 'neutral';
 
     if (isDark) {
         return {

@@ -8,17 +8,23 @@ use App\Models\Employee;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\LeaveRequest;
 use App\Services\AttendanceProcessingService;
+use App\Services\NotificationService;
 use Carbon\Carbon;
+use Illuminate\Bus\Batch;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class DailyAttendanceFinalizerJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public const CHUNK_SIZE = 250;
 
     public Carbon $date;
 
@@ -63,7 +69,7 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
             })
             ->orderBy('effective_from', 'desc')
             ->orderBy('id', 'desc')
-            ->get()
+            ->get(['id', 'employee_id', 'shift_id', 'effective_from', 'effective_to', 'assigned_days'])
             ->groupBy('employee_id');
 
         $leavesByEmp = LeaveRequest::with('leaveType:id,name,is_paid')
@@ -82,7 +88,7 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
             ->flip();
 
         // 4. Inclusive cohort: active, probation, and mid-period separated staff (SARGable date predicates)
-        $cohortQuery = Employee::query()
+        $cohortRows = Employee::query()
             ->where(function ($q) use ($dateStr) {
                 $q->whereIn('employment_status', ['active', 'probation'])
                     ->orWhere(function ($sep) use ($dateStr) {
@@ -94,152 +100,138 @@ class DailyAttendanceFinalizerJob implements ShouldQueue
             ->where(function ($q) use ($dateUpper) {
                 $q->whereNull('date_of_joining')
                     ->orWhere('date_of_joining', '<=', $dateUpper);
-            });
+            })
+            ->orderBy('id')
+            ->get(['id', 'organization_id']);
 
-        $cohortQuery->chunkById(250, function ($employees) use (
-            $service,
-            $dateStr,
-            $existingRecords,
-            $lockContext,
-            $assignmentsByEmp,
-            $leavesByEmp,
-            $punchedEmpIds,
-            $activeShiftByOrg,
-            $globalActiveShiftId
-        ) {
-            $upsertRows = [];
-            $now = now();
+        if ($cohortRows->isEmpty()) {
+            return;
+        }
 
-            foreach ($employees as $employee) {
-                $existing = $existingRecords->get($employee->id);
+        // 5. Fan out one Bus::batch() per organization with 250-employee FinalizeAttendanceChunkJob slices
+        $groupedByOrg = $cohortRows->groupBy(fn ($row) => $row->organization_id ?? 'global');
 
-                // Skip employees whose record is locked by a finalized payroll run or already finalized
-                if ($existing && (! empty($existing->locked_by_payroll_run_id) || $existing->first_clock_in || $existing->status !== 'present')) {
-                    continue;
+        foreach ($groupedByOrg as $orgKey => $orgRows) {
+            $orgId = $orgKey === 'global' ? null : (int) $orgKey;
+            $totalEmployees = $orgRows->count();
+            $chunkJobs = [];
+
+            foreach ($orgRows->pluck('id')->chunk(self::CHUNK_SIZE) as $chunkIds) {
+                $ids = $chunkIds->values()->all();
+
+                $existingSkipIds = [];
+                $chunkAssignments = [];
+                $chunkLeaves = [];
+                $chunkPunchedIds = [];
+
+                foreach ($ids as $empId) {
+                    $existing = $existingRecords->get($empId);
+                    if ($existing && (! empty($existing->locked_by_payroll_run_id) || $existing->first_clock_in || $existing->status !== 'present')) {
+                        $existingSkipIds[] = $empId;
+                    }
+
+                    $empAssigns = $assignmentsByEmp->get($empId);
+                    if ($empAssigns && $empAssigns->isNotEmpty()) {
+                        $chunkAssignments[$empId] = $empAssigns->map(static fn ($a): array => [
+                            'id' => $a->id,
+                            'shift_id' => $a->shift_id,
+                            'effective_from' => $a->effective_from instanceof Carbon ? $a->effective_from->toDateString() : (string) $a->effective_from,
+                            'effective_to' => $a->effective_to instanceof Carbon ? $a->effective_to->toDateString() : ($a->effective_to !== null ? (string) $a->effective_to : null),
+                            'assigned_days' => $a->assigned_days,
+                        ])->all();
+                    }
+
+                    $leave = $leavesByEmp->get($empId);
+                    if ($leave) {
+                        $chunkLeaves[$empId] = [
+                            'day_portion' => $leave->day_portion ?? 'full_day',
+                            'leave_type_name' => $leave->leaveType?->name ?? 'Leave',
+                        ];
+                    }
+
+                    if ($punchedEmpIds->has($empId)) {
+                        $chunkPunchedIds[] = $empId;
+                    }
                 }
 
-                // Never mutate dates locked by a FINALIZED/PAID payroll run (O(1) in-memory check)
-                if ($service->isDateLockedForEmployee($employee, $dateStr, $lockContext)) {
-                    continue;
-                }
-
-                // If employee actually has candidate punches around this date, run full pairing
-                if ($punchedEmpIds->has($employee->id)) {
-                    $service->recalculateDailyAttendance($employee, $this->date);
-                    continue;
-                }
-
-                $empAssignments = $assignmentsByEmp->get($employee->id, collect());
-                $latestAssignment = $empAssignments->first();
-                $orgFallbackShiftId = $employee->organization_id
-                    ? ($activeShiftByOrg[(int) $employee->organization_id] ?? $globalActiveShiftId)
-                    : $globalActiveShiftId;
-                $effectiveShiftId = $latestAssignment?->shift_id ?? $employee->shift_id ?? $orgFallbackShiftId;
-
-                $isRestDay = $employee->isRestDay($this->date, $empAssignments);
-                $holiday = $service->findHoliday($this->date, $employee);
-                $isHoliday = $holiday !== null;
-                $isPaidHoliday = $isHoliday && (bool) ($holiday['is_paid_if_unworked'] ?? true);
-                $approvedLeave = $leavesByEmp->get($employee->id);
-                $dayPortion = $approvedLeave?->day_portion ?? 'full_day';
-
-                if ($isPaidHoliday) {
-                    $status = 'holiday';
-                    $remarks = 'Holiday: '.($holiday['name'] ?? 'Public Holiday');
-                } elseif ($approvedLeave && $dayPortion === 'full_day') {
-                    $status = 'on_leave';
-                    $remarks = 'Approved leave: '.($approvedLeave->leaveType?->name ?? 'Leave');
-                } elseif ($approvedLeave && in_array($dayPortion, ['first_half', 'second_half'], true)) {
-                    $status = 'half_day';
-                    $remarks = 'Approved half-day leave ('.$dayPortion.'): '.($approvedLeave->leaveType?->name ?? 'Leave');
-                } elseif ($isRestDay) {
-                    $status = 'rest_day';
-                    $remarks = 'Scheduled rest day';
-                } else {
-                    $status = 'absent';
-                    $remarks = null;
-                }
-
-                $workDayType = $this->resolveWorkDayType($isRestDay, $holiday);
-
-                $upsertRows[] = [
-                    'employee_id' => $employee->id,
-                    'date' => $dateStr,
-                    'shift_id' => $effectiveShiftId,
-                    'first_clock_in' => null,
-                    'last_clock_out' => null,
-                    'total_work_hours' => 0.0,
-                    'overtime_hours' => 0.0,
-                    'status' => $status,
-                    'is_late' => false,
-                    'late_minutes' => 0,
-                    'is_early_out' => false,
-                    'early_out_minutes' => 0,
-                    'source' => 'auto',
-                    'remarks' => $remarks,
-                    'work_day_type' => $workDayType,
-                    'worked_minutes' => 0,
-                    'undertime_minutes' => 0,
-                    'overtime_minutes' => 0,
-                    'approved_overtime_minutes' => 0,
-                    'night_diff_minutes' => 0,
-                    'is_anomaly' => false,
-                    'anomaly_type' => null,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
+                $chunkJobs[] = new FinalizeAttendanceChunkJob(
+                    date: $dateStr,
+                    employeeIds: $ids,
+                    organizationId: $orgId,
+                    preloadedContext: [
+                        'existing_skip_ids' => $existingSkipIds,
+                        'lock_context' => $lockContext,
+                        'active_shift_by_org' => $activeShiftByOrg,
+                        'global_active_shift_id' => $globalActiveShiftId,
+                        'assignments_by_emp' => $chunkAssignments,
+                        'leaves_by_emp' => $chunkLeaves,
+                        'punched_emp_ids' => $chunkPunchedIds,
+                    ],
+                );
             }
 
-            if (! empty($upsertRows)) {
-                AttendanceRecord::upsert($upsertRows, ['employee_id', 'date'], [
-                    'shift_id',
-                    'first_clock_in',
-                    'last_clock_out',
-                    'total_work_hours',
-                    'overtime_hours',
-                    'status',
-                    'is_late',
-                    'late_minutes',
-                    'is_early_out',
-                    'early_out_minutes',
-                    'source',
-                    'remarks',
-                    'work_day_type',
-                    'worked_minutes',
-                    'undertime_minutes',
-                    'overtime_minutes',
-                    'approved_overtime_minutes',
-                    'night_diff_minutes',
-                    'is_anomaly',
-                    'anomaly_type',
-                    'updated_at',
-                ]);
-            }
-        });
+            $batchName = sprintf(
+                'daily-attendance-finalizer:%s:org-%s',
+                $dateStr,
+                $orgId ?? 'global'
+            );
+
+            Bus::batch($chunkJobs)
+                ->name($batchName)
+                ->allowFailures()
+                ->finally(static function (Batch $batch) use ($dateStr, $orgId, $totalEmployees): void {
+                    DailyAttendanceFinalizerJob::recordBatchSummary($batch, $dateStr, $orgId, $totalEmployees);
+                })
+                ->dispatch();
+        }
     }
 
     /**
-     * @param  array<string, mixed>|null  $holiday
+     * Record and broadcast a summary notification when an organization's nightly finalizer batch finishes.
      */
-    private function resolveWorkDayType(bool $isRestDay, ?array $holiday): string
+    public static function recordBatchSummary(Batch $batch, string $dateStr, ?int $orgId, int $totalEmployees): void
     {
-        if ($holiday) {
-            $payrollType = $holiday['payroll_type'] ?? match ($holiday['type'] ?? 'public') {
-                'company' => 'company_holiday',
-                'optional', 'special', 'special_non_working' => 'special_non_working',
-                default => 'regular_holiday',
-            };
+        $hasFailures = $batch->hasFailures();
+        $orgLabel = $orgId !== null ? "Organization #{$orgId}" : 'Global';
 
-            if ($isRestDay && $payrollType === 'regular_holiday') {
-                return 'rest_day_regular_holiday';
-            }
-            if ($isRestDay && $payrollType === 'special_non_working') {
-                return 'rest_day_special_non_working';
-            }
+        $message = sprintf(
+            'Daily attendance finalization for %s (%s, %d employees) finished: %d/%d chunk(s) processed, %d failed.',
+            $dateStr,
+            $orgLabel,
+            $totalEmployees,
+            $batch->processedJobs(),
+            $batch->totalJobs,
+            $batch->failedJobs
+        );
 
-            return $payrollType;
+        $meta = [
+            'batch_id' => $batch->id,
+            'date' => $dateStr,
+            'organization_id' => $orgId,
+            'total_employees' => $totalEmployees,
+            'total_jobs' => $batch->totalJobs,
+            'processed_jobs' => $batch->processedJobs(),
+            'failed_jobs' => $batch->failedJobs,
+        ];
+
+        if ($hasFailures) {
+            Log::warning("DailyAttendanceFinalizerJob: {$message}", $meta);
+        } else {
+            Log::info("DailyAttendanceFinalizerJob: {$message}", $meta);
         }
 
-        return $isRestDay ? 'rest_day' : 'regular';
+        try {
+            NotificationService::notifyRoles(
+                ['super-admin', 'admin', 'hr-manager'],
+                $hasFailures ? 'Daily Attendance Finalization Completed with Failures' : 'Daily Attendance Finalization Completed',
+                $message,
+                $hasFailures ? 'warning' : 'info',
+                'attendance',
+                '#attendance',
+                $meta
+            );
+        } catch (\Throwable $e) {
+            Log::warning("DailyAttendanceFinalizerJob: Failed to send batch summary notification: {$e->getMessage()}");
+        }
     }
 }

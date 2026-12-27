@@ -9,7 +9,8 @@ use App\Events\ImportPersonnelCompleted;
 use App\Events\VisitorDetected;
 use App\Gateways\FakeCameraGateway;
 use App\Gateways\MqttCameraGateway;
-use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\DeviceCommandController;
+use App\Http\Controllers\DeviceImportController;
 use App\Http\Controllers\HttpWebhookController;
 use App\Http\Controllers\WanReversePollingController;
 use App\Http\Middleware\SecurityHeaders;
@@ -459,7 +460,7 @@ class Subsystem1M2CompletionTest extends TestCase
         $token = $asyncRes->json('task_token');
         $this->assertNotEmpty($token);
 
-        Route::get('/test-devices/{device}/import-personnel/{taskToken}', [DeviceController::class, 'importPersonnelStatus'])
+        Route::get('/test-devices/{device}/import-personnel/{taskToken}', [DeviceImportController::class, 'importPersonnelStatus'])
             ->middleware(\Illuminate\Routing\Middleware\SubstituteBindings::class);
         $this->getJson("/test-devices/{$device->id}/import-personnel/{$token}")
             ->assertOk()
@@ -546,7 +547,7 @@ class Subsystem1M2CompletionTest extends TestCase
         $this->assertArrayNotHasKey('password', $showRes->json());
 
         // Stream credentials endpoint returns decrypted password exclusively for preview
-        Route::get('/test-devices/{device}/stream-credentials', [DeviceController::class, 'streamCredentials'])
+        Route::get('/test-devices/{device}/stream-credentials', [DeviceCommandController::class, 'streamCredentials'])
             ->middleware(\Illuminate\Routing\Middleware\SubstituteBindings::class);
         $this->getJson("/test-devices/{$device->id}/stream-credentials")
             ->assertOk()

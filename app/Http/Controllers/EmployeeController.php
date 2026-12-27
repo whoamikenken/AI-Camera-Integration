@@ -9,6 +9,7 @@ use App\Jobs\BulkPersonnelSyncJob;
 use App\Models\Employee;
 use App\Models\EmployeeShiftAssignment;
 use App\Models\Personnel;
+use App\Services\EmployeeOffboardingService;
 use App\Services\ImageStorageService;
 use App\Services\PayrollCycleService;
 use App\Traits\ResolvesTenantOrganization;
@@ -26,7 +27,8 @@ class EmployeeController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Employee::with([
-            'personnel:id,customize_id,person_uuid,name,person_type,tel_num,photo_path',
+            'personnel:id,customize_id,person_uuid,name,person_type,tel_num,photo_path,revoked_at,revocation_reason',
+            'user:id,name,email,is_active',
             'department:id,name',
             'designation:id,name',
             'location:id,name',
@@ -301,6 +303,67 @@ class EmployeeController extends Controller
             DB::rollBack();
             throw $e;
         }
+    }
+
+    public function offboard(Request $request, int $id, EmployeeOffboardingService $offboardingService): JsonResponse
+    {
+        $employee = Employee::with(['personnel', 'user'])->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
+
+        if ($employee->user_id && $request->user() && (int) $employee->user_id === (int) $request->user()->id) {
+            return response()->json(['message' => 'You cannot offboard your own active account.'], 422);
+        }
+
+        $validated = $request->validate([
+            'employment_status' => 'nullable|string|in:terminated,resigned,suspended',
+            'reason' => 'nullable|string|max:255',
+            'date_of_leaving' => 'nullable|date',
+        ]);
+
+        $result = $offboardingService->offboard(
+            employee: $employee,
+            status: $validated['employment_status'] ?? 'terminated',
+            reason: $validated['reason'] ?? null,
+            dateOfLeaving: $validated['date_of_leaving'] ?? null
+        );
+
+        return response()->json([
+            'message' => 'Employee offboarded and biometric revocation dispatched.',
+            'data' => $result['employee'],
+            'checklist' => $result['checklist'],
+        ]);
+    }
+
+    public function rehire(Request $request, int $id, EmployeeOffboardingService $offboardingService): JsonResponse
+    {
+        $employee = Employee::withTrashed()->with(['personnel', 'user'])->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
+            return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+        }
+
+        $validated = $request->validate([
+            'date_of_joining' => 'nullable|date',
+            'reason' => 'nullable|string|max:255',
+            'access_group_ids' => 'nullable|array',
+            'access_group_ids.*' => 'integer|exists:access_groups,id',
+        ]);
+
+        $result = $offboardingService->rehire(
+            employee: $employee,
+            dateOfJoining: $validated['date_of_joining'] ?? null,
+            reason: $validated['reason'] ?? null,
+            accessGroupIds: $validated['access_group_ids'] ?? null
+        );
+
+        return response()->json([
+            'message' => 'Employee rehired and biometric re-provisioning dispatched.',
+            'data' => $result['employee'],
+            'checklist' => $result['checklist'],
+        ]);
     }
 
     public function attendanceSummary(Request $request, int $id): JsonResponse

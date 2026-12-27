@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AccessScheduleEvaluator;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 class AccessGroup extends Model
 {
     use Auditable, HasFactory;
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => AccessScheduleEvaluator::invalidateCache());
+        static::deleted(static fn () => AccessScheduleEvaluator::invalidateCache());
+    }
 
     protected $fillable = [
         'id',

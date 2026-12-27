@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StorePayrollRunRequest;
+use App\Http\Responses\ApiResponse;
 use App\Jobs\ComputePayrollRunJob;
+use App\Jobs\DistributePayrollPayslipsJob;
 use App\Jobs\FinalizePayrollRunJob;
 use App\Models\PayrollGroup;
 use App\Models\PayrollItem;
@@ -11,14 +14,15 @@ use App\Models\PayrollRun;
 use App\Services\AuditService;
 use App\Services\PayrollComputationService;
 use App\Services\PayrollCycleService;
+use App\Services\PayrollDisbursementExportService;
 use App\Support\CsvSanitizer;
 use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -29,7 +33,8 @@ class PayrollRunController extends Controller
 
     public function __construct(
         private readonly PayrollCycleService $cycleService,
-        private readonly PayrollComputationService $computationService
+        private readonly PayrollComputationService $computationService,
+        private readonly PayrollDisbursementExportService $disbursementExportService
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -56,35 +61,17 @@ class PayrollRunController extends Controller
 
         $perPage = (int) $request->query('per_page', 20);
 
-        return response()->json($query->orderByDesc('period_end')->orderByDesc('id')->paginate($perPage));
+        return ApiResponse::success($query->orderByDesc('period_end')->orderByDesc('id')->paginate($perPage));
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StorePayrollRunRequest $request): JsonResponse
     {
         $orgId = $this->resolveTenantOrganizationId($request) ?? (int) ($request->user()?->organization_id ?? 0);
         if (! $orgId) {
-            return response()->json(['message' => 'Organization context is required to create a payroll run.'], 422);
+            return ApiResponse::error('Organization context is required to create a payroll run.', 422);
         }
 
-        $validated = $request->validate([
-            'payroll_policy_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('payroll_policies', 'id')->where(fn ($q) => $q->where('organization_id', $orgId)),
-            ],
-            'payroll_group_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('payroll_groups', 'id')->where(fn ($q) => $q->where('organization_id', $orgId)),
-            ],
-            'cycle_type' => ['nullable', 'in:monthly,bi-monthly,transition'],
-            'period_year' => ['required', 'integer', 'min:2000', 'max:2100'],
-            'period_month' => ['required', 'integer', 'min:1', 'max:12'],
-            'cutoff_sequence' => ['nullable', 'integer', 'in:0,1,2,9'],
-            'period_start' => ['nullable', 'date'],
-            'period_end' => ['nullable', 'date', 'after_or_equal:period_start'],
-            'pay_date' => ['nullable', 'date'],
-        ]);
+        $validated = $request->validated();
 
         $group = ! empty($validated['payroll_group_id'])
             ? PayrollGroup::with('policy')->where('organization_id', $orgId)->findOrFail((int) $validated['payroll_group_id'])
@@ -121,10 +108,11 @@ class PayrollRunController extends Controller
                 ? Carbon::parse($validated['pay_date'])->toDateString()
                 : Carbon::parse($periodEnd)->addDays(5)->toDateString();
         } elseif ($cycleType === 'transition') {
-            return response()->json([
-                'message' => 'period_start and period_end are required for transition payroll runs.',
-                'errors' => ['period_start' => ['period_start and period_end are required for transition payroll runs.']],
-            ], 422);
+            return ApiResponse::error(
+                'period_start and period_end are required for transition payroll runs.',
+                422,
+                ['period_start' => ['period_start and period_end are required for transition payroll runs.']]
+            );
         } else {
             try {
                 $resolved = $this->cycleService->resolvePeriod(
@@ -138,7 +126,7 @@ class PayrollRunController extends Controller
                     $policy->pay_day_2
                 );
             } catch (\InvalidArgumentException $e) {
-                return response()->json(['message' => $e->getMessage()], 422);
+                return ApiResponse::error($e->getMessage(), 422);
             }
             $periodStart = $resolved['period_start'];
             $periodEnd = $resolved['period_end'];
@@ -164,10 +152,11 @@ class PayrollRunController extends Controller
             ->exists();
 
         if ($overlapExists) {
-            return response()->json([
-                'message' => "An active payroll run already covers or overlaps {$periodStart} to {$periodEnd}.",
-                'errors' => ['period_start' => ["Overlapping active payroll run exists for {$periodStart} to {$periodEnd}."]],
-            ], 422);
+            return ApiResponse::error(
+                "An active payroll run already covers or overlaps {$periodStart} to {$periodEnd}.",
+                422,
+                ['period_start' => ["Overlapping active payroll run exists for {$periodStart} to {$periodEnd}."]]
+            );
         }
 
         $seqLabel = match ($cutoffSeq) {
@@ -195,11 +184,7 @@ class PayrollRunController extends Controller
 
         AuditService::log('payroll_run.created', $run, "Created payroll run {$run->run_code}");
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Payroll run created successfully.',
-            'data' => $run->load(['policy', 'group']),
-        ], 201);
+        return ApiResponse::created($run->load(['policy', 'group']), 'Payroll run created successfully.');
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -207,51 +192,40 @@ class PayrollRunController extends Controller
         $run = PayrollRun::with(['policy', 'group', 'reviewer:id,name', 'approver:id,name', 'finalizer:id,name', 'voider:id,name'])
             ->findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'view', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
-        return response()->json([
-            'success' => true,
-            'data' => $run,
-        ]);
+        return ApiResponse::success($run);
     }
 
     public function compute(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'compute', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         if (! in_array($run->status, [PayrollRun::STATUS_DRAFT, PayrollRun::STATUS_COMPUTED, PayrollRun::STATUS_REVIEWED, PayrollRun::STATUS_FAILED], true)) {
-            return response()->json([
-                'message' => "Cannot compute payroll run in status '{$run->status}'.",
-            ], 422);
+            return ApiResponse::error("Cannot compute payroll run in status '{$run->status}'.", 422);
         }
 
         ComputePayrollRunJob::dispatch($run->id);
 
-        return response()->json([
-            'success' => true,
-            'message' => "Payroll computation queued for {$run->run_code}.",
-            'data' => $run->fresh(['policy', 'group']),
-        ], 202);
+        return ApiResponse::success($run->fresh(['policy', 'group']), "Payroll computation queued for {$run->run_code}.", 202);
     }
 
     public function review(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'review', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         if ($run->status !== PayrollRun::STATUS_COMPUTED) {
-            return response()->json([
-                'message' => "Only COMPUTED payroll runs can be marked reviewed (current: {$run->status}).",
-            ], 422);
+            return ApiResponse::error("Only COMPUTED payroll runs can be marked reviewed (current: {$run->status}).", 422);
         }
 
         $run->update([
@@ -262,25 +236,19 @@ class PayrollRunController extends Controller
 
         AuditService::log('payroll_run.reviewed', $run, "Reviewed payroll run {$run->run_code}");
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Payroll run marked as reviewed.',
-            'data' => $run->fresh(['policy', 'group']),
-        ]);
+        return ApiResponse::success($run->fresh(['policy', 'group']), 'Payroll run marked as reviewed.');
     }
 
     public function approve(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'approve', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         if ($run->status !== PayrollRun::STATUS_REVIEWED) {
-            return response()->json([
-                'message' => "Only REVIEWED payroll runs can be approved (current: {$run->status}).",
-            ], 422);
+            return ApiResponse::error("Only REVIEWED payroll runs can be approved (current: {$run->status}).", 422);
         }
 
         $run->update([
@@ -291,25 +259,19 @@ class PayrollRunController extends Controller
 
         AuditService::log('payroll_run.approved', $run, "Approved payroll run {$run->run_code}");
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Payroll run approved.',
-            'data' => $run->fresh(['policy', 'group']),
-        ]);
+        return ApiResponse::success($run->fresh(['policy', 'group']), 'Payroll run approved.');
     }
 
     public function reopen(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'reopen', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         if (! in_array($run->status, [PayrollRun::STATUS_REVIEWED, PayrollRun::STATUS_APPROVED], true)) {
-            return response()->json([
-                'message' => "Only REVIEWED or APPROVED runs can be reopened (current: {$run->status}).",
-            ], 422);
+            return ApiResponse::error("Only REVIEWED or APPROVED runs can be reopened (current: {$run->status}).", 422);
         }
 
         $run->update([
@@ -320,44 +282,34 @@ class PayrollRunController extends Controller
 
         AuditService::log('payroll_run.reopened', $run, "Reopened payroll run {$run->run_code}");
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Payroll run reopened for edits.',
-            'data' => $run->fresh(['policy', 'group']),
-        ]);
+        return ApiResponse::success($run->fresh(['policy', 'group']), 'Payroll run reopened for edits.');
     }
 
     public function finalize(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::with('policy')->findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'finalize', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         $this->computationService->assertCanFinalize($run);
 
         FinalizePayrollRunJob::dispatch($run->id, (int) $request->user()->id);
 
-        return response()->json([
-            'success' => true,
-            'message' => "Payroll finalization queued for {$run->run_code}.",
-            'data' => $run->fresh(['policy', 'group']),
-        ], 202);
+        return ApiResponse::success($run->fresh(['policy', 'group']), "Payroll finalization queued for {$run->run_code}.", 202);
     }
 
     public function markPaid(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'markPaid', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         if ($run->status !== PayrollRun::STATUS_FINALIZED) {
-            return response()->json([
-                'message' => "Only FINALIZED payroll runs can be marked as paid (current: {$run->status}).",
-            ], 422);
+            return ApiResponse::error("Only FINALIZED payroll runs can be marked as paid (current: {$run->status}).", 422);
         }
 
         $run->update([
@@ -367,19 +319,15 @@ class PayrollRunController extends Controller
 
         AuditService::log('payroll_run.paid', $run, "Marked payroll run {$run->run_code} as PAID");
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Payroll run marked as paid.',
-            'data' => $run->fresh(['policy', 'group']),
-        ]);
+        return ApiResponse::success($run->fresh(['policy', 'group']), 'Payroll run marked as paid.');
     }
 
     public function void(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'void', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         $validated = $request->validate([
@@ -389,19 +337,15 @@ class PayrollRunController extends Controller
         $voided = $this->computationService->voidRun($run, $request->user(), trim($validated['void_reason']));
         AuditService::log('payroll_run.voided', $voided, "Voided payroll run {$voided->run_code}: {$validated['void_reason']}");
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Payroll run voided and attendance locks / balances restored.',
-            'data' => $voided,
-        ]);
+        return ApiResponse::success($voided, 'Payroll run voided and attendance locks / balances restored.');
     }
 
     public function items(Request $request, int $id): JsonResponse
     {
         $run = PayrollRun::findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'view', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         $query = PayrollItem::with([
@@ -431,15 +375,117 @@ class PayrollRunController extends Controller
 
         $perPage = (int) $request->query('per_page', 50);
 
-        return response()->json($query->orderBy('id')->paginate($perPage));
+        return ApiResponse::success($query->orderBy('id')->paginate($perPage));
+    }
+
+    public function distributePayslips(Request $request, int $id): JsonResponse
+    {
+        $run = PayrollRun::findOrFail($id);
+
+        if (! $this->authorizeRun($request, 'distributePayslips', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
+        }
+
+        if (! in_array($run->status, [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID], true)) {
+            return ApiResponse::error("Only FINALIZED or PAID payroll runs can distribute payslips (current: {$run->status}).", 422);
+        }
+
+        $validated = $request->validate([
+            'channels' => ['nullable', 'array', 'min:1'],
+            'channels.*' => ['string', 'in:email,telegram,viber'],
+            'password_protect' => ['nullable', 'boolean'],
+        ]);
+
+        $channels = ! empty($validated['channels'])
+            ? array_values(array_unique($validated['channels']))
+            : ['email'];
+        $passwordProtect = (bool) ($validated['password_protect'] ?? false);
+
+        DistributePayrollPayslipsJob::dispatch(
+            payrollRunId: $run->id,
+            channels: $channels,
+            passwordProtect: $passwordProtect,
+            initiatedBy: $request->user()?->id,
+        );
+
+        return ApiResponse::success([
+            'payroll_run_id' => $run->id,
+            'run_code' => $run->run_code,
+            'channels' => $channels,
+            'password_protect' => $passwordProtect,
+        ], "Payslip distribution queued for {$run->run_code}.", 202);
+    }
+
+    public function exportBankDisbursement(Request $request, int $id): StreamedResponse|JsonResponse
+    {
+        $run = PayrollRun::findOrFail($id);
+
+        if (! $this->authorizeRun($request, 'export', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
+        }
+
+        if (! in_array($run->status, [PayrollRun::STATUS_FINALIZED, PayrollRun::STATUS_PAID], true)) {
+            return ApiResponse::error("Bank disbursement export is only allowed for FINALIZED or PAID payroll runs (current: {$run->status}).", 422);
+        }
+
+        $validated = $request->validate([
+            'bank_format' => ['nullable', 'string', 'in:generic,bdo,bpi'],
+            'format' => ['nullable', 'string', 'in:csv,xlsx'],
+            'funding_account' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        $bankFormat = strtolower((string) ($validated['bank_format'] ?? 'generic'));
+        $fileFormat = strtolower((string) ($validated['format'] ?? 'csv'));
+        $fundingAccount = isset($validated['funding_account']) ? (string) $validated['funding_account'] : null;
+
+        return $this->disbursementExportService->streamBankDisbursement(
+            run: $run,
+            bankFormat: $bankFormat,
+            fileFormat: $fileFormat,
+            fundingAccount: $fundingAccount,
+        );
+    }
+
+    public function exportStatutoryRemittance(Request $request): StreamedResponse|JsonResponse
+    {
+        $validated = $request->validate([
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'month' => ['required', 'integer', 'min:1', 'max:12'],
+            'agency' => ['nullable', 'string', 'in:all,sss,philhealth,pagibig,bir,withholding_tax'],
+            'format' => ['nullable', 'string', 'in:csv,xlsx'],
+            'organization_id' => ['nullable', 'integer'],
+        ]);
+
+        if (! empty($validated['organization_id']) && ! $this->canAccessTenantOrg($request, (int) $validated['organization_id'])) {
+            return ApiResponse::error('Unauthorized access to statutory remittance report outside your organization.', 403);
+        }
+
+        $orgId = ! empty($validated['organization_id'])
+            ? (int) $validated['organization_id']
+            : ($this->resolveTenantOrganizationId($request) ?? (int) ($request->user()?->organization_id ?? 0));
+
+        if (! $orgId) {
+            return ApiResponse::error('Organization context is required for statutory remittance export.', 422);
+        }
+
+        $agency = strtolower((string) ($validated['agency'] ?? 'all'));
+        $fileFormat = strtolower((string) ($validated['format'] ?? 'xlsx'));
+
+        return $this->disbursementExportService->streamStatutoryRemittance(
+            organizationId: $orgId,
+            year: (int) $validated['year'],
+            month: (int) $validated['month'],
+            agency: $agency,
+            fileFormat: $fileFormat,
+        );
     }
 
     public function export(Request $request, int $id): StreamedResponse|JsonResponse
     {
         $run = PayrollRun::with(['organization', 'policy', 'group'])->findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $run->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to payroll run outside your organization.'], 403);
+        if (! $this->authorizeRun($request, 'export', $run)) {
+            return ApiResponse::error('Unauthorized access to payroll run outside your organization.', 403);
         }
 
         $format = strtolower((string) $request->query('format', 'csv'));
@@ -773,5 +819,15 @@ class PayrollRunController extends Controller
         }
 
         return $letter;
+    }
+
+    private function authorizeRun(Request $request, string $ability, PayrollRun $run): bool
+    {
+        $user = $request->user();
+        if (! $user) {
+            return $this->canAccessTenantOrg($request, $run->organization_id);
+        }
+
+        return Gate::forUser($user)->allows($ability, $run);
     }
 }

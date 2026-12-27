@@ -4,13 +4,29 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "test": "vitest run",
+        "lint": "eslint resources/js",
+        "test:e2e:dev": "E2E_TARGET=dev playwright test --config=playwright.dev.config.mjs",
+        "test:e2e:dev:ui": "E2E_TARGET=dev playwright test --config=playwright.dev.config.mjs --ui",
+        "test:e2e:dev:headed": "E2E_TARGET=dev playwright test --config=playwright.dev.config.mjs --headed",
+        "test:e2e:prod": "E2E_TARGET=prod E2E_PROD_CANARY=false playwright test --config=playwright.prod.config.mjs",
+        "test:e2e:prod:canary": "E2E_TARGET=prod E2E_PROD_CANARY=true playwright test --config=playwright.prod.config.mjs tests/e2e/prod/prod-canary.prod.spec.mjs",
+        "test:e2e:report": "playwright show-report"
     },
     "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
+        "@eslint/js": "^10.0.1",
+        "@playwright/test": "^1.66.1",
         "@tailwindcss/vite": "^4.3.3",
         "@vitejs/plugin-vue": "^6.0.8",
+        "@vue/test-utils": "^2.6.0",
         "axios": "^1.20.0",
         "concurrently": "^10.0.3",
+        "eslint": "^10.17.0",
+        "eslint-plugin-vue": "^10.14.0",
+        "globals": "^17.15.1",
+        "jsdom": "^31.3.0",
         "laravel-echo": "^2.4.0",
         "laravel-vite-plugin": "^3.1",
         "lucide-vue-next": "^1.0.0",
@@ -18,6 +34,7 @@
         "pusher-js": "^8.6.0",
         "tailwindcss": "^4.3.3",
         "vite": "^8.0.0",
+        "vitest": "^5.1.2",
         "vue": "^3.5.43"
     },
     "overrides": {

@@ -18,6 +18,10 @@ Broadcast::channel('alerts', function ($user) {
     return $user->hasRole('security') || $user->hasPermission(['devices.manage', 'devices.view']);
 }, ['guards' => ['web', 'sanctum']]);
 
+Broadcast::channel('emergency-muster', function ($user) {
+    return $user->hasRole('security') || $user->hasPermission(['devices.manage', 'devices.view', 'attendance.view', 'visitors.view']);
+}, ['guards' => ['web', 'sanctum']]);
+
 Broadcast::channel('stranger-snaps', function ($user) {
     return $user->hasRole('security') || $user->hasPermission(['devices.view']);
 }, ['guards' => ['web', 'sanctum']]);

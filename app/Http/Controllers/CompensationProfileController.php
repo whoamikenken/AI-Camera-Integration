@@ -32,7 +32,7 @@ class CompensationProfileController extends Controller
         if ($request->filled('payroll_group_id')) {
             $query->where('payroll_group_id', (int) $request->query('payroll_group_id'));
         }
-        if ($request->has('is_active') && $request->query('is_active') !== '') {
+        if ($request->filled('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
@@ -54,8 +54,14 @@ class CompensationProfileController extends Controller
             'tax_status' => ['nullable', 'in:standard,exempt,fixed_rate'],
             'fixed_tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
             'statutory_profile' => ['nullable', 'array'],
+            'sss_number' => ['nullable', 'string', 'max:32'],
+            'philhealth_number' => ['nullable', 'string', 'max:32'],
+            'pagibig_number' => ['nullable', 'string', 'max:32'],
+            'tin_number' => ['nullable', 'string', 'max:32'],
             'payment_method' => ['nullable', 'in:bank_transfer,cash,check'],
             'bank_name' => ['nullable', 'string', 'max:128'],
+            'bank_account_number' => ['nullable', 'string', 'max:64'],
+            'bank_account_name' => ['nullable', 'string', 'max:128'],
             'bank_account_last4' => ['nullable', 'string', 'max:8'],
             'effective_from' => ['required', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
@@ -105,9 +111,16 @@ class CompensationProfileController extends Controller
                 'tax_status' => $validated['tax_status'] ?? 'standard',
                 'fixed_tax_rate' => $validated['fixed_tax_rate'] ?? null,
                 'statutory_profile' => $validated['statutory_profile'] ?? ['sss' => true, 'philhealth' => true, 'pagibig' => true],
+                'sss_number' => $validated['sss_number'] ?? null,
+                'philhealth_number' => $validated['philhealth_number'] ?? null,
+                'pagibig_number' => $validated['pagibig_number'] ?? null,
+                'tin_number' => $validated['tin_number'] ?? null,
                 'payment_method' => $validated['payment_method'] ?? 'bank_transfer',
                 'bank_name' => $validated['bank_name'] ?? null,
-                'bank_account_last4' => $validated['bank_account_last4'] ?? null,
+                'bank_account_number' => $validated['bank_account_number'] ?? null,
+                'bank_account_name' => $validated['bank_account_name'] ?? null,
+                'bank_account_last4' => $validated['bank_account_last4']
+                    ?? (! empty($validated['bank_account_number']) ? substr(preg_replace('/\D+/', '', (string) $validated['bank_account_number']) ?: (string) $validated['bank_account_number'], -4) : null),
                 'effective_from' => $effectiveFrom->toDateString(),
                 'effective_to' => $validated['effective_to'] ?? null,
                 'is_active' => $validated['is_active'] ?? true,
@@ -139,8 +152,14 @@ class CompensationProfileController extends Controller
             'tax_status' => ['sometimes', 'in:standard,exempt,fixed_rate'],
             'fixed_tax_rate' => ['nullable', 'numeric', 'min:0', 'max:1'],
             'statutory_profile' => ['sometimes', 'array'],
+            'sss_number' => ['nullable', 'string', 'max:32'],
+            'philhealth_number' => ['nullable', 'string', 'max:32'],
+            'pagibig_number' => ['nullable', 'string', 'max:32'],
+            'tin_number' => ['nullable', 'string', 'max:32'],
             'payment_method' => ['sometimes', 'in:bank_transfer,cash,check'],
             'bank_name' => ['nullable', 'string', 'max:128'],
+            'bank_account_number' => ['nullable', 'string', 'max:64'],
+            'bank_account_name' => ['nullable', 'string', 'max:128'],
             'bank_account_last4' => ['nullable', 'string', 'max:8'],
             'effective_from' => ['sometimes', 'required', 'date'],
             'effective_to' => ['nullable', 'date'],
@@ -169,6 +188,11 @@ class CompensationProfileController extends Controller
 
         if (isset($validated['currency'])) {
             $validated['currency'] = strtoupper((string) $validated['currency']);
+        }
+
+        if (! empty($validated['bank_account_number']) && ! array_key_exists('bank_account_last4', $validated)) {
+            $digits = preg_replace('/\D+/', '', (string) $validated['bank_account_number']) ?: (string) $validated['bank_account_number'];
+            $validated['bank_account_last4'] = substr($digits, -4);
         }
 
         $profile->update($validated);

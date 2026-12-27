@@ -8,6 +8,7 @@ use App\Traits\ResolvesTenantOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -61,7 +62,7 @@ class PayslipController extends Controller
         $payslip = Payslip::with(['employee:id,organization_id,user_id,employee_code,first_name,last_name', 'payrollRun:id,run_code,status'])
             ->findOrFail($id);
 
-        if (! $this->canAccessPayslip($request, $payslip)) {
+        if (! $this->canAccessPayslip($request, $payslip, 'view')) {
             return response()->json(['message' => 'You are not authorized to view this payslip.'], 403);
         }
 
@@ -81,7 +82,7 @@ class PayslipController extends Controller
         $payslip = Payslip::with(['employee:id,organization_id,user_id,employee_code,first_name,last_name', 'payrollRun'])
             ->findOrFail($id);
 
-        if (! $this->canAccessPayslip($request, $payslip)) {
+        if (! $this->canAccessPayslip($request, $payslip, 'download')) {
             return response()->json(['message' => 'You are not authorized to download this payslip.'], 403);
         }
 
@@ -120,19 +121,13 @@ class PayslipController extends Controller
         ]);
     }
 
-    private function canAccessPayslip(Request $request, Payslip $payslip): bool
+    private function canAccessPayslip(Request $request, Payslip $payslip, string $ability = 'view'): bool
     {
         $user = $request->user();
         if (! $user) {
             return false;
         }
 
-        if ($user->hasRole(['super-admin', 'admin']) || $user->hasPermission('payroll.view')) {
-            return $this->canAccessTenantOrg($request, $payslip->employee?->organization_id);
-        }
-
-        $userEmpId = $user->employee?->id;
-
-        return $userEmpId !== null && (int) $payslip->employee_id === (int) $userEmpId;
+        return Gate::forUser($user)->allows($ability, $payslip);
     }
 }

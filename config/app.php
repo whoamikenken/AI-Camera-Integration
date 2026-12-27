@@ -123,4 +123,17 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Disable Vite Hot-Reload File
+    |--------------------------------------------------------------------------
+    |
+    | When true, Laravel ignores any stray public/hot file and always serves
+    | compiled production Vite assets. Defaults to true in production and
+    | staging environments; can be explicitly enabled on shared dev hosts.
+    |
+    */
+
+    'disable_vite_hot' => (bool) env('APP_DISABLE_VITE_HOT', in_array(env('APP_ENV', 'production'), ['production', 'staging'], true)),
+
 ];

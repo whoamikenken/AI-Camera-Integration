@@ -85,7 +85,7 @@
                                     <span v-if="u.id === authStore.user?.id" class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-semibold">You</span>
                                 </div>
                                 <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{{ u.email }}</div>
-                                <div v-if="u.phone" class="text-[10px] text-slate-400 dark:text-slate-500">{{ u.phone }}</div>
+                                <div v-if="u.phone" class="text-[10px] text-slate-500 dark:text-slate-400">{{ u.phone }}</div>
                             </td>
                             <td class="py-3 px-4">
                                 <div class="flex flex-wrap gap-1">

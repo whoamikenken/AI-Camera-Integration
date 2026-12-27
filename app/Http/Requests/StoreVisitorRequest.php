@@ -31,6 +31,8 @@ class StoreVisitorRequest extends FormRequest
             'is_blocked' => 'nullable|boolean',
             'block_reason' => 'nullable|string|max:500',
             'notes' => 'nullable|string|max:1000',
+            'biometric_consent_at' => 'nullable|date',
+            'biometric_consent_version' => 'nullable|string|max:64',
         ];
     }
 }

@@ -49,7 +49,7 @@ class UserController extends Controller
             });
         }
 
-        if ($request->has('is_active') && $request->query('is_active') !== '') {
+        if ($request->filled('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 

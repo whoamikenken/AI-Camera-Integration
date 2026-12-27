@@ -13,7 +13,7 @@
                 <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider">Total Scheduled</div>
                     <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 font-mono">{{ attendanceStore.stats.total_employees }}</div>
-                    <div class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Total Headcount</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Total Headcount</div>
                 </div>
                 <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                     <div class="text-[11px] text-emerald-700 dark:text-emerald-400 uppercase font-bold tracking-wider">Present Today</div>
@@ -120,7 +120,7 @@
                         </div>
                         <div class="text-right">
                             <div class="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">{{ formatTime(punch.punch_time) }}</div>
-                            <div class="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{{ punch.device_id || punch.source }}</div>
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{{ punch.device_id || punch.source }}</div>
                         </div>
                     </div>
                 </div>

@@ -36,6 +36,8 @@ class DummyDataSeeder extends Seeder
      */
     public function run(): void
     {
+        DevelopmentDemoSeeder::assertNotProduction(static::class);
+
         $faker = Faker::create('en_PH');
 
         $this->command->info('=====================================================');

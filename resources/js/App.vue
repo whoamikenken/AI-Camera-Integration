@@ -58,7 +58,7 @@
                     type="button"
                     @click="closeMobileMenu(true)"
                     aria-label="Close navigation menu"
-                    class="lg:hidden shrink-0 inline-flex items-center justify-center min-h-[36px] min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    class="lg:hidden shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                     <X class="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -84,23 +84,23 @@
                             type="button"
                             :aria-current="currentTab === item.id ? 'page' : undefined"
                             @click="switchTab(item.id)"
-                            class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            class="w-full flex items-center justify-between px-3 py-2 min-h-[44px] lg:min-h-0 rounded-xl text-xs font-semibold transition-all cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                             :class="
                                 currentTab === item.id
                                     ? 'bg-indigo-600 text-white shadow-xs font-bold'
                                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
                             "
                         >
-                            <div class="flex items-center gap-2.5">
-                                <span
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <component
+                                    :is="item.icon"
                                     aria-hidden="true"
-                                    class="text-sm transition-transform group-hover:scale-110"
-                                    >{{ item.icon }}</span
-                                >
-                                <span>{{ item.label }}</span>
+                                    class="w-4 h-4 shrink-0 transition-transform group-hover:scale-110"
+                                />
+                                <span class="truncate">{{ item.label }}</span>
                             </div>
 
-                            <!-- Badges / Indicators -->
+                            <!-- Badges / Indicators / Shortcut Hints -->
                             <span
                                 v-if="
                                     item.id === 'sync' &&
@@ -114,6 +114,7 @@
                                 "
                             >
                                 {{ store.stats.sync?.pending }}
+                                <span class="sr-only"> pending sync tasks</span>
                             </span>
                             <span
                                 v-else-if="
@@ -128,6 +129,7 @@
                                 "
                             >
                                 {{ store.stats.telemetry?.strangers_today }}
+                                <span class="sr-only"> strangers detected today</span>
                             </span>
                             <span
                                 v-else-if="
@@ -142,7 +144,19 @@
                                 "
                             >
                                 {{ store.stats.telemetry?.unresolved_alerts }}
+                                <span class="sr-only"> unresolved alerts</span>
                             </span>
+                            <kbd
+                                v-else-if="item.shortcut"
+                                class="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-medium shrink-0"
+                                :class="
+                                    currentTab === item.id
+                                        ? 'bg-white/15 text-indigo-100'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-700'
+                                "
+                            >
+                                {{ item.shortcut }}
+                            </kbd>
                         </button>
                     </div>
                 </div>
@@ -177,7 +191,7 @@
                         type="button"
                         @click="handleLogout"
                         aria-label="Sign out"
-                        class="inline-flex items-center justify-center min-h-[36px] min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                        class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] lg:min-h-[36px] lg:min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         title="Sign Out"
                     >
                         <LogOut class="w-4 h-4" aria-hidden="true" />
@@ -201,7 +215,7 @@
                         :aria-expanded="mobileMenuOpen"
                         aria-controls="sidebar-nav"
                         aria-label="Open navigation menu"
-                        class="lg:hidden shrink-0 inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        class="lg:hidden shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         title="Open Menu"
                     >
                         <Menu class="w-4 h-4" aria-hidden="true" />
@@ -210,9 +224,11 @@
                     <!-- Current View Title & Breadcrumb -->
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            <span class="text-base shrink-0" aria-hidden="true">{{
-                                currentTabMeta.icon
-                            }}</span>
+                            <component
+                                :is="currentTabMeta.icon"
+                                class="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400"
+                                aria-hidden="true"
+                            />
                             <h2
                                 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight truncate min-w-0"
                             >
@@ -225,8 +241,18 @@
                     </div>
                 </div>
 
-                <!-- Header Right: Theme Switcher, Notifications & Profile -->
+                <!-- Header Right: Shortcuts, Theme Switcher, Notifications & Profile -->
                 <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                    <button
+                        type="button"
+                        @click="shortcutsModalOpen = true"
+                        aria-label="Open keyboard shortcuts"
+                        title="Keyboard Shortcuts (?)"
+                        class="hidden sm:inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                        <Keyboard class="w-4 h-4" aria-hidden="true" />
+                    </button>
+
                     <ThemeSwitcher :compact="true" />
 
                     <!-- Notification Bell -->
@@ -235,23 +261,23 @@
                     <!-- Quick User Menu Dropdown -->
                     <div class="relative" ref="userMenuRef" :key="'user-menu-dropdown'">
                         <button
+                            type="button"
                             @click="userMenuOpen = !userMenuOpen"
                             aria-haspopup="menu"
                             :aria-expanded="userMenuOpen"
                             aria-label="User profile menu"
                             @keydown.escape="userMenuOpen = false"
-                            class="inline-flex items-center justify-center gap-2 min-h-[36px] min-w-[36px] p-1 sm:px-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            class="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-1 sm:px-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         >
                             <div
                                 class="w-7 h-7 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-2xs"
                             >
                                 {{ authStore.userInitials }}
                             </div>
-                            <span
-                                class="text-slate-500 dark:text-slate-400 text-xs hidden md:inline"
+                            <ChevronDown
+                                class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 hidden md:inline shrink-0"
                                 aria-hidden="true"
-                                >▾</span
-                            >
+                            />
                         </button>
 
                         <!-- Dropdown Menu -->
@@ -290,7 +316,8 @@
                                     @click="profileModalOpen = true; userMenuOpen = false"
                                     class="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer focus:bg-slate-50 dark:focus:bg-slate-800 focus:outline-none"
                                 >
-                                    <span aria-hidden="true">👤</span> My Profile &amp; Password
+                                    <User class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                    <span>My Profile &amp; Password</span>
                                 </button>
                                 <button
                                     v-if="canAccessSettings"
@@ -299,7 +326,8 @@
                                     @click="switchTab('settings'); userMenuOpen = false"
                                     class="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer focus:bg-slate-50 dark:focus:bg-slate-800 focus:outline-none"
                                 >
-                                    <span aria-hidden="true">⚙️</span> System Settings
+                                    <Settings class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                    <span>System Settings</span>
                                 </button>
                             </div>
 
@@ -310,7 +338,8 @@
                                     @click="handleLogout"
                                     class="w-full text-left px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-2 cursor-pointer focus:bg-rose-50 dark:focus:bg-rose-500/15 focus:outline-none"
                                 >
-                                    <span aria-hidden="true">🚪</span> Sign Out
+                                    <LogOut class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Sign Out</span>
                                 </button>
                             </div>
                         </div>
@@ -409,8 +438,14 @@
                                 v-if="
                                     store.stats.telemetry?.unresolved_alerts > 0
                                 "
-                                class="w-2 h-2 rounded-full bg-rose-500 animate-ping motion-reduce:animate-none"
-                            ></span>
+                                class="inline-flex items-center"
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    class="w-2 h-2 rounded-full bg-rose-500 animate-ping motion-reduce:animate-none"
+                                ></span>
+                                <span class="sr-only">Active unresolved alerts</span>
+                            </span>
                         </div>
                         <div
                             class="text-2xl font-bold mt-1 font-mono"
@@ -541,13 +576,55 @@
             </section>
 
             <!-- Dynamic Active View Workspace -->
-            <main class="px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col">
+            <main class="px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col gap-4">
+                <!-- Dynamic Breadcrumb Trail & Back to Dashboard Affordance -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <nav aria-label="Breadcrumb" class="flex items-center text-xs text-slate-500 dark:text-slate-400 min-w-0">
+                        <ol class="flex items-center flex-wrap gap-1.5 min-w-0">
+                            <li class="inline-flex items-center">
+                                <button
+                                    type="button"
+                                    @click="switchTab(homeTabId)"
+                                    class="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                >
+                                    <Home class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Dashboard</span>
+                                </button>
+                            </li>
+                            <li v-if="currentGroupTitle" class="inline-flex items-center gap-1.5 min-w-0">
+                                <ChevronRight class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                <span class="text-slate-500 dark:text-slate-400 truncate">{{ currentGroupTitle }}</span>
+                            </li>
+                            <li class="inline-flex items-center gap-1.5 min-w-0">
+                                <ChevronRight class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                <span
+                                    aria-current="page"
+                                    class="font-semibold text-slate-900 dark:text-slate-100 truncate"
+                                >
+                                    {{ currentTabMeta.label }}
+                                </span>
+                            </li>
+                        </ol>
+                    </nav>
+
+                    <button
+                        v-if="!isHomeTab"
+                        type="button"
+                        @click="switchTab(homeTabId)"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 shadow-2xs transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                        <ArrowLeft class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Back to Dashboard</span>
+                    </button>
+                </div>
+
                 <div class="flex-1">
                     <LiveTelemetry v-if="currentTab === 'live'" />
                     <StrangerSnapsMonitor
                         v-else-if="currentTab === 'strangers'"
                     />
                     <DeviceAlertsCenter v-else-if="currentTab === 'alerts'" />
+                    <MusterRosterView v-else-if="currentTab === 'muster'" />
                     <EmployeeDirectory v-else-if="currentTab === 'employees'" />
                     <ScheduleHub v-else-if="currentTab === 'schedules'" />
                     <AttendanceHub v-else-if="currentTab === 'attendance'" />
@@ -566,6 +643,7 @@
         </div>
 
         <UserProfileModal :isOpen="profileModalOpen" @close="profileModalOpen = false" />
+        <KeyboardShortcutsModal :is-open="shortcutsModalOpen" @close="shortcutsModalOpen = false" />
     </div>
 </template>
 
@@ -583,7 +661,33 @@ import {
     defineAsyncComponent,
     watch,
 } from "vue";
-import { LogOut, Menu, X } from "lucide-vue-next";
+import {
+    ArrowLeft,
+    BarChart3,
+    Building2,
+    CalendarDays,
+    Camera,
+    ChevronDown,
+    ChevronRight,
+    ClipboardList,
+    Clock,
+    Home,
+    Keyboard,
+    LogOut,
+    Menu,
+    Settings,
+    ShieldAlert,
+    Siren,
+    TrendingUp,
+    User,
+    UserCheck,
+    UserRoundSearch,
+    Users,
+    Video,
+    Wallet,
+    X,
+    Zap,
+} from "lucide-vue-next";
 import logoLight from "../images/pinnacle-logo-light.svg";
 import logoDark from "../images/pinnacle-logo-dark.svg";
 import { useCameraStore } from "./stores/cameraStore";
@@ -597,6 +701,7 @@ import LoginPage from "./views/LoginPage.vue";
 import NotificationBell from "./components/notifications/NotificationBell.vue";
 import ThemeSwitcher from "./components/common/ThemeSwitcher.vue";
 import UserProfileModal from "./components/common/UserProfileModal.vue";
+import KeyboardShortcutsModal from "./components/common/KeyboardShortcutsModal.vue";
 
 // Async Loaded Views
 const LiveTelemetry = defineAsyncComponent(
@@ -607,6 +712,9 @@ const StrangerSnapsMonitor = defineAsyncComponent(
 );
 const DeviceAlertsCenter = defineAsyncComponent(
     () => import("./views/DeviceAlertsCenter.vue"),
+);
+const MusterRosterView = defineAsyncComponent(
+    () => import("./views/MusterRosterView.vue"),
 );
 const PersonnelManager = defineAsyncComponent(
     () => import("./views/PersonnelManager.vue"),
@@ -662,6 +770,7 @@ const VALID_TAB_IDS = new Set([
     "live",
     "strangers",
     "alerts",
+    "muster",
     "devices",
     "selfservice",
     "attendance",
@@ -720,6 +829,7 @@ const mobileMenuTriggerRef = ref(null);
 const mobileCloseBtnRef = ref(null);
 const sidebarRef = ref(null);
 const profileModalOpen = ref(false);
+const shortcutsModalOpen = ref(false);
 
 const openMobileMenu = () => {
     mobileMenuOpen.value = true;
@@ -738,10 +848,62 @@ const closeMobileMenu = (restoreFocus = false) => {
     }
 };
 
+const isEditableTarget = (target) => {
+    if (!target || typeof target !== "object") return false;
+    const tag = String(target.tagName || "").toUpperCase();
+    return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target.isContentEditable)
+    );
+};
+
 const handleGlobalKeydown = (event) => {
-    if (event.key === "Escape" && mobileMenuOpen.value) {
+    if (event.key === "Escape") {
+        if (shortcutsModalOpen.value) {
+            event.preventDefault();
+            shortcutsModalOpen.value = false;
+            return;
+        }
+        if (mobileMenuOpen.value) {
+            event.preventDefault();
+            closeMobileMenu(true);
+            return;
+        }
+    }
+
+    if (!authStore.isAuthenticated || isEditableTarget(event.target)) {
+        return;
+    }
+
+    if (event.key === "?" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        closeMobileMenu(true);
+        shortcutsModalOpen.value = !shortcutsModalOpen.value;
+        return;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        switchTab("live");
+        return;
+    }
+
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const key = event.key.toLowerCase();
+        if (key === "a") {
+            event.preventDefault();
+            switchTab("attendance");
+        } else if (key === "e") {
+            event.preventDefault();
+            switchTab("employees");
+        } else if (key === "g") {
+            event.preventDefault();
+            switchTab("logs");
+        } else if (key === "d") {
+            event.preventDefault();
+            switchTab("devices");
+        }
     }
 };
 
@@ -762,7 +924,8 @@ const rawNavGroups = [
             {
                 id: "live",
                 label: "Live Telemetry",
-                icon: "📹",
+                icon: Video,
+                shortcut: "Ctrl+L",
                 description:
                     "Real-time facial recognition and pass-through event stream",
                 roles: ["super-admin", "admin", "security"],
@@ -771,7 +934,7 @@ const rawNavGroups = [
             {
                 id: "strangers",
                 label: "Stranger Snaps",
-                icon: "🎭",
+                icon: UserRoundSearch,
                 description:
                     "Unregistered face biometric detections and identity discovery",
                 roles: ["super-admin", "admin", "security"],
@@ -780,16 +943,26 @@ const rawNavGroups = [
             {
                 id: "alerts",
                 label: "AI Alerts & Alarms",
-                icon: "🚨",
+                icon: ShieldAlert,
                 description:
                     "PPE safety, intrusion, fire/smoke, and edge AI security alarms",
                 roles: ["super-admin", "admin", "security"],
                 permissions: ["devices.view", "devices.manage"],
             },
             {
+                id: "muster",
+                label: "Emergency Muster",
+                icon: Siren,
+                description:
+                    "Real-time on-premises headcount, facility lockdown, and evacuation roll call",
+                roles: ["super-admin", "admin", "security", "hr-manager", "receptionist"],
+                permissions: ["devices.view", "devices.manage", "attendance.view", "visitors.view"],
+            },
+            {
                 id: "devices",
                 label: "Camera Devices",
-                icon: "📡",
+                icon: Camera,
+                shortcut: "Alt+D",
                 description:
                     "Edge camera fleet management, health, and parameters",
                 roles: ["super-admin", "admin", "security"],
@@ -803,7 +976,7 @@ const rawNavGroups = [
             {
                 id: "selfservice",
                 label: "Self-Service Portal",
-                icon: "🙋",
+                icon: UserCheck,
                 description:
                     "Personal leave requests, attendance regularizations, overtime & payslips",
                 roles: [
@@ -819,7 +992,8 @@ const rawNavGroups = [
             {
                 id: "attendance",
                 label: "Attendance Engine",
-                icon: "📊",
+                icon: BarChart3,
+                shortcut: "Alt+A",
                 description: "Biometric time clock, roster, and live punches",
                 roles: ["super-admin", "admin", "hr-manager", "manager", "security"],
                 permissions: ["attendance.view"],
@@ -827,7 +1001,7 @@ const rawNavGroups = [
             {
                 id: "leave",
                 label: "Leave & Quotas",
-                icon: "🏖️",
+                icon: CalendarDays,
                 description:
                     "Employee leave requests, approvals, and team calendar",
                 roles: ["super-admin", "admin", "hr-manager", "manager"],
@@ -836,7 +1010,8 @@ const rawNavGroups = [
             {
                 id: "employees",
                 label: "Employee Directory",
-                icon: "👤",
+                icon: User,
+                shortcut: "Alt+E",
                 description:
                     "Staff profiles, biometric linkage, and department hierarchy",
                 roles: ["super-admin", "admin", "hr-manager", "manager"],
@@ -846,7 +1021,7 @@ const rawNavGroups = [
             {
                 id: "schedules",
                 label: "Work Schedules",
-                icon: "🕐",
+                icon: Clock,
                 description:
                     "Shift rules, roster assignments, and holiday calendar",
                 roles: ["super-admin", "admin", "hr-manager", "manager"],
@@ -860,7 +1035,7 @@ const rawNavGroups = [
             {
                 id: "visitors",
                 label: "Visitor Management",
-                icon: "🏢",
+                icon: Building2,
                 description:
                     "Visitor check-in, badges, and temporary camera whitelists",
                 roles: [
@@ -875,7 +1050,7 @@ const rawNavGroups = [
             {
                 id: "personnel",
                 label: "Personnel & Faces",
-                icon: "👥",
+                icon: Users,
                 description:
                     "Whitelist and blacklist identity database synchronized to cameras",
                 roles: ["super-admin", "admin", "security", "hr-manager"],
@@ -884,7 +1059,8 @@ const rawNavGroups = [
             {
                 id: "logs",
                 label: "Access Audit Logs",
-                icon: "📋",
+                icon: ClipboardList,
+                shortcut: "Alt+G",
                 description:
                     "Historical verification log search, filters, and records",
                 roles: ["super-admin", "admin", "security", "hr-manager"],
@@ -899,7 +1075,7 @@ const rawNavGroups = [
             {
                 id: "reports",
                 label: "Reports & Analytics",
-                icon: "📈",
+                icon: TrendingUp,
                 description:
                     "Attendance metrics, daily/monthly trends, and department analytics",
                 roles: ["super-admin", "admin", "hr-manager", "manager"],
@@ -908,7 +1084,7 @@ const rawNavGroups = [
             {
                 id: "payroll",
                 label: "Payroll",
-                icon: "💰",
+                icon: Wallet,
                 description:
                     "Monthly payable days, overtime hours, and payroll exports",
                 roles: ["super-admin", "admin", "hr-manager"],
@@ -918,7 +1094,7 @@ const rawNavGroups = [
             {
                 id: "sync",
                 label: "Sync Outbox Queue",
-                icon: "⚡",
+                icon: Zap,
                 description:
                     "Asynchronous edge camera dispatch job queue tracking",
                 roles: ["super-admin", "admin", "security"],
@@ -927,7 +1103,7 @@ const rawNavGroups = [
             {
                 id: "settings",
                 label: "Settings & Org",
-                icon: "⚙️",
+                icon: Settings,
                 description:
                     "System parameters, department hierarchy, and audit logs",
                 requiresAdmin: true,
@@ -1008,10 +1184,25 @@ const currentTabMeta = computed(() => {
         allTabsFlat.value.find((t) => t.id === currentTab.value) || {
             id: currentTab.value,
             label: "Dashboard",
-            icon: "📹",
+            icon: Video,
             description: "Biometric Access Control & Edge Stream Processor",
         }
     );
+});
+
+const homeTabId = computed(() => {
+    const allowedIds = navGroups.value.flatMap((g) => g.items.map((i) => i.id));
+    if (allowedIds.includes("live")) return "live";
+    return allowedIds[0] || "live";
+});
+
+const isHomeTab = computed(() => currentTab.value === homeTabId.value);
+
+const currentGroupTitle = computed(() => {
+    const group = rawNavGroups.find((g) =>
+        g.items.some((item) => item.id === currentTab.value),
+    );
+    return group?.title || "";
 });
 
 const switchTab = (tabId) => {

@@ -29,6 +29,8 @@ class UpdatePersonnelRequest extends FormRequest
             'photo_base64' => 'nullable|string',
             'photo_url' => 'nullable|string',
             'photo_path' => 'nullable|string',
+            'biometric_consent_at' => 'nullable|date',
+            'biometric_consent_version' => 'nullable|string|max:64',
         ];
     }
 }

@@ -22,6 +22,14 @@ class SyncTaskController extends Controller
             $query->where('device_id', $request->input('device_id'));
         }
 
+        if ($request->filled('personnel_id')) {
+            $query->where('personnel_id', (int) $request->input('personnel_id'));
+        }
+
+        if ($request->filled('action')) {
+            $query->where('action', strtoupper((string) $request->input('action')));
+        }
+
         $perPage = $request->filled('per_page') ? (int) $request->input('per_page') : 20;
         $tasks = $query->orderBy('id', 'desc')->paginate($perPage);
 
@@ -48,6 +56,14 @@ class SyncTaskController extends Controller
 
         if ($request->filled('device_id')) {
             $query->where('device_id', $request->input('device_id'));
+        }
+
+        if ($request->filled('personnel_id')) {
+            $query->where('personnel_id', (int) $request->input('personnel_id'));
+        }
+
+        if ($request->filled('action')) {
+            $query->where('action', strtoupper((string) $request->input('action')));
         }
 
         $retriedCount = 0;

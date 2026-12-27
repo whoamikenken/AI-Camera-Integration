@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccessLog;
+use App\Traits\ResolvesTenantOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AccessLogController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function index(Request $request): JsonResponse
     {
         $query = AccessLog::with(['device', 'personnel:id,customize_id,name,person_type,photo_path']);
+        $this->scopeQueryToTenantOrGlobal($query, $request);
 
         if ($request->filled('device_id')) {
             $query->where('device_id', $request->input('device_id'));
@@ -55,8 +59,14 @@ class AccessLogController extends Controller
         return response()->json($logs);
     }
 
-    public function show(AccessLog $accessLog): JsonResponse
+    public function show(Request $request, AccessLog $accessLog): JsonResponse
     {
+        if (! $this->canAccessTenantOrg($request, $accessLog->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to access log outside your organization.',
+            ], 403);
+        }
+
         return response()->json($accessLog->load(['device', 'personnel:id,customize_id,name,person_type,photo_path']));
     }
 }

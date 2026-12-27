@@ -2,14 +2,17 @@
 
 namespace App\Models;
 
+use App\Services\SettingService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 class DeviceCommand extends Model
 {
-    use HasFactory;
+    use HasFactory, MassPrunable;
 
     /**
      * Atomically allocate the next monotonically increasing WAN reverse-poll task_id.
@@ -55,6 +58,19 @@ class DeviceCommand extends Model
     public function device(): BelongsTo
     {
         return $this->belongsTo(Device::class);
+    }
+
+    /**
+     * Get the prunable model query using configured retention policy.
+     */
+    public function prunable(): Builder
+    {
+        $days = (int) SettingService::get('retention.device_commands_days', 30);
+        if ($days <= 0) {
+            return static::query()->whereRaw('1 = 0');
+        }
+
+        return static::query()->where('created_at', '<=', now()->subDays($days));
     }
 
     public function markExecuting(?string $progressText = null): self

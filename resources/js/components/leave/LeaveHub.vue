@@ -7,6 +7,13 @@
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage employee leave applications, approvals, regularizations, leave policies, and balance allocations.</p>
         </div>
 
+        <!-- Inline Non-Blocking Error Banner -->
+        <SectionErrorBanner
+            :message="leaveStore.error || ''"
+            :retrying="leaveStore.loading"
+            @retry="leaveStore.fetchLeaveRequests(leaveStore.pagination.current_page)"
+        />
+
         <!-- Unified Module Tab Bar -->
         <ModuleTabs
             v-model="activeTab"
@@ -108,7 +115,7 @@
                                     <div class="font-semibold text-slate-900 dark:text-slate-100">
                                         {{ reg.employee?.first_name }} {{ reg.employee?.last_name || '' }}
                                     </div>
-                                    <div class="text-xs text-slate-400 dark:text-slate-500 font-mono">
+                                    <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">
                                         {{ reg.employee?.employee_code }} • {{ reg.employee?.department?.name || 'General' }}
                                     </div>
                                 </td>
@@ -160,7 +167,175 @@
             </div>
         </div>
 
-        <!-- TAB 3: Leave Types & Balance Allocation (leaves.manage) -->
+        <!-- TAB 3: Overtime Approval Queue -->
+        <div
+            v-else-if="activeTab === 'overtime'"
+            id="leave-panel-overtime"
+            role="tabpanel"
+            aria-labelledby="leave-tab-overtime"
+            tabindex="0"
+            class="space-y-4 focus:outline-none"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Overtime Approval Queue</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Approve, reject, or cancel employee overtime requests. Cancelling an approved request recalculates daily attendance.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <select
+                        aria-label="Filter overtime requests by status"
+                        v-model="otStatusFilter"
+                        @change="loadOvertimeRequests"
+                        class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer shadow-xs"
+                    >
+                        <option value="">All Statuses</option>
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <button
+                        type="button"
+                        @click="loadOvertimeRequests"
+                        :disabled="payrollStore.loadingOvertime"
+                        class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                        Refresh
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-700 dark:text-slate-300">
+                        <thead class="bg-slate-50 dark:bg-slate-800/70 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                            <tr>
+                                <th scope="col" class="px-4 py-3">Employee</th>
+                                <th scope="col" class="px-4 py-3">Work Date</th>
+                                <th scope="col" class="px-4 py-3">Requested / Approved</th>
+                                <th scope="col" class="px-4 py-3">Reason</th>
+                                <th scope="col" class="px-4 py-3">Status</th>
+                                <th scope="col" class="px-4 py-3 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <template v-if="payrollStore.loadingOvertime">
+                                <tr v-for="i in 4" :key="`skel-ot-queue-${i}`" class="animate-pulse motion-reduce:animate-none" aria-hidden="true">
+                                    <td class="px-4 py-3"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32"></div></td>
+                                    <td class="px-4 py-3"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24"></div></td>
+                                    <td class="px-4 py-3"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div></td>
+                                    <td class="px-4 py-3"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-40"></div></td>
+                                    <td class="px-4 py-3"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-16"></div></td>
+                                    <td class="px-4 py-3 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32 ml-auto"></div></td>
+                                </tr>
+                            </template>
+                            <tr v-else-if="payrollStore.overtimeError">
+                                <td colspan="6" class="py-10 px-4 text-center">
+                                    <div role="alert" class="inline-flex flex-col items-center gap-2 px-5 py-4 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-200">
+                                        <span>{{ payrollStore.overtimeError }}</span>
+                                        <button
+                                            type="button"
+                                            @click="loadOvertimeRequests"
+                                            class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold cursor-pointer"
+                                        >
+                                            Retry
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr v-else-if="filteredOvertimeRequests.length === 0">
+                                <td colspan="6" class="py-12 text-center text-slate-500 dark:text-slate-400 text-xs">
+                                    No overtime requests found for the selected filter.
+                                </td>
+                            </tr>
+                            <tr v-else v-for="ot in filteredOvertimeRequests" :key="ot.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors">
+                                <td class="px-4 py-3">
+                                    <div class="font-semibold text-slate-900 dark:text-slate-100">
+                                        {{ ot.employee?.first_name }} {{ ot.employee?.last_name || '' }}
+                                    </div>
+                                    <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                                        {{ ot.employee?.employee_code }} • {{ ot.employee?.department?.name || 'General' }}
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
+                                    {{ String(ot.work_date || '').slice(0, 10) }}
+                                </td>
+                                <td class="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
+                                    <div>Req: {{ ot.requested_minutes }}m</div>
+                                    <div v-if="ot.approved_minutes !== null && ot.approved_minutes !== undefined" class="text-emerald-700 dark:text-emerald-300">
+                                        Appr: {{ ot.approved_minutes }}m
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate" :title="ot.reason">
+                                    {{ ot.reason }}
+                                    <div v-if="ot.rejection_reason" class="text-[11px] text-rose-600 dark:text-rose-400 mt-0.5 truncate">
+                                        Rejected: {{ ot.rejection_reason }}
+                                    </div>
+                                    <div v-else-if="ot.cancellation_reason" class="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5 truncate">
+                                        Cancelled: {{ ot.cancellation_reason }}
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <span :class="getStatusBadgeClass(ot.status)" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                                        {{ ot.status }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                                    <template v-if="ot.status === 'pending' && canApproveRegularizations">
+                                        <button
+                                            type="button"
+                                            :disabled="processingOtId === ot.id"
+                                            :aria-label="`Approve overtime request for ${ot.employee?.first_name || 'Employee'}`"
+                                            @click="handleApproveOt(ot)"
+                                            class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 dark:hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                                        >
+                                            ✓ Approve
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="processingOtId === ot.id"
+                                            :aria-label="`Reject overtime request for ${ot.employee?.first_name || 'Employee'}`"
+                                            @click="handleRejectOt(ot)"
+                                            class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 dark:hover:bg-rose-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                                        >
+                                            ✕ Reject
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="processingOtId === ot.id"
+                                            :aria-label="`Cancel overtime request for ${ot.employee?.first_name || 'Employee'}`"
+                                            @click="handleCancelOt(ot)"
+                                            class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </template>
+                                    <template v-else-if="ot.status === 'approved' && canApproveRegularizations">
+                                        <button
+                                            type="button"
+                                            :disabled="processingOtId === ot.id"
+                                            :aria-label="`Cancel approved overtime for ${ot.employee?.first_name || 'Employee'}`"
+                                            @click="handleCancelOt(ot)"
+                                            class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 dark:hover:bg-amber-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                                        >
+                                            Cancel OT
+                                        </button>
+                                    </template>
+                                    <span v-else-if="ot.status === 'cancelled'" class="text-xs text-slate-500 dark:text-slate-400 italic">
+                                        Cancelled
+                                    </span>
+                                    <span v-else class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                                        {{ ot.status === 'pending' ? 'Awaiting Reviewer' : 'Resolved' }}
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: Leave Types & Balance Allocation (leaves.manage) -->
         <div
             v-else-if="activeTab === 'types-balances' && canManageLeaves"
             id="leave-panel-types-balances"
@@ -425,19 +600,24 @@ import Swal from 'sweetalert2';
 import apiClient from '../../api/client';
 import { useLeaveStore } from '../../stores/leaveStore';
 import { useAuthStore } from '../../stores/authStore';
+import { usePayrollStore } from '../../stores/payrollStore';
 import notify, { getSwalThemeConfig } from '../../utils/notify';
 import ModuleTabs from '../common/ModuleTabs.vue';
+import SectionErrorBanner from '../common/SectionErrorBanner.vue';
 import LeaveBalanceWidget from './LeaveBalanceWidget.vue';
 import LeaveApprovalQueue from './LeaveApprovalQueue.vue';
 import LeaveCalendarView from './LeaveCalendarView.vue';
 
 const leaveStore = useLeaveStore();
 const authStore = useAuthStore();
+const payrollStore = usePayrollStore();
 
 const activeTab = ref('requests');
 const loadingRegs = ref(false);
 const regStatusFilter = ref('');
 const processingRegId = ref(null);
+const otStatusFilter = ref('');
+const processingOtId = ref(null);
 const allEmployees = ref([]);
 
 const canManageLeaves = computed(() => authStore.hasPermission('leaves.manage'));
@@ -451,15 +631,25 @@ const handleManageAllocations = () => {
     }
 };
 
+const pendingOvertimeCount = computed(() =>
+    payrollStore.overtimeRequests.filter(r => r.status === 'pending').length
+);
+
 const visibleTabs = computed(() => {
     const tabs = [
         { id: 'requests', label: 'Balances & Leave Requests', icon: '💳', badge: leaveStore.pendingRequestsCount },
         { id: 'regularizations', label: 'Regularization Queue', icon: '🕒', badge: leaveStore.pendingRegularizationsCount },
+        { id: 'overtime', label: 'Overtime Queue', icon: '⏱️', badge: pendingOvertimeCount.value },
     ];
     if (canManageLeaves.value) {
         tabs.push({ id: 'types-balances', label: 'Leave Types & Allocations', icon: '⚙️', badge: 0 });
     }
     return tabs;
+});
+
+const filteredOvertimeRequests = computed(() => {
+    if (!otStatusFilter.value) return payrollStore.overtimeRequests;
+    return payrollStore.overtimeRequests.filter(r => r.status === otStatusFilter.value);
 });
 
 const filteredRegularizations = computed(() => {
@@ -495,6 +685,95 @@ const loadRegularizations = async () => {
         await leaveStore.fetchRegularizations(1, regStatusFilter.value ? { status: regStatusFilter.value } : {});
     } finally {
         loadingRegs.value = false;
+    }
+};
+
+const loadOvertimeRequests = async () => {
+    await payrollStore.fetchOvertimeRequests(otStatusFilter.value ? { status: otStatusFilter.value } : {});
+};
+
+const handleApproveOt = async (ot) => {
+    const empName = `${ot.employee?.first_name || ''} ${ot.employee?.last_name || ''}`.trim() || 'this employee';
+    const ok = await notify.confirm(
+        'Approve Overtime Request',
+        `Approve ${ot.requested_minutes}m overtime for ${empName} on ${String(ot.work_date || '').slice(0, 10)}?`,
+        'Approve',
+        'Cancel'
+    );
+    if (!ok) return;
+
+    processingOtId.value = ot.id;
+    try {
+        await payrollStore.approveOvertimeRequest(ot.id);
+    } finally {
+        processingOtId.value = null;
+    }
+};
+
+const handleRejectOt = async (ot) => {
+    const { modal } = getSwalThemeConfig({ isDestructive: true });
+    const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    const result = await Swal.mixin(modal).fire({
+        title: 'Reject Overtime Request',
+        text: 'Optionally provide remarks explaining why this overtime request was rejected.',
+        input: 'textarea',
+        inputPlaceholder: 'Enter rejection remarks...',
+        inputAttributes: {
+            'aria-label': 'Rejection remarks',
+            style: isDark
+                ? 'background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:0.5rem;font-size:0.75rem;'
+                : 'background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:0.5rem;font-size:0.75rem;',
+        },
+        showCancelButton: true,
+        confirmButtonText: 'Reject Request',
+        cancelButtonText: 'Cancel',
+        reverseButtons: true,
+    });
+
+    if (!result.isConfirmed) return;
+
+    processingOtId.value = ot.id;
+    try {
+        await payrollStore.rejectOvertimeRequest(ot.id, result.value || '');
+    } finally {
+        processingOtId.value = null;
+    }
+};
+
+const handleCancelOt = async (ot) => {
+    const empName = `${ot.employee?.first_name || ''} ${ot.employee?.last_name || ''}`.trim() || 'this employee';
+    const { modal } = getSwalThemeConfig({ isDestructive: true });
+    const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    const detailText = ot.status === 'approved'
+        ? `Cancel approved overtime (${ot.approved_minutes ?? ot.requested_minutes}m) for ${empName} on ${String(ot.work_date || '').slice(0, 10)}? Daily attendance overtime will be recalculated.`
+        : `Cancel pending overtime request (${ot.requested_minutes}m) for ${empName} on ${String(ot.work_date || '').slice(0, 10)}?`;
+
+    const result = await Swal.mixin(modal).fire({
+        title: 'Cancel Overtime Request',
+        text: detailText,
+        icon: 'warning',
+        iconColor: '#f43f5e',
+        input: 'textarea',
+        inputPlaceholder: 'Optional cancellation reason...',
+        inputAttributes: {
+            'aria-label': 'Cancellation reason',
+            style: isDark
+                ? 'background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:0.5rem;font-size:0.75rem;'
+                : 'background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:0.5rem;font-size:0.75rem;',
+        },
+        showCancelButton: true,
+        confirmButtonText: 'Confirm Cancel',
+        cancelButtonText: 'Keep Request',
+        reverseButtons: true,
+    });
+
+    if (!result.isConfirmed) return;
+
+    processingOtId.value = ot.id;
+    try {
+        await payrollStore.cancelOvertimeRequest(ot.id, result.value || '');
+    } finally {
+        processingOtId.value = null;
     }
 };
 
@@ -643,6 +922,8 @@ const handleAllocateBalance = async () => {
 watch(activeTab, (tab) => {
     if (tab === 'regularizations') {
         loadRegularizations();
+    } else if (tab === 'overtime') {
+        loadOvertimeRequests();
     } else if (tab === 'types-balances' && allEmployees.value.length === 0) {
         loadAllEmployees();
     }
@@ -650,6 +931,7 @@ watch(activeTab, (tab) => {
 
 onMounted(() => {
     loadRegularizations();
+    loadOvertimeRequests();
     if (canManageLeaves.value) {
         loadAllEmployees();
     }

@@ -86,6 +86,15 @@
         <NotificationChannelsManager />
       </div>
       <div
+        v-else-if="activeTab === 'retention'"
+        id="settings-panel-retention"
+        role="tabpanel"
+        aria-labelledby="settings-tab-retention"
+        tabindex="0"
+      >
+        <DataRetentionPanel />
+      </div>
+      <div
         v-else-if="activeTab === 'audit'"
         id="settings-panel-audit"
         role="tabpanel"
@@ -109,6 +118,7 @@ const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue')
 const RolesAndPermissionsManager = defineAsyncComponent(() => import('./RolesAndPermissionsManager.vue'));
 const SystemSettings = defineAsyncComponent(() => import('./SystemSettings.vue'));
 const NotificationChannelsManager = defineAsyncComponent(() => import('./NotificationChannelsManager.vue'));
+const DataRetentionPanel = defineAsyncComponent(() => import('./DataRetentionPanel.vue'));
 const AuditLogViewer = defineAsyncComponent(() => import('./AuditLogViewer.vue'));
 
 const authStore = useAuthStore();
@@ -121,6 +131,7 @@ const allTabs = [
   { id: 'roles', label: 'Roles & Permissions', icon: '🔐', check: () => authStore.isAdmin || authStore.hasPermission('roles.manage') },
   { id: 'system', label: 'System Parameters', icon: '⚙️', check: () => authStore.isAdmin || authStore.hasPermission('settings.view') || authStore.hasPermission('settings.manage') },
   { id: 'channels', label: 'Alert Channels', icon: '🔔', check: () => authStore.isAdmin || authStore.hasPermission('settings.view') || authStore.hasPermission('settings.manage') },
+  { id: 'retention', label: 'Data Retention & Privacy', icon: '🔒', check: () => authStore.isAdmin || authStore.hasPermission('settings.view') || authStore.hasPermission('settings.manage') },
   { id: 'audit', label: 'Audit Trail', icon: '📋', check: () => authStore.isAdmin || authStore.hasPermission('settings.view') || authStore.hasPermission('settings.manage') },
 ];
 

@@ -61,6 +61,7 @@ class Device extends Model
      */
     protected array $auditExclude = [
         'last_heartbeat_at',
+        'last_seen_ip',
     ];
 
     protected $casts = [
@@ -197,6 +198,7 @@ class Device extends Model
             'scheme' => $this->scheme,
             'protocol_mode' => $this->protocol_mode,
             'device_role' => $this->device_role,
+            'organization_id' => $this->organization_id,
         ];
     }
 
@@ -254,6 +256,7 @@ class Device extends Model
             'scheme' => $meta['scheme'] ?? null,
             'protocol_mode' => $meta['protocol_mode'] ?? null,
             'device_role' => $meta['device_role'] ?? null,
+            'organization_id' => $meta['organization_id'] ?? null,
         ], true);
         $device->exists = true;
 

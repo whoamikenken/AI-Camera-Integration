@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { sanitizeApiError } from '../utils/apiError';
 
 export const useLeaveStore = defineStore('leave', {
     state: () => ({
@@ -10,6 +11,7 @@ export const useLeaveStore = defineStore('leave', {
         regularizationRequests: [],
         loading: false,
         saving: false,
+        error: null,
         filters: {
             status: '',
             leave_type_id: '',
@@ -56,6 +58,7 @@ export const useLeaveStore = defineStore('leave', {
 
         async fetchLeaveRequests(page = 1) {
             this.loading = true;
+            this.error = null;
             try {
                 const params = {
                     page,
@@ -76,7 +79,7 @@ export const useLeaveStore = defineStore('leave', {
                     this.leaveRequests = [];
                 }
             } catch (err) {
-                notify.error('Leave Requests Fetch Error', err.response?.data?.message || 'Unable to load leave requests.');
+                this.error = sanitizeApiError(err, 'Leave requests are temporarily unavailable. Please try again shortly.');
             } finally {
                 this.loading = false;
             }
@@ -90,7 +93,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveRequests(1);
                 return res.data;
             } catch (err) {
-                notify.error('Submission Failed', err.response?.data?.message || 'Could not submit leave request.');
+                notify.error('Submission Failed', sanitizeApiError(err, 'Could not submit leave request. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -104,7 +107,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveRequests(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Approval Failed', err.response?.data?.message || 'Could not approve leave request.');
+                notify.error('Approval Failed', sanitizeApiError(err, 'Could not approve leave request. Please try again shortly.'));
                 throw err;
             }
         },
@@ -116,7 +119,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveRequests(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Rejection Failed', err.response?.data?.message || 'Could not reject leave request.');
+                notify.error('Rejection Failed', sanitizeApiError(err, 'Could not reject leave request. Please try again shortly.'));
                 throw err;
             }
         },
@@ -138,7 +141,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchRegularizations(1);
                 return res.data;
             } catch (err) {
-                notify.error('Submission Failed', err.response?.data?.message || 'Could not submit regularization request.');
+                notify.error('Submission Failed', sanitizeApiError(err, 'Could not submit regularization request. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -152,7 +155,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchRegularizations();
                 return res.data;
             } catch (err) {
-                notify.error('Approval Failed', err.response?.data?.message || 'Could not approve regularization.');
+                notify.error('Approval Failed', sanitizeApiError(err, 'Could not approve regularization. Please try again shortly.'));
                 throw err;
             }
         },
@@ -167,7 +170,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchRegularizations();
                 return res.data;
             } catch (err) {
-                notify.error('Rejection Failed', err.response?.data?.message || 'Could not reject regularization.');
+                notify.error('Rejection Failed', sanitizeApiError(err, 'Could not reject regularization. Please try again shortly.'));
                 throw err;
             }
         },
@@ -180,7 +183,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveTypes();
                 return res.data;
             } catch (err) {
-                notify.error('Creation Failed', err.response?.data?.message || 'Could not create leave type.');
+                notify.error('Creation Failed', sanitizeApiError(err, 'Could not create leave type. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -195,7 +198,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveTypes();
                 return res.data;
             } catch (err) {
-                notify.error('Update Failed', err.response?.data?.message || 'Could not update leave type.');
+                notify.error('Update Failed', sanitizeApiError(err, 'Could not update leave type. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -209,7 +212,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveTypes();
                 return res.data;
             } catch (err) {
-                notify.error('Delete Failed', err.response?.data?.message || 'Could not delete leave type.');
+                notify.error('Delete Failed', sanitizeApiError(err, 'Could not delete leave type. Please try again shortly.'));
                 throw err;
             }
         },
@@ -222,7 +225,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveBalances();
                 return res.data;
             } catch (err) {
-                notify.error('Allocation Failed', err.response?.data?.message || 'Could not allocate leave balance.');
+                notify.error('Allocation Failed', sanitizeApiError(err, 'Could not allocate leave balance. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -239,7 +242,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchRegularizations();
                 return res.data;
             } catch (err) {
-                notify.error('Cancellation Failed', err.response?.data?.message || 'Could not cancel regularization.');
+                notify.error('Cancellation Failed', sanitizeApiError(err, 'Could not cancel regularization. Please try again shortly.'));
                 throw err;
             }
         },
@@ -254,7 +257,7 @@ export const useLeaveStore = defineStore('leave', {
                 await this.fetchLeaveRequests(this.pagination.current_page);
                 return res.data;
             } catch (err) {
-                notify.error('Cancellation Failed', err.response?.data?.message || 'Could not cancel leave request.');
+                notify.error('Cancellation Failed', sanitizeApiError(err, 'Could not cancel leave request. Please try again shortly.'));
                 throw err;
             }
         },

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -11,7 +12,11 @@ use Illuminate\Support\Str;
 
 class Personnel extends Model
 {
-    use HasFactory;
+    use Auditable, HasFactory;
+
+    protected array $auditExclude = [
+        'photo_base64',
+    ];
 
     protected $table = 'personnel';
 
@@ -43,6 +48,10 @@ class Personnel extends Model
         'effect_number',
         'photo_path',
         'photo_base64',
+        'revoked_at',
+        'revocation_reason',
+        'biometric_consent_at',
+        'biometric_consent_version',
     ];
 
     protected $casts = [
@@ -55,6 +64,8 @@ class Personnel extends Model
         'birthday' => 'date:Y-m-d',
         'valid_begin' => 'datetime',
         'valid_end' => 'datetime',
+        'revoked_at' => 'datetime',
+        'biometric_consent_at' => 'datetime',
     ];
 
     protected static function boot()

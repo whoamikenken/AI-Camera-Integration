@@ -194,7 +194,7 @@
               <td class="py-3 px-4">
                 <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
                   <img v-if="person.photo_url || person.photo_base64" :src="person.photo_url || person.photo_base64" :alt="`Biometric face photo of ${person.name || 'personnel member'}`" class="w-full h-full object-cover" />
-                  <div v-else class="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-[10px]">No Pic</div>
+                  <div v-else class="w-full h-full flex items-center justify-center text-slate-500 dark:text-slate-400 text-[10px]">No Pic</div>
                 </div>
               </td>
               <td class="py-3 px-4 font-mono text-slate-900 dark:text-slate-100 font-medium">#{{ person.customize_id }}</td>
@@ -252,6 +252,17 @@
                     class="px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium border border-slate-200 dark:border-slate-700 rounded transition-colors shadow-2xs cursor-pointer"
                   >
                     Edit
+                  </button>
+                  <button 
+                    type="button"
+                    @click="erasePersonBiometrics(person)" 
+                    :disabled="erasingId === person.id"
+                    :aria-label="`Erase biometrics and PII for ${person.name}`"
+                    class="px-2.5 py-1 text-[11px] bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 font-semibold border border-amber-200 dark:border-amber-500/30 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                    title="Anonymize PII, purge stored photos, and dispatch edge camera DELETE"
+                  >
+                    <ShieldOff class="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{{ erasingId === person.id ? 'Erasing...' : 'Erase' }}</span>
                   </button>
                   <button 
                     @click="deletePerson(person)" 
@@ -412,7 +423,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { Plus, Search, Zap, Trash2, Briefcase, Info, X } from 'lucide-vue-next';
+import { Plus, Search, Zap, Trash2, Briefcase, Info, X, ShieldOff } from 'lucide-vue-next';
 import { useBulkCampaignStore } from '../stores/bulkCampaignStore';
 import BulkCampaignProgressModal from '../components/BulkCampaignProgressModal.vue';
 import notify from '../utils/notify';
@@ -422,6 +433,7 @@ import echo from '../echo';
 const campaignStore = useBulkCampaignStore();
 const selectedPersonnelIds = ref([]);
 const bulkActionLoading = ref(false);
+const erasingId = ref(null);
 
 const selectedPersonnelCount = computed(() => selectedPersonnelIds.value.length);
 const isAllPersonnelSelected = computed(() => {
@@ -701,6 +713,31 @@ async function savePersonnel() {
     notify.error('Save Failed', err.response?.data?.message || 'Failed to save personnel record');
   } finally {
     saving.value = false;
+  }
+}
+
+async function erasePersonBiometrics(person) {
+  const confirmed = await notify.confirm(
+    `Erase Biometrics for ${person.name}?`,
+    `This will anonymize PII, purge stored facial photos and snapshots, revoke consent metadata, and wipe face credentials from all edge cameras for ${person.name} (#${person.customize_id}).`,
+    'Yes, Erase Biometrics',
+    'Cancel',
+    true
+  );
+
+  if (!confirmed) return;
+
+  erasingId.value = person.id;
+  try {
+    const res = await apiClient.post(`/api/personnel/${person.id}/erase-biometrics`, {
+      reason: 'Initiated from Personnel Directory',
+    });
+    fetchPersonnel(pagination.value.current_page);
+    notify.toast(res.data?.message || `Biometrics erased for ${person.name}`, 'success');
+  } catch (err) {
+    notify.error('Erasure Failed', err.response?.data?.message || 'Failed to erase biometric data');
+  } finally {
+    erasingId.value = null;
   }
 }
 

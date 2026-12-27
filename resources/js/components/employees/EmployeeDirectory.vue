@@ -383,7 +383,14 @@
               <!-- Face Biometric Link -->
               <td class="px-4 py-3.5">
                 <span
-                  v-if="emp.personnel_id"
+                  v-if="emp.personnel_id && emp.personnel?.revoked_at"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30"
+                  :title="emp.personnel?.revocation_reason || 'Biometric Access Revoked'"
+                >
+                  <span>Revoked (#{{ emp.personnel?.customize_id }})</span>
+                </span>
+                <span
+                  v-else-if="emp.personnel_id"
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
                   title="Biometric Face Enrolled & Synced"
                 >
@@ -424,6 +431,28 @@
                     title="Assign Shift"
                   >
                     <span aria-hidden="true">⏱️</span>
+                  </button>
+                  <button
+                    v-if="isOffboarded(emp)"
+                    type="button"
+                    @click="confirmRehire(emp)"
+                    :disabled="store.rehiring"
+                    :aria-label="`Rehire ${emp.first_name} ${emp.last_name || ''}`"
+                    class="p-1.5 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    title="Rehire Employee"
+                  >
+                    <UserCheck class="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    @click="openOffboardModal(emp)"
+                    :disabled="store.offboarding"
+                    :aria-label="`Offboard ${emp.first_name} ${emp.last_name || ''}`"
+                    class="p-1.5 text-amber-600 dark:text-amber-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    title="Offboard & Revoke Access"
+                  >
+                    <UserMinus class="w-4 h-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -529,6 +558,26 @@
             >
               Edit
             </button>
+            <button
+              v-if="isOffboarded(emp)"
+              type="button"
+              @click="confirmRehire(emp)"
+              :disabled="store.rehiring"
+              :aria-label="`Rehire ${emp.first_name} ${emp.last_name || ''}`"
+              class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-40 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              Rehire
+            </button>
+            <button
+              v-else
+              type="button"
+              @click="openOffboardModal(emp)"
+              :disabled="store.offboarding"
+              :aria-label="`Offboard ${emp.first_name} ${emp.last_name || ''}`"
+              class="px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 disabled:opacity-40 rounded-lg transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
+            >
+              Offboard
+            </button>
           </div>
         </div>
       </div>
@@ -550,6 +599,14 @@
       :employee="selectedEmployee"
       @close="showFormModal = false"
       @saved="handleSaved"
+    />
+
+    <!-- 2B. Offboarding & Biometric Revocation Modal -->
+    <EmployeeOffboardingModal
+      :show="showOffboardModal"
+      :employee="selectedEmployee"
+      @close="closeOffboardModal"
+      @offboarded="handleOffboarded"
     />
 
     <!-- 3. Assign Shift Modal (EMP-08) -->
@@ -727,10 +784,11 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue';
-import { Plus } from 'lucide-vue-next';
+import { Plus, UserMinus, UserCheck } from 'lucide-vue-next';
 import { useEmployeeStore } from '../../stores/employeeStore';
 import EmployeeProfileModal from './EmployeeProfileModal.vue';
 import EmployeeFormModal from './EmployeeFormModal.vue';
+import EmployeeOffboardingModal from './EmployeeOffboardingModal.vue';
 import notify from '../../utils/notify';
 
 const store = useEmployeeStore();
@@ -740,6 +798,7 @@ let searchDebounce = null;
 
 const showProfileModal = ref(false);
 const showFormModal = ref(false);
+const showOffboardModal = ref(false);
 const showShiftModal = ref(false);
 const showImportModal = ref(false);
 
@@ -899,6 +958,47 @@ async function confirmDelete(emp) {
 
 function handleSaved() {
   // Handled inside store
+}
+
+function isOffboarded(emp) {
+  return ['terminated', 'resigned', 'suspended'].includes(emp.employment_status) || Boolean(emp.personnel?.revoked_at);
+}
+
+function openOffboardModal(emp) {
+  lastFocusedElement = document.activeElement;
+  selectedEmployee.value = emp;
+  showOffboardModal.value = true;
+}
+
+function closeOffboardModal() {
+  showOffboardModal.value = false;
+  nextTick(() => {
+    if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+      lastFocusedElement.focus();
+    }
+  });
+}
+
+function handleOffboarded() {
+  // Store refreshes directory automatically
+}
+
+async function confirmRehire(emp) {
+  if (store.rehiring) return;
+  const confirmed = await notify.confirm(
+    'Rehire Employee',
+    `Restore ${emp.first_name} ${emp.last_name || ''} to active status, reactivate their account, and re-provision camera biometrics?`,
+    'Yes, Rehire',
+    'Cancel',
+    false
+  );
+  if (confirmed) {
+    try {
+      await store.rehireEmployee(emp.id);
+    } catch (err) {
+      console.error('Failed to rehire employee:', err);
+    }
+  }
 }
 
 function statusPillClass(status) {

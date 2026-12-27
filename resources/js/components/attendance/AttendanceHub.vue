@@ -8,6 +8,13 @@
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Real-time biometric clock logs, shift reconciliation, and daily roster.</p>
         </div>
 
+        <!-- Inline Non-Blocking Error Banner -->
+        <SectionErrorBanner
+            :message="attendanceStore.error || ''"
+            :retrying="attendanceStore.loading"
+            @retry="attendanceStore.fetchDailyAttendance()"
+        />
+
         <!-- Unified Module Tab Bar -->
         <ModuleTabs v-slot="{ tablistClass, getTabClass, handleKeydown }">
             <div role="tablist" aria-label="Attendance navigation tabs" class="flex flex-wrap items-center gap-1.5" :class="tablistClass" @keydown="handleKeydown">
@@ -64,9 +71,12 @@
 
 <script setup>
 import { ref } from 'vue';
+import { useAttendanceStore } from '../../stores/attendanceStore';
 import ModuleTabs from '../common/ModuleTabs.vue';
+import SectionErrorBanner from '../common/SectionErrorBanner.vue';
 import AttendanceDashboard from './AttendanceDashboard.vue';
 import DailyAttendanceRoster from './DailyAttendanceRoster.vue';
 
+const attendanceStore = useAttendanceStore();
 const activeSubTab = ref('dashboard');
 </script>

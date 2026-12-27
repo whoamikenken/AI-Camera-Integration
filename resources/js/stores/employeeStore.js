@@ -25,6 +25,8 @@ export const useEmployeeStore = defineStore('employee', {
         loading: false,
         saving: false,
         deleting: false,
+        offboarding: false,
+        rehiring: false,
         error: null,
         departments: [],
         designations: [],
@@ -204,6 +206,46 @@ export const useEmployeeStore = defineStore('employee', {
                 throw err;
             } finally {
                 this.deleting = false;
+            }
+        },
+
+        async offboardEmployee(id, payload = {}) {
+            this.offboarding = true;
+            try {
+                const res = await apiClient.post(`/employees/${id}/offboard`, payload);
+                const updated = res.data?.data || null;
+                if (updated && this.currentEmployee?.id === id) {
+                    this.currentEmployee = updated;
+                }
+                notify.success('Employee Offboarded', res.data?.message || 'Employee offboarded and biometric revocation dispatched.');
+                await this.fetchEmployees(this.pagination.current_page);
+                return res.data;
+            } catch (err) {
+                const msg = err.response?.data?.message || 'Unable to offboard employee.';
+                notify.error('Offboarding Failed', msg);
+                throw err;
+            } finally {
+                this.offboarding = false;
+            }
+        },
+
+        async rehireEmployee(id, payload = {}) {
+            this.rehiring = true;
+            try {
+                const res = await apiClient.post(`/employees/${id}/rehire`, payload);
+                const updated = res.data?.data || null;
+                if (updated && this.currentEmployee?.id === id) {
+                    this.currentEmployee = updated;
+                }
+                notify.success('Employee Rehired', res.data?.message || 'Employee rehired and biometric access re-provisioning queued.');
+                await this.fetchEmployees(this.pagination.current_page);
+                return res.data;
+            } catch (err) {
+                const msg = err.response?.data?.message || 'Unable to rehire employee.';
+                notify.error('Rehire Failed', msg);
+                throw err;
+            } finally {
+                this.rehiring = false;
             }
         },
 

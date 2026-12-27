@@ -198,7 +198,9 @@ class CameraHttpService
             }
 
             if ($isSuccess && $device->exists) {
-                $device->update(['last_heartbeat_at' => now()]);
+                $now = now();
+                Device::whereKey($device->id)->update(['last_heartbeat_at' => $now]);
+                $device->last_heartbeat_at = $now;
             }
 
             $httpStatusMsg = match ($response->status()) {

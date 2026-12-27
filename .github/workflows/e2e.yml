@@ -1,0 +1,76 @@
+name: E2E Production Verification
+
+on:
+  schedule:
+    # Daily off-peak read-only health check (22:00 UTC / 06:00 Asia/Manila)
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+    inputs:
+      run_canary:
+        description: 'Run opt-in Holiday canary CRUD (2099-12-31) with hard-delete cleanup'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: e2e-prod-camera-dev
+  cancel-in-progress: false
+
+jobs:
+  e2e-prod:
+    name: Production E2E (Read-Only + Opt-In Canary)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production-e2e
+    timeout-minutes: 25
+    env:
+      E2E_TARGET: prod
+      E2E_BASE_URL: https://camera-dev.8gategames.com
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Production Read-Only E2E Suite
+        env:
+          E2E_PROD_CANARY: 'false'
+          E2E_PROD_EMAIL: ${{ secrets.E2E_PROD_EMAIL }}
+          E2E_PROD_PASSWORD: ${{ secrets.E2E_PROD_PASSWORD }}
+        run: npm run test:e2e:prod
+
+      - name: Run Opt-In Holiday Canary CRUD Suite
+        if: github.event_name == 'workflow_dispatch' && inputs.run_canary == true
+        env:
+          E2E_PROD_CANARY: 'true'
+          E2E_PROD_EMAIL: ${{ secrets.E2E_PROD_EMAIL }}
+          E2E_PROD_PASSWORD: ${{ secrets.E2E_PROD_PASSWORD }}
+          E2E_PROD_CANARY_EMAIL: ${{ secrets.E2E_PROD_CANARY_EMAIL }}
+          E2E_PROD_CANARY_PASSWORD: ${{ secrets.E2E_PROD_CANARY_PASSWORD }}
+        run: npm run test:e2e:prod:canary
+
+      - name: Scrub auth storageState before artifact upload
+        if: always()
+        run: rm -rf tests/e2e/.auth
+
+      - name: Upload Production E2E Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-prod-report-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            playwright-report/prod/
+            test-results/prod/junit.xml

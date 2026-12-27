@@ -13,6 +13,11 @@ trait Auditable
         });
 
         static::updated(function ($model) {
+            $changedKeys = array_keys($model->getChanges());
+            if (empty(array_diff($changedKeys, $model->getAuditExclude()))) {
+                return;
+            }
+
             AuditService::record($model, 'update');
         });
 

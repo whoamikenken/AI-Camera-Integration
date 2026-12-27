@@ -173,13 +173,13 @@ class SettingController extends Controller
             $query->where('organization_id', $orgId);
         }
 
-        if ($request->has('action') && $request->action) {
+        if ($request->filled('action')) {
             $query->where('action', $request->action);
         }
 
         $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
-        if ($request->has('auditable_type') && $request->auditable_type) {
+        if ($request->filled('auditable_type')) {
             $raw = (string) $request->auditable_type;
             $type = str_contains($raw, '\\') ? $raw : "App\\Models\\{$raw}";
             $query->where(function ($q) use ($raw, $type, $like) {
@@ -188,19 +188,19 @@ class SettingController extends Controller
             });
         }
 
-        if ($request->has('user_id') && $request->user_id) {
+        if ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         }
 
-        if ($request->has('start_date') && $request->start_date) {
+        if ($request->filled('start_date')) {
             $query->whereDate('created_at', '>=', $request->start_date);
         }
 
-        if ($request->has('end_date') && $request->end_date) {
+        if ($request->filled('end_date')) {
             $query->whereDate('created_at', '<=', $request->end_date);
         }
 
-        if ($request->has('search') && $request->search) {
+        if ($request->filled('search')) {
             $term = $request->search;
             $query->where(function ($q) use ($term, $like) {
                 $q->where('description', $like, "%{$term}%")

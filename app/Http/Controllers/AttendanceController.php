@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\OverrideAttendanceRequest;
 use App\Http\Requests\StoreAttendancePunchRequest;
 use App\Jobs\DailyAttendanceFinalizerJob;
 use App\Models\AttendancePunch;
@@ -191,7 +192,7 @@ class AttendanceController extends Controller
     /**
      * HR attendance status/hours override.
      */
-    public function override(Request $request, int $id): JsonResponse
+    public function override(OverrideAttendanceRequest $request, int $id): JsonResponse
     {
         $record = AttendanceRecord::with('employee')->findOrFail($id);
 
@@ -204,16 +205,7 @@ class AttendanceController extends Controller
             $this->attendanceService->assertDateNotLockedForEmployee($record->employee, $dateStr);
         }
 
-        $validated = $request->validate([
-            'status' => 'sometimes|required|string|in:present,absent,late,early_out,late_and_early_out,half_day,on_leave,holiday,weekend,rest_day,incomplete',
-            'total_work_hours' => 'nullable|numeric|min:0',
-            'overtime_hours' => 'nullable|numeric|min:0',
-            'is_late' => 'nullable|boolean',
-            'late_minutes' => 'nullable|integer|min:0',
-            'is_early_out' => 'nullable|boolean',
-            'early_out_minutes' => 'nullable|integer|min:0',
-            'remarks' => 'required|string|max:500',
-        ]);
+        $validated = $request->validated();
 
         $validated['source'] = 'manual';
         if (array_key_exists('total_work_hours', $validated) && $validated['total_work_hours'] !== null) {

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { sanitizeApiError } from '../utils/apiError';
 
 export const useAttendanceStore = defineStore('attendance', {
     state: () => ({
@@ -13,6 +14,7 @@ export const useAttendanceStore = defineStore('attendance', {
         searchQuery: '',
         loading: false,
         finalizing: false,
+        error: null,
         stats: {
             total_employees: 0,
             present: 0,
@@ -55,6 +57,7 @@ export const useAttendanceStore = defineStore('attendance', {
 
         async fetchDailyAttendance() {
             this.loading = true;
+            this.error = null;
             try {
                 const params = {
                     date: this.selectedDate,
@@ -106,7 +109,7 @@ export const useAttendanceStore = defineStore('attendance', {
                 }
             } catch (err) {
                 console.error('Failed to fetch daily attendance:', err);
-                notify.error('Attendance Fetch Error', err.response?.data?.message || 'Unable to load attendance records.');
+                this.error = sanitizeApiError(err, 'Attendance records are temporarily unavailable. Please try again shortly.');
             } finally {
                 this.loading = false;
             }
@@ -143,7 +146,7 @@ export const useAttendanceStore = defineStore('attendance', {
                 this.punches = res.data.data || res.data || [];
                 return this.punches;
             } catch (err) {
-                notify.error('Punches Fetch Error', 'Unable to load punch log.');
+                this.error = sanitizeApiError(err, 'Punch logs are temporarily unavailable. Please try again shortly.');
                 return [];
             }
         },
@@ -155,7 +158,7 @@ export const useAttendanceStore = defineStore('attendance', {
                 await this.fetchDailyAttendance();
                 return res.data;
             } catch (err) {
-                notify.error('Entry Failed', err.response?.data?.message || 'Could not record attendance entry.');
+                notify.error('Entry Failed', sanitizeApiError(err, 'Could not record attendance entry. Please try again shortly.'));
                 throw err;
             }
         },
@@ -167,7 +170,7 @@ export const useAttendanceStore = defineStore('attendance', {
                 await this.fetchDailyAttendance();
                 return res.data;
             } catch (err) {
-                notify.error('Override Failed', err.response?.data?.message || 'Could not override status.');
+                notify.error('Override Failed', sanitizeApiError(err, 'Could not override status. Please try again shortly.'));
                 throw err;
             }
         },
@@ -182,7 +185,7 @@ export const useAttendanceStore = defineStore('attendance', {
                 await this.fetchDailyAttendance();
                 return res.data;
             } catch (err) {
-                notify.error('Finalization Error', err.response?.data?.message || 'Failed to finalize attendance.');
+                notify.error('Finalization Error', sanitizeApiError(err, 'Failed to finalize attendance. Please try again shortly.'));
                 throw err;
             } finally {
                 this.finalizing = false;

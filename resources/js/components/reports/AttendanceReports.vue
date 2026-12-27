@@ -84,6 +84,13 @@
             </div>
         </div>
 
+        <!-- Inline Non-Blocking Error Banner -->
+        <SectionErrorBanner
+            :message="reportStore.error || ''"
+            :retrying="reportStore.loading"
+            @retry="generateReport"
+        />
+
         <!-- Report Results -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-xs">
             <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -143,7 +150,7 @@
                         <tr v-else v-for="(row, idx) in reportData" :key="idx" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors">
                             <td class="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
                                 {{ row.employee_name || row.name || `${row.employee?.first_name || ''} ${row.employee?.last_name || ''}`.trim() || 'Employee' }}
-                                <div class="text-xs text-slate-400 dark:text-slate-500 font-mono font-normal">{{ row.employee_code || row.employee?.employee_code }}</div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400 font-mono font-normal">{{ row.employee_code || row.employee?.employee_code }}</div>
                             </td>
                             <td class="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs">{{ row.department || row.department_name || row.employee?.department?.name || 'General' }}</td>
                             <td class="px-4 py-3 font-bold text-emerald-600 dark:text-emerald-400">{{ row.present_days ?? row.days_present ?? row.present_count ?? (['present', 'late', 'early_out', 'late_and_early_out'].includes(row.status) ? 1 : 0) }}</td>
@@ -164,6 +171,7 @@
 import { ref, onMounted, computed } from 'vue';
 import { useReportStore } from '../../stores/reportStore';
 import { useEmployeeStore } from '../../stores/employeeStore';
+import SectionErrorBanner from '../common/SectionErrorBanner.vue';
 
 const reportStore = useReportStore();
 const employeeStore = useEmployeeStore();

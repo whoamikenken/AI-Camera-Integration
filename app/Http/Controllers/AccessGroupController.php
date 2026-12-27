@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateAccessGroupRequest;
 use App\Jobs\SyncDevicePersonnelJob;
 use App\Models\AccessGroup;
 use App\Services\AccessControlService;
+use App\Services\AccessScheduleEvaluator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class AccessGroupController extends Controller
             });
         }
 
-        if ($request->has('is_active') && $request->input('is_active') !== '') {
+        if ($request->filled('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
@@ -66,15 +67,15 @@ class AccessGroupController extends Controller
             if ($request->has('device_ids')) {
                 $grp->devices()->sync($request->input('device_ids', []));
             }
-            if ($request->has('personnel_ids')) {
-                $grp->personnel()->sync($request->input('personnel_ids', []));
-            }
+            $this->syncPersonnelWithSchedules($grp, $request);
             if ($request->has('department_ids')) {
                 $grp->departments()->sync($request->input('department_ids', []));
             }
 
             return $grp;
         });
+
+        AccessScheduleEvaluator::invalidateCache();
 
         $group->load(['devices', 'personnel', 'departments', 'organization']);
         $group->loadCount(['devices', 'personnel', 'departments']);
@@ -108,6 +109,11 @@ class AccessGroupController extends Controller
         $wasActive = (bool) $group->is_active;
         $oldDevices = $group->devices()->where('is_active', true)->get(['devices.id', 'devices.device_id']);
         $oldPersonnel = $wasActive ? $accessControlService->getAuthorizedPersonnelForGroup($group) : collect();
+        $oldScheduleMap = DB::table('access_group_personnel')
+            ->where('access_group_id', $group->id)
+            ->pluck('schedule_rule_id', 'personnel_id')
+            ->map(fn ($v) => $v !== null ? (int) $v : null)
+            ->all();
 
         $validated = $request->validated();
 
@@ -117,13 +123,19 @@ class AccessGroupController extends Controller
             if ($request->has('device_ids')) {
                 $group->devices()->sync($request->input('device_ids', []));
             }
-            if ($request->has('personnel_ids')) {
-                $group->personnel()->sync($request->input('personnel_ids', []));
-            }
+            $this->syncPersonnelWithSchedules($group, $request);
             if ($request->has('department_ids')) {
                 $group->departments()->sync($request->input('department_ids', []));
             }
         });
+
+        AccessScheduleEvaluator::invalidateCache();
+
+        $newScheduleMap = DB::table('access_group_personnel')
+            ->where('access_group_id', $group->id)
+            ->pluck('schedule_rule_id', 'personnel_id')
+            ->map(fn ($v) => $v !== null ? (int) $v : null)
+            ->all();
 
         $group->load(['devices', 'personnel', 'departments', 'organization']);
         $group->loadCount(['devices', 'personnel', 'departments']);
@@ -176,6 +188,15 @@ class AccessGroupController extends Controller
                     null,
                     $pers->name
                 );
+            } elseif (($oldScheduleMap[$pers->id] ?? null) !== ($newScheduleMap[$pers->id] ?? null)) {
+                SyncDevicePersonnelJob::dispatch(
+                    $dev->id,
+                    $pers->id,
+                    'EDIT',
+                    $pers->customize_id,
+                    null,
+                    $pers->name
+                );
             }
         }
 
@@ -201,6 +222,8 @@ class AccessGroupController extends Controller
             $group->departments()->detach();
             $group->delete();
         });
+
+        AccessScheduleEvaluator::invalidateCache();
 
         if ($oldDevices->isNotEmpty() && $oldPersonnel->isNotEmpty()) {
             $hasRemainingGroups = AccessGroup::where('is_active', true)->exists();
@@ -245,5 +268,46 @@ class AccessGroupController extends Controller
             'personnel_count' => $result['personnel_count'],
             'dispatched_count' => $result['dispatched_jobs'],
         ], 200);
+    }
+
+    protected function syncPersonnelWithSchedules(AccessGroup $group, Request $request): void
+    {
+        if ($request->has('personnel_assignments')) {
+            $syncData = [];
+            foreach ($request->input('personnel_assignments', []) as $assignment) {
+                if (! is_array($assignment) || empty($assignment['personnel_id'])) {
+                    continue;
+                }
+                $ruleId = $assignment['schedule_rule_id'] ?? null;
+                $syncData[(int) $assignment['personnel_id']] = [
+                    'schedule_rule_id' => $ruleId ? (int) $ruleId : null,
+                ];
+            }
+            $group->personnel()->sync($syncData);
+            return;
+        }
+
+        if ($request->has('personnel_ids')) {
+            $schedules = $request->input('personnel_schedules', []);
+            if (! is_array($schedules)) {
+                $schedules = [];
+            }
+            $defaultRuleId = $request->filled('schedule_rule_id')
+                ? (int) $request->input('schedule_rule_id')
+                : null;
+
+            $syncData = [];
+            foreach ($request->input('personnel_ids', []) as $pid) {
+                $intPid = (int) $pid;
+                if (array_key_exists($intPid, $schedules) || array_key_exists((string) $intPid, $schedules)) {
+                    $rawRuleId = $schedules[$intPid] ?? $schedules[(string) $intPid] ?? null;
+                    $ruleId = $rawRuleId ? (int) $rawRuleId : null;
+                } else {
+                    $ruleId = $defaultRuleId;
+                }
+                $syncData[$intPid] = ['schedule_rule_id' => $ruleId];
+            }
+            $group->personnel()->sync($syncData);
+        }
     }
 }

@@ -207,10 +207,10 @@ class AdversarialEmployeeBiometricTest extends TestCase
             'employment_status' => 'active',
         ]);
 
-        // Assert rejection (either 422 or 500 DB QueryException)
+        // Assert rejection (422 validation or 500/503 DB QueryException)
         $this->assertTrue(
-            in_array($resp2->status(), [422, 500]),
-            "Expected status 422 or 500, got {$resp2->status()}"
+            in_array($resp2->status(), [422, 500, 503]),
+            "Expected status 422, 500, or 503, got {$resp2->status()}"
         );
 
         // Verify that the second employee was NOT persisted with that personnel_id

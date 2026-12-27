@@ -47,7 +47,7 @@
                         <tr v-for="req in leaveStore.leaveRequests" :key="req.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors">
                             <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-900 dark:text-slate-100">{{ req.employee?.first_name }} {{ req.employee?.last_name || '' }}</div>
-                                <div class="text-xs text-slate-400 dark:text-slate-500 font-mono">{{ req.employee?.employee_code }} • {{ req.employee?.department?.name || 'General' }}</div>
+                                <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ req.employee?.employee_code }} • {{ req.employee?.department?.name || 'General' }}</div>
                             </td>
                             <td class="px-4 py-3">
                                 <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">

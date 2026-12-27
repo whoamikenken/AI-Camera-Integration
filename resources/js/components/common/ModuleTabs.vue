@@ -26,7 +26,13 @@
                 @click="selectTab(tab.id)"
                 :class="getTabClass(modelValue === tab.id)"
             >
-                <span v-if="tab.icon" aria-hidden="true">{{ tab.icon }}</span>
+                <component
+                    v-if="tab.icon && (typeof tab.icon === 'object' || typeof tab.icon === 'function')"
+                    :is="tab.icon"
+                    class="w-3.5 h-3.5 shrink-0"
+                    aria-hidden="true"
+                />
+                <span v-else-if="tab.icon" aria-hidden="true">{{ tab.icon }}</span>
                 <span>{{ tab.label }}</span>
                 <span
                     v-if="tab.badge > 0"

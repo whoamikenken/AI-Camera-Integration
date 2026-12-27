@@ -14,6 +14,10 @@ class Visitor extends Model
 {
     use Auditable, HasFactory;
 
+    protected array $auditExclude = [
+        'photo_base64',
+    ];
+
     protected $fillable = [
         'id',
         'organization_id',
@@ -31,6 +35,8 @@ class Visitor extends Model
         'is_blocked',
         'block_reason',
         'notes',
+        'biometric_consent_at',
+        'biometric_consent_version',
     ];
 
     protected $hidden = [
@@ -40,6 +46,7 @@ class Visitor extends Model
     protected $casts = [
         'is_blocked' => 'boolean',
         'source_stranger_snap_id' => 'integer',
+        'biometric_consent_at' => 'datetime',
     ];
 
     protected $appends = [

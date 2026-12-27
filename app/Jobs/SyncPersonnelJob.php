@@ -56,6 +56,8 @@ class SyncPersonnelJob implements ShouldQueue
 
         if ($this->targetDeviceId) {
             $devices = Device::where('id', $this->targetDeviceId)->where('is_active', true)->get();
+        } elseif ($person && strtoupper($this->action) === 'DELETE' && $person->revoked_at !== null) {
+            $devices = Device::where('is_active', true)->get();
         } elseif ($person) {
             $devices = $accessControlService->getAuthorizedDevicesForPersonnel($person);
         } else {

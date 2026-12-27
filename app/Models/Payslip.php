@@ -22,6 +22,8 @@ class Payslip extends Model
         'pdf_storage_path',
         'published_at',
         'viewed_at',
+        'distributed_at',
+        'distribution_channel',
     ];
 
     protected function casts(): array
@@ -33,6 +35,7 @@ class Payslip extends Model
             'snapshot_payload' => 'array',
             'published_at' => 'datetime',
             'viewed_at' => 'datetime',
+            'distributed_at' => 'datetime',
         ];
     }
 

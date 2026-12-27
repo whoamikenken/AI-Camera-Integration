@@ -4,7 +4,8 @@
         <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
-                    <span aria-hidden="true">💰</span> Payroll &amp; Attendance Hub
+                    <Wallet class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+                    <span>Payroll &amp; Attendance Hub</span>
                 </h1>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     Execute payroll runs, configure monthly or bi-monthly cut-offs, manage compensation, and issue employee payslips.
@@ -26,7 +27,7 @@
                     :disabled="exporting || loadingSummary"
                     class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
                 >
-                    <span aria-hidden="true">📥</span> Export CSV
+                    <Download class="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Export CSV
                 </button>
                 <button
                     v-if="activeTab === 'summary'"
@@ -35,7 +36,7 @@
                     :disabled="exporting || loadingSummary"
                     class="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
                 >
-                    <span aria-hidden="true">🧾</span> Export JSON
+                    <FileJson class="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Export JSON
                 </button>
                 <button
                     v-if="activeTab === 'runs' && canManagePayroll"
@@ -49,51 +50,19 @@
         </div>
 
         <!-- Inline Non-Blocking Policy Error Banner -->
-        <div
-            v-if="payrollStore.policiesError"
-            role="alert"
-            class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs"
-        >
-            <div class="flex items-start sm:items-center gap-2.5 text-amber-800 dark:text-amber-200">
-                <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5 sm:mt-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                <span>{{ payrollStore.policiesError }}</span>
-            </div>
-            <button
-                type="button"
-                @click="payrollStore.fetchPolicies()"
-                class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-amber-100/60 dark:hover:bg-slate-700 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-500/40 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-            >
-                <RefreshCw class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Retry</span>
-            </button>
-        </div>
+        <SectionErrorBanner
+            :message="payrollStore.policiesError || ''"
+            :retrying="payrollStore.loadingPolicies"
+            @retry="payrollStore.fetchPolicies()"
+        />
 
-        <!-- Tabs Navigation (WAI-ARIA 5 Tabs — Full-Width Hub Bar) -->
-        <div
-            role="tablist"
+        <!-- Tabs Navigation (Unified ModuleTabs — WAI-ARIA 5 Tabs) -->
+        <ModuleTabs
+            v-model="activeTab"
+            :tabs="tabs"
+            id-prefix="payroll"
             aria-label="Payroll Hub sections"
-            class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-1.5 rounded-2xl shadow-xs"
-        >
-            <button
-                v-for="(tab, idx) in tabs"
-                :key="tab.id"
-                :id="`payroll-tab-${tab.id}`"
-                :ref="(el) => { if (el) tabRefs[idx] = el; }"
-                type="button"
-                role="tab"
-                :tabindex="activeTab === tab.id ? 0 : -1"
-                :aria-selected="activeTab === tab.id ? 'true' : 'false'"
-                :aria-controls="`payroll-panel-${tab.id}`"
-                @click="activeTab = tab.id"
-                @keydown="handleTabKeydown($event, idx)"
-                class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
-                :class="activeTab === tab.id
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'"
-            >
-                {{ tab.label }}
-            </button>
-        </div>
+        />
 
         <!-- Lazy-Loaded Per-Tab Async Panels (Mounted only when active via v-if) -->
         <PayrollRunsTab
@@ -127,11 +96,23 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, defineAsyncComponent, onMounted, onUnmounted } from 'vue';
-import { Plus, AlertTriangle, RefreshCw } from 'lucide-vue-next';
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue';
+import {
+    BarChart3,
+    Briefcase,
+    CreditCard,
+    Download,
+    FileJson,
+    Plus,
+    Receipt,
+    Settings,
+    Wallet,
+} from 'lucide-vue-next';
 import { useReportStore } from '../../stores/reportStore';
 import { usePayrollStore } from '../../stores/payrollStore';
 import { useAuthStore } from '../../stores/authStore';
+import ModuleTabs from '../common/ModuleTabs.vue';
+import SectionErrorBanner from '../common/SectionErrorBanner.vue';
 
 const PayrollRunsTab = defineAsyncComponent(() => import('./PayrollRunsTab.vue'));
 const PayrollSummaryTab = defineAsyncComponent(() => import('./PayrollSummaryTab.vue'));
@@ -144,15 +125,14 @@ const payrollStore = usePayrollStore();
 const authStore = useAuthStore();
 
 const tabs = [
-    { id: 'runs', label: '💼 Payroll Runs & Ledger' },
-    { id: 'summary', label: '📊 Attendance Summary by Cut-Off' },
-    { id: 'policy', label: '⚙️ Cut-Off & Policy Configuration' },
-    { id: 'compensation', label: '💳 Compensation & Components' },
-    { id: 'payslips', label: '🧾 Payslips' },
+    { id: 'runs', label: 'Payroll Runs & Ledger', icon: Briefcase },
+    { id: 'summary', label: 'Attendance Summary by Cut-Off', icon: BarChart3 },
+    { id: 'policy', label: 'Cut-Off & Policy Configuration', icon: Settings },
+    { id: 'compensation', label: 'Compensation & Components', icon: CreditCard },
+    { id: 'payslips', label: 'Payslips', icon: Receipt },
 ];
 
 const activeTab = ref('runs');
-const tabRefs = ref([]);
 const showNewRunModal = ref(false);
 
 const month = ref(new Date().getMonth() + 1);
@@ -179,25 +159,6 @@ const activePolicyBadge = computed(() => {
     const d2Label = p.cutoff_2_end_day === 31 ? 'End of Month' : `Day ${p.cutoff_2_end_day}`;
     return `Bi-Monthly (Day ${p.cutoff_1_end_day} & ${d2Label})`;
 });
-
-const handleTabKeydown = (event, currentIdx) => {
-    let nextIdx = null;
-    if (event.key === 'ArrowRight') {
-        nextIdx = (currentIdx + 1) % tabs.length;
-    } else if (event.key === 'ArrowLeft') {
-        nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
-    } else if (event.key === 'Home') {
-        nextIdx = 0;
-    } else if (event.key === 'End') {
-        nextIdx = tabs.length - 1;
-    }
-    if (nextIdx === null) return;
-    event.preventDefault();
-    activeTab.value = tabs[nextIdx].id;
-    nextTick(() => {
-        tabRefs.value[nextIdx]?.focus();
-    });
-};
 
 const buildCycleParams = () => {
     const params = {

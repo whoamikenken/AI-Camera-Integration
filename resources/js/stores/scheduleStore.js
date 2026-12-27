@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import apiClient from '../api/client';
 import notify from '../utils/notify';
+import { sanitizeApiError } from '../utils/apiError';
 import { useAuthStore } from './authStore';
 
 export const useScheduleStore = defineStore('schedule', {
@@ -10,6 +11,7 @@ export const useScheduleStore = defineStore('schedule', {
         shiftAssignments: [],
         loading: false,
         saving: false,
+        error: null,
         calendarMonth: new Date().getMonth(), // 0-11
         calendarYear: new Date().getFullYear(),
         calendarViewMode: 'month', // 'month' | 'list'
@@ -66,11 +68,13 @@ export const useScheduleStore = defineStore('schedule', {
         // --- Shifts ---
         async fetchShifts() {
             this.loading = true;
+            this.error = null;
             try {
                 const res = await apiClient.get('/shifts');
                 this.shifts = res.data.data || res.data || [];
             } catch (err) {
                 console.warn('Failed to load shifts:', err);
+                this.error = sanitizeApiError(err, 'Shift schedules are temporarily unavailable. Please try again shortly.');
             } finally {
                 this.loading = false;
             }
@@ -85,7 +89,7 @@ export const useScheduleStore = defineStore('schedule', {
                 await this.fetchShifts();
                 return shift;
             } catch (err) {
-                notify.error('Creation Failed', err.response?.data?.message || 'Could not create shift.');
+                notify.error('Creation Failed', sanitizeApiError(err, 'Could not create shift. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -101,7 +105,7 @@ export const useScheduleStore = defineStore('schedule', {
                 await this.fetchShifts();
                 return shift;
             } catch (err) {
-                notify.error('Update Failed', err.response?.data?.message || 'Could not update shift.');
+                notify.error('Update Failed', sanitizeApiError(err, 'Could not update shift. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -114,7 +118,7 @@ export const useScheduleStore = defineStore('schedule', {
                 notify.toast('Shift deleted successfully.', 'info');
                 await this.fetchShifts();
             } catch (err) {
-                notify.error('Delete Failed', err.response?.data?.message || 'Could not delete shift.');
+                notify.error('Delete Failed', sanitizeApiError(err, 'Could not delete shift. Please try again shortly.'));
                 throw err;
             }
         },
@@ -126,7 +130,7 @@ export const useScheduleStore = defineStore('schedule', {
                 notify.success('Schedule Assigned', 'Shift assignment applied successfully.');
                 return res.data;
             } catch (err) {
-                notify.error('Assignment Error', err.response?.data?.message || 'Failed to assign shifts.');
+                notify.error('Assignment Error', sanitizeApiError(err, 'Failed to assign shifts. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -135,6 +139,7 @@ export const useScheduleStore = defineStore('schedule', {
 
         // --- Holidays ---
         async fetchHolidays() {
+            this.error = null;
             try {
                 const res = await apiClient.get('/holidays', {
                     params: { year: this.calendarYear }
@@ -142,6 +147,7 @@ export const useScheduleStore = defineStore('schedule', {
                 this.holidays = res.data.data || res.data || [];
             } catch (err) {
                 console.warn('Failed to load holidays:', err);
+                this.error = sanitizeApiError(err, 'Holidays are temporarily unavailable. Please try again shortly.');
             }
         },
 
@@ -154,7 +160,7 @@ export const useScheduleStore = defineStore('schedule', {
                 await this.fetchHolidays();
                 return holiday;
             } catch (err) {
-                notify.error('Holiday Error', err.response?.data?.message || 'Failed to add holiday.');
+                notify.error('Holiday Error', sanitizeApiError(err, 'Failed to add holiday. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -170,7 +176,7 @@ export const useScheduleStore = defineStore('schedule', {
                 await this.fetchHolidays();
                 return holiday;
             } catch (err) {
-                notify.error('Update Error', err.response?.data?.message || 'Failed to update holiday.');
+                notify.error('Update Error', sanitizeApiError(err, 'Failed to update holiday. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;
@@ -183,7 +189,7 @@ export const useScheduleStore = defineStore('schedule', {
                 notify.toast('Holiday removed.', 'info');
                 await this.fetchHolidays();
             } catch (err) {
-                notify.error('Delete Error', err.response?.data?.message || 'Could not delete holiday.');
+                notify.error('Delete Error', sanitizeApiError(err, 'Could not delete holiday. Please try again shortly.'));
                 throw err;
             }
         },
@@ -204,7 +210,7 @@ export const useScheduleStore = defineStore('schedule', {
                 await this.fetchHolidays();
                 return data;
             } catch (err) {
-                notify.error('Sync Error', err.response?.data?.message || 'Failed to pull Philippine public holidays.');
+                notify.error('Sync Error', sanitizeApiError(err, 'Failed to pull Philippine public holidays. Please try again shortly.'));
                 throw err;
             } finally {
                 this.saving = false;

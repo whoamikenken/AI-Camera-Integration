@@ -19,6 +19,8 @@ class EmployeeWithPictureDemoSeeder extends Seeder
 {
     public function run(): void
     {
+        DevelopmentDemoSeeder::assertNotProduction(static::class);
+
         $faker = Faker::create('en_PH');
         $faker->seed(20261222);
 

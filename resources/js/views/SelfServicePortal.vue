@@ -318,6 +318,7 @@
                                 <th scope="col" class="px-4 py-3">Approved</th>
                                 <th scope="col" class="px-4 py-3">Reason</th>
                                 <th scope="col" class="px-4 py-3">Status</th>
+                                <th scope="col" class="px-4 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -329,11 +330,12 @@
                                     <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-16"></div></td>
                                     <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-48"></div></td>
                                     <td class="px-4 py-3.5"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20"></div></td>
+                                    <td class="px-4 py-3.5 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-16 ml-auto"></div></td>
                                 </tr>
                             </template>
                             <!-- Inline Non-Blocking Error State for Overtime -->
                             <tr v-else-if="payrollStore.overtimeError" class="text-center">
-                                <td colspan="5" class="py-12 px-4 text-center">
+                                <td colspan="6" class="py-12 px-4 text-center">
                                     <div role="alert" class="flex flex-col items-center justify-center max-w-md mx-auto text-center space-y-3 py-4 px-5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30">
                                         <div class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center" aria-hidden="true">
                                             <AlertTriangle class="w-5 h-5" />
@@ -357,7 +359,7 @@
                             </tr>
                             <!-- Structured Empty-State Card for Overtime -->
                             <tr v-else-if="payrollStore.overtimeRequests.length === 0" class="text-center">
-                                <td colspan="5" class="py-12 px-4 text-center">
+                                <td colspan="6" class="py-12 px-4 text-center">
                                     <div class="flex flex-col items-center justify-center max-w-sm mx-auto text-center space-y-3 py-4">
                                         <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center text-3xl shadow-xs" aria-hidden="true">
                                             🕒
@@ -384,11 +386,35 @@
                                     <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{{ ot.work_date }}</td>
                                     <td class="px-4 py-3 font-mono text-xs">{{ ot.requested_minutes }}m</td>
                                     <td class="px-4 py-3 font-mono text-xs">{{ ot.approved_minutes !== null ? `${ot.approved_minutes}m` : '—' }}</td>
-                                    <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-xs truncate">{{ ot.reason }}</td>
+                                    <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-xs truncate" :title="ot.reason">
+                                        {{ ot.reason }}
+                                        <div v-if="ot.rejection_reason" class="text-[11px] text-rose-600 dark:text-rose-400 mt-0.5 truncate">
+                                            Rejected: {{ ot.rejection_reason }}
+                                        </div>
+                                        <div v-else-if="ot.cancellation_reason" class="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5 truncate">
+                                            Cancelled: {{ ot.cancellation_reason }}
+                                        </div>
+                                    </td>
                                     <td class="px-4 py-3">
                                         <span :class="getStatusBadgeClass(ot.status)" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
                                             {{ ot.status }}
                                         </span>
+                                    </td>
+                                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                                        <button
+                                            v-if="canCancelOvertime(ot)"
+                                            type="button"
+                                            :disabled="cancellingOvertimeId === ot.id"
+                                            :aria-label="`Cancel overtime request for ${ot.work_date}`"
+                                            @click="handleCancelOvertime(ot)"
+                                            class="px-2.5 py-1 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                        >
+                                            {{ cancellingOvertimeId === ot.id ? 'Cancelling...' : 'Cancel' }}
+                                        </button>
+                                        <span v-else-if="ot.status === 'cancelled'" class="text-xs text-slate-500 dark:text-slate-400 italic">
+                                            Cancelled
+                                        </span>
+                                        <span v-else class="text-xs text-slate-500 dark:text-slate-400">—</span>
                                     </td>
                                 </tr>
                             </template>
@@ -877,7 +903,9 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { Plus, AlertTriangle, RefreshCw } from 'lucide-vue-next';
+import Swal from 'sweetalert2';
 import apiClient from '../api/client';
+import { getSwalThemeConfig } from '../utils/notify';
 import { useLeaveStore } from '../stores/leaveStore';
 import { useEmployeeStore } from '../stores/employeeStore';
 import { useAuthStore } from '../stores/authStore';
@@ -921,6 +949,52 @@ const regToCancel = ref(null);
 const regCancelReason = ref('');
 
 const cancelling = ref(false);
+const cancellingOvertimeId = ref(null);
+const canManageOvertime = computed(() => authStore.hasPermission('attendance.manage'));
+
+const canCancelOvertime = (ot) => {
+    if (!ot) return false;
+    if (ot.status === 'pending') return true;
+    if (ot.status === 'approved' && canManageOvertime.value) return true;
+    return false;
+};
+
+const handleCancelOvertime = async (ot) => {
+    if (!ot || cancellingOvertimeId.value) return;
+    const { modal } = getSwalThemeConfig({ isDestructive: true });
+    const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    const detailText = ot.status === 'approved'
+        ? `Cancel approved overtime request for ${ot.work_date}? Daily attendance overtime will be recalculated.`
+        : `Cancel pending overtime request for ${ot.work_date} (${ot.requested_minutes}m)?`;
+
+    const result = await Swal.mixin(modal).fire({
+        title: 'Cancel Overtime Request',
+        text: detailText,
+        icon: 'warning',
+        iconColor: '#f43f5e',
+        input: 'textarea',
+        inputPlaceholder: 'Optional cancellation reason...',
+        inputAttributes: {
+            'aria-label': 'Cancellation reason',
+            style: isDark
+                ? 'background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:0.5rem;font-size:0.75rem;'
+                : 'background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:0.5rem;font-size:0.75rem;',
+        },
+        showCancelButton: true,
+        confirmButtonText: 'Confirm Cancel',
+        cancelButtonText: 'Keep Request',
+        reverseButtons: true,
+    });
+
+    if (!result.isConfirmed) return;
+
+    cancellingOvertimeId.value = ot.id;
+    try {
+        await payrollStore.cancelOvertimeRequest(ot.id, result.value || '');
+    } finally {
+        cancellingOvertimeId.value = null;
+    }
+};
 
 const handleKeyDown = (e) => {
     if (e.key === 'Escape') {

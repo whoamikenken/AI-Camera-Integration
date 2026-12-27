@@ -273,4 +273,82 @@ class ThemeSystemContractTest extends TestCase
         $this->assertStringContainsString('ThemeSwitcher', $content);
         $this->assertStringContainsString('@custom-variant dark', $content);
     }
+
+    /**
+     * Light-mode WCAG contrast contract: body text containers (<p>, <label>, <td>, <th>, <li>, <div>)
+     * on light surfaces must not use low-contrast `text-slate-400` (use `text-slate-500` or darker in light mode).
+     */
+    public function test_light_mode_body_text_avoids_low_contrast_slate_400_across_vue_templates(): void
+    {
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->jsBasePath)
+        );
+
+        $violations = [];
+        foreach ($iterator as $file) {
+            if (! $file->isFile() || $file->getExtension() !== 'vue') {
+                continue;
+            }
+
+            $content = file_get_contents($file->getPathname());
+            if (preg_match_all('/<(p|label|td|th|li|div)\b[^>]*\bclass="[^"]*(?<![:\-])\btext-slate-400\b[^"]*"[^>]*>/i', $content, $matches, PREG_OFFSET_CAPTURE)) {
+                foreach ($matches[0] as $match) {
+                    $tag = $match[0];
+                    // Exclude intentionally dark-surface overlays or decorative aria-hidden elements
+                    if (preg_match('/\b(bg-slate-900|bg-slate-950|bg-slate-800|bg-black|aria-hidden)/', $tag)) {
+                        continue;
+                    }
+                    $line = substr_count(substr($content, 0, $match[1]), "\n") + 1;
+                    $relPath = str_replace(base_path() . '/', '', $file->getPathname());
+                    $violations[] = "{$relPath}:{$line}";
+                }
+            }
+        }
+
+        $this->assertEmpty(
+            $violations,
+            'Found low-contrast light-mode text-slate-400 on body text elements (use text-slate-500 dark:text-slate-400): ' . implode(', ', $violations)
+        );
+    }
+
+    /**
+     * P0 & Frontend Shell / Design-System Consolidation contracts:
+     * - LoginPage gates Quick Fill Roles behind VITE_ENABLE_DEMO_LOGIN
+     * - App.vue shell uses h-screen overflow-hidden, lg:h-screen, telemetry-scoped KPI strip, Lucide icons, and Breadcrumb/Back affordance
+     * - notify.js supports neutral/destructive denyButton variant and actions gap-2
+     * - ModuleTabs is adopted across SettingsHub, ScheduleHub, PayrollHub, LeaveHub, AttendanceHub, and VisitorHub
+     */
+    public function test_p0_and_shell_consolidation_contracts(): void
+    {
+        $loginVue = file_get_contents($this->jsBasePath . '/views/LoginPage.vue');
+        $this->assertStringContainsString("import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true'", $loginVue);
+        $this->assertStringContainsString('v-if="enableDemoLogin"', $loginVue);
+
+        $appVue = file_get_contents($this->jsBasePath . '/App.vue');
+        $this->assertStringContainsString('h-screen overflow-hidden', $appVue);
+        $this->assertStringContainsString('lg:h-screen', $appVue);
+        $this->assertStringContainsString('TELEMETRY_KPI_TABS', $appVue);
+        $this->assertStringContainsString('aria-label="Breadcrumb"', $appVue);
+        $this->assertStringContainsString('Back to Dashboard', $appVue);
+        $this->assertStringContainsString('lucide-vue-next', $appVue);
+
+        $notifyJs = file_get_contents($this->jsBasePath . '/utils/notify.js');
+        $this->assertStringContainsString("actions: 'gap-2'", $notifyJs);
+        $this->assertStringContainsString("variant", $notifyJs);
+        $this->assertStringContainsString("'neutral'", $notifyJs);
+        $this->assertStringContainsString("'destructive'", $notifyJs);
+
+        $hubPaths = [
+            'components/settings/SettingsHub.vue',
+            'components/schedules/ScheduleHub.vue',
+            'components/payroll/PayrollHub.vue',
+            'components/leave/LeaveHub.vue',
+            'components/attendance/AttendanceHub.vue',
+            'components/visitors/VisitorHub.vue',
+        ];
+        foreach ($hubPaths as $hub) {
+            $hubContent = file_get_contents($this->jsBasePath . '/' . $hub);
+            $this->assertStringContainsString('ModuleTabs', $hubContent, "{$hub} must adopt shared ModuleTabs component");
+        }
+    }
 }

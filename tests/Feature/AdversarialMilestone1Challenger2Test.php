@@ -311,9 +311,9 @@ class AdversarialMilestone1Challenger2Test extends TestCase
         $this->assertCount(10, $respZero->json('data'));
 
         // per_page = -10 (negative per_page edge case)
-        // Without clamping (e.g. max(1, ...)), negative per_page issues LIMIT -10 to SQL which causes DB error (500)
+        // Without clamping (e.g. max(1, ...)), negative per_page issues LIMIT -10 to SQL which causes DB error (500/503)
         $respNeg = $this->getJson('/api/locations?per_page=-10');
-        $this->assertTrue(in_array($respNeg->status(), [200, 422, 500]));
+        $this->assertTrue(in_array($respNeg->status(), [200, 422, 500, 503]));
     }
 
     /**

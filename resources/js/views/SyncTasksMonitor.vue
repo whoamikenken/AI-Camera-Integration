@@ -71,14 +71,14 @@
               </tr>
             </template>
             <tr v-else-if="tasks.length === 0">
-              <td colspan="8" class="py-12 text-center text-slate-400 dark:text-slate-400">No sync tasks recorded.</td>
+              <td colspan="8" class="py-12 text-center text-slate-500 dark:text-slate-400">No sync tasks recorded.</td>
             </tr>
             <tr v-for="task in tasks" :key="task.id" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/80 transition-colors">
               <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">#{{ task.id }}</td>
               <td class="py-3 px-4 font-mono text-indigo-600 dark:text-indigo-400 font-semibold">{{ task.device?.name || task.device_id }}</td>
               <td class="py-3 px-4">
                 <div class="font-semibold text-slate-900 dark:text-slate-100">{{ task.personnel?.name || task.payload?.person_name || (task.personnel_id ? `Person #${task.personnel_id}` : 'Deleted Personnel') }}</div>
-                <div class="text-[11px] text-slate-400 dark:text-slate-400 font-mono">CustomID: {{ task.personnel?.customize_id || task.payload?.customize_id || '--' }}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">CustomID: {{ task.personnel?.customize_id || task.payload?.customize_id || '--' }}</div>
               </td>
               <td class="py-3 px-4 font-mono font-bold" :class="getActionColor(task.action)">{{ task.action }}</td>
               <td class="py-3 px-4">

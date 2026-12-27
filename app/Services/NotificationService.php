@@ -192,7 +192,10 @@ class NotificationService
         // Fan out admin-targeted notifications to active external channels (Discord, Telegram, Slack, Teams, Webhook)
         $targetsAdmin = in_array('super-admin', $roleSlugs, true) || in_array('admin', $roleSlugs, true);
         if ($targetsAdmin) {
-            ExternalNotificationService::dispatchForNotification($title, $message, $level, $category, $actionUrl, $meta);
+            $orgId = isset($meta['organization_id']) && is_numeric($meta['organization_id'])
+                ? (int) $meta['organization_id']
+                : null;
+            ExternalNotificationService::dispatchForNotification($title, $message, $level, $category, $actionUrl, $meta, $orgId);
         }
 
         $eligibleBotRoles = config('bots.eligible_roles', ['super-admin', 'admin', 'hr-manager', 'security']);

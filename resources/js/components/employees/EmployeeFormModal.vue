@@ -5,9 +5,9 @@
     aria-modal="true"
     aria-labelledby="employee-form-title"
     @keydown.escape="closeModal"
-    class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+    class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
   >
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
       <!-- Modal Header -->
       <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/50">
         <div>
@@ -22,19 +22,30 @@
           type="button"
           @click="closeModal"
           aria-label="Close employee form modal"
-          class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
-          ✕
+          <X class="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
       <!-- Semantic Form enclosing Body & Footer -->
-      <form @submit.prevent="handleSubmit" class="flex flex-col flex-1 overflow-hidden">
+      <form @submit.prevent="handleSubmit" novalidate class="flex flex-col flex-1 overflow-hidden">
         <!-- Modal Body (Scrollable) -->
         <div class="px-6 py-5 overflow-y-auto flex-1 space-y-6">
-          <!-- Photo & Biometric Section -->
-          <div class="flex flex-col sm:flex-row items-center gap-6 p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-500/10 border border-indigo-100/80 dark:border-indigo-500/30">
-            <div class="relative group">
+          <!-- Photo & Biometric Drag-and-Drop Section -->
+          <div
+            @dragover.prevent="isDraggingPhoto = true"
+            @dragenter.prevent="isDraggingPhoto = true"
+            @dragleave.prevent="isDraggingPhoto = false"
+            @drop.prevent="handlePhotoDrop"
+            class="flex flex-col sm:flex-row items-center gap-5 p-4 rounded-xl border-2 border-dashed transition-colors"
+            :class="
+              isDraggingPhoto
+                ? 'bg-indigo-100/70 dark:bg-indigo-500/20 border-indigo-500 dark:border-indigo-400'
+                : 'bg-indigo-50/50 dark:bg-indigo-500/10 border-indigo-200/80 dark:border-indigo-500/30'
+            "
+          >
+            <div class="relative group shrink-0">
               <div class="w-24 h-24 rounded-2xl bg-white dark:bg-slate-800 border-2 border-indigo-200 dark:border-indigo-500/40 overflow-hidden shadow-xs flex items-center justify-center">
                 <img
                   v-if="form.photo_base64 || form.avatar"
@@ -42,29 +53,40 @@
                   alt="Biometric face photo"
                   class="w-full h-full object-cover"
                 />
-                <span v-else class="text-3xl text-slate-300 dark:text-slate-600" aria-hidden="true">👤</span>
+                <User v-else class="w-9 h-9 text-slate-400 dark:text-slate-500" aria-hidden="true" />
               </div>
               <button
                 v-if="form.photo_base64 || form.avatar"
                 type="button"
                 @click="clearPhoto"
                 aria-label="Remove photo"
-                class="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs shadow-xs hover:bg-rose-600 cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-500"
+                class="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs shadow-xs hover:bg-rose-600 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                 title="Remove Photo"
               >
-                ✕
+                <X class="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
 
             <div class="flex-1 space-y-2 text-center sm:text-left">
               <div class="text-xs font-bold text-indigo-950 dark:text-indigo-200">Biometric Face Enrollment</div>
-              <p class="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
-                Upload a clear frontal face image or capture via webcam for automatic provisioning to edge camera fleet.
+              <p class="text-[11px] text-indigo-800/80 dark:text-indigo-300/90">
+                Drag and drop a clear frontal face image here, upload from disk, or capture via webcam for automatic edge camera provisioning.
+              </p>
+              <p class="text-[11px] text-slate-600 dark:text-slate-400">
+                Accepted formats: <strong class="font-semibold">JPG, PNG, WEBP</strong> · Max file size: <strong class="font-semibold">5 MB</strong>
+              </p>
+              <p
+                v-if="fieldErrors.photo"
+                role="alert"
+                class="text-[11px] font-medium text-rose-700 dark:text-rose-400"
+              >
+                {{ fieldErrors.photo }}
               </p>
               <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-                <label for="emp_photo_upload" class="px-3 py-1.5 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-xl shadow-xs cursor-pointer transition-colors inline-flex items-center gap-1.5">
-                  <span>📁 Upload Photo</span>
-                  <input id="emp_photo_upload" type="file" accept="image/*" aria-label="Upload biometric photo file" class="hidden" @change="handleFileUpload" />
+                <label for="emp_photo_upload" class="px-3 py-1.5 min-h-[44px] sm:min-h-[34px] bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-400 text-indigo-700 dark:text-indigo-300 font-semibold text-xs rounded-xl shadow-xs cursor-pointer transition-colors inline-flex items-center gap-1.5 focus-within:ring-2 focus-within:ring-indigo-500">
+                  <Upload class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Upload Photo</span>
+                  <input id="emp_photo_upload" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload biometric photo file" class="sr-only" @change="handleFileUpload" />
                 </label>
 
                 <button
@@ -72,9 +94,10 @@
                   type="button"
                   @click="openWebcam"
                   aria-label="Capture photo from webcam"
-                  class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  class="px-3 py-1.5 min-h-[44px] sm:min-h-[34px] bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
-                  <span>📷 Capture Webcam</span>
+                  <Camera class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Capture Webcam</span>
                 </button>
               </div>
             </div>
@@ -109,18 +132,24 @@
           <!-- Basic Identity Fields -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label for="emp_code" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Employee Code <span class="text-rose-500">*</span>
+              <label for="emp_code" class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <span>Employee Code</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">Required</span>
               </label>
               <div class="flex gap-1.5">
                 <input
                   id="emp_code"
                   v-model="form.employee_code"
+                  @blur="validateField('employee_code')"
+                  @input="fieldErrors.employee_code && validateField('employee_code')"
                   type="text"
                   placeholder="e.g. EMP-1001"
-                  class="flex-1 px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  class="flex-1 px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl border focus:outline-none focus:ring-2"
+                  :class="fieldErrors.employee_code ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 dark:border-slate-700 focus:ring-indigo-500/20 focus:border-indigo-500'"
                   required
                   aria-required="true"
+                  :aria-invalid="fieldErrors.employee_code ? 'true' : undefined"
+                  :aria-describedby="fieldErrors.employee_code ? 'emp_code_error' : undefined"
                 />
                 <button
                   type="button"
@@ -132,11 +161,15 @@
                   Auto
                 </button>
               </div>
+              <p v-if="fieldErrors.employee_code" id="emp_code_error" role="alert" class="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                {{ fieldErrors.employee_code }}
+              </p>
             </div>
 
             <div>
-              <label for="emp_status" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Employment Status <span class="text-rose-500">*</span>
+              <label for="emp_status" class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <span>Employment Status</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">Required</span>
               </label>
               <select
                 id="emp_status"
@@ -154,18 +187,27 @@
             </div>
 
             <div>
-              <label for="emp_first_name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                First Name <span class="text-rose-500">*</span>
+              <label for="emp_first_name" class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <span>First Name</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">Required</span>
               </label>
               <input
                 id="emp_first_name"
                 v-model="form.first_name"
+                @blur="validateField('first_name')"
+                @input="fieldErrors.first_name && validateField('first_name')"
                 type="text"
                 placeholder="e.g. Sarah"
-                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl border focus:outline-none focus:ring-2"
+                :class="fieldErrors.first_name ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 dark:border-slate-700 focus:ring-indigo-500/20 focus:border-indigo-500'"
                 required
                 aria-required="true"
+                :aria-invalid="fieldErrors.first_name ? 'true' : undefined"
+                :aria-describedby="fieldErrors.first_name ? 'emp_first_name_error' : undefined"
               />
+              <p v-if="fieldErrors.first_name" id="emp_first_name_error" role="alert" class="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                {{ fieldErrors.first_name }}
+              </p>
             </div>
 
             <div>
@@ -186,10 +228,18 @@
               <input
                 id="emp_work_email"
                 v-model="form.work_email"
+                @blur="validateField('work_email')"
+                @input="fieldErrors.work_email && validateField('work_email')"
                 type="email"
                 placeholder="sarah.connor@example.com"
-                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 rounded-xl border focus:outline-none focus:ring-2"
+                :class="fieldErrors.work_email ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500/20 focus:border-rose-500' : 'border-slate-200 dark:border-slate-700 focus:ring-indigo-500/20 focus:border-indigo-500'"
+                :aria-invalid="fieldErrors.work_email ? 'true' : undefined"
+                :aria-describedby="fieldErrors.work_email ? 'emp_work_email_error' : undefined"
               />
+              <p v-if="fieldErrors.work_email" id="emp_work_email_error" role="alert" class="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                {{ fieldErrors.work_email }}
+              </p>
             </div>
 
             <div>
@@ -344,6 +394,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
+import { Camera, Upload, User, X } from 'lucide-vue-next';
 import { useEmployeeStore } from '../../stores/employeeStore';
 import { useBiometricCapture } from '../../composables/useBiometricCapture';
 import notify from '../../utils/notify';
@@ -358,6 +409,48 @@ const store = useEmployeeStore();
 
 const isEditing = computed(() => !!props.employee?.id);
 const videoRef = ref(null);
+const isDraggingPhoto = ref(false);
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+const fieldErrors = reactive({
+  employee_code: '',
+  first_name: '',
+  work_email: '',
+  photo: '',
+});
+
+function clearFieldErrors() {
+  fieldErrors.employee_code = '';
+  fieldErrors.first_name = '';
+  fieldErrors.work_email = '';
+  fieldErrors.photo = '';
+}
+
+function validateField(field) {
+  if (field === 'employee_code') {
+    fieldErrors.employee_code = !String(form.employee_code || '').trim()
+      ? 'Employee code is required.'
+      : '';
+  } else if (field === 'first_name') {
+    fieldErrors.first_name = !String(form.first_name || '').trim()
+      ? 'First name is required.'
+      : '';
+  } else if (field === 'work_email') {
+    const email = String(form.work_email || '').trim();
+    fieldErrors.work_email = email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      ? 'Please enter a valid work email address.'
+      : '';
+  }
+}
+
+function validateForm() {
+  validateField('employee_code');
+  validateField('first_name');
+  validateField('work_email');
+  return !fieldErrors.employee_code && !fieldErrors.first_name && !fieldErrors.work_email;
+}
 
 const {
   isStreaming: webcamActive,
@@ -414,6 +507,7 @@ watch(() => props.employee, (val) => {
   } else {
     resetForm();
   }
+  clearFieldErrors();
 }, { immediate: true });
 
 function resetForm() {
@@ -441,11 +535,21 @@ function resetForm() {
 
 function generateCode() {
   form.employee_code = 'EMP-' + Math.floor(1000 + Math.random() * 9000);
+  fieldErrors.employee_code = '';
 }
 
-async function handleFileUpload(e) {
-  const file = e.target.files?.[0];
+async function ingestPhotoFile(file) {
   if (!file) return;
+  fieldErrors.photo = '';
+
+  if (file.type && !ALLOWED_PHOTO_TYPES.includes(file.type)) {
+    fieldErrors.photo = 'Unsupported file type. Please upload a JPG, PNG, or WEBP image.';
+    return;
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    fieldErrors.photo = 'Photo exceeds the 5 MB limit. Please choose a smaller image.';
+    return;
+  }
 
   try {
     const dataUrl = await processImageFile(file);
@@ -459,9 +563,21 @@ async function handleFileUpload(e) {
   }
 }
 
+async function handleFileUpload(e) {
+  const file = e.target.files?.[0];
+  await ingestPhotoFile(file);
+}
+
+async function handlePhotoDrop(e) {
+  isDraggingPhoto.value = false;
+  const file = e.dataTransfer?.files?.[0];
+  await ingestPhotoFile(file);
+}
+
 function clearPhoto() {
   form.photo_base64 = '';
   form.avatar = '';
+  fieldErrors.photo = '';
 }
 
 async function openWebcam() {
@@ -484,8 +600,8 @@ function stopWebcam() {
 }
 
 async function handleSubmit() {
-  if (!form.employee_code || !form.first_name) {
-    notify.warning('Validation Required', 'Please enter Employee Code and First Name.');
+  if (!validateForm()) {
+    notify.warning('Validation Required', 'Please fix the highlighted fields before saving.');
     return;
   }
 

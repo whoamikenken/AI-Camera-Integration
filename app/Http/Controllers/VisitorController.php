@@ -12,7 +12,9 @@ use App\Models\AccessLog;
 use App\Models\Employee;
 use App\Models\Visit;
 use App\Models\Visitor;
+use App\Services\DataErasureService;
 use App\Services\VisitorSyncService;
+use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +25,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class VisitorController extends Controller
 {
+    use ResolvesTenantOrganization;
+
     public function __construct(
         protected VisitorSyncService $visitorSyncService
     ) {}
@@ -64,6 +68,7 @@ class VisitorController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Visitor::with(['organization', 'latestVisit'])->withCount('visits');
+        $this->scopeQueryToTenantOrGlobal($query, $request);
 
         if ($request->filled('search')) {
             $search = trim((string) $request->query('search'));
@@ -74,7 +79,7 @@ class VisitorController extends Controller
             }
         }
 
-        if ($request->has('is_blocked')) {
+        if ($request->filled('is_blocked')) {
             $query->where('is_blocked', filter_var($request->query('is_blocked'), FILTER_VALIDATE_BOOLEAN));
         }
 
@@ -89,6 +94,7 @@ class VisitorController extends Controller
     {
         $term = trim((string) ($request->query('q') ?? $request->query('search') ?? ''));
         $query = Visitor::with(['latestVisit'])->withCount('visits');
+        $this->scopeQueryToTenantOrGlobal($query, $request);
 
         if ($term !== '') {
             $this->applyVisitorSearchPredicates($query, $term, [
@@ -106,6 +112,21 @@ class VisitorController extends Controller
     public function store(StoreVisitorRequest $request): JsonResponse
     {
         $validated = $request->validated();
+
+        $user = $request->user();
+        if ($user && ! $user->hasRole('super-admin') && $user->organization_id) {
+            if (! empty($validated['organization_id']) && (int) $validated['organization_id'] !== (int) $user->organization_id) {
+                return response()->json([
+                    'message' => 'Unauthorized to create a visitor for another organization.',
+                ], 403);
+            }
+            $validated['organization_id'] = (int) $user->organization_id;
+        } elseif (empty($validated['organization_id'])) {
+            $tenantOrgId = $this->resolveTenantOrganizationId($request);
+            if ($tenantOrgId !== null) {
+                $validated['organization_id'] = $tenantOrgId;
+            }
+        }
 
         if (empty($validated['first_name']) && !empty($validated['full_name'])) {
             $parts = preg_split('/\s+/', trim((string) $validated['full_name']), 2);
@@ -137,7 +158,7 @@ class VisitorController extends Controller
         ], 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $visitor = Visitor::with([
             'visits.host',
@@ -146,18 +167,30 @@ class VisitorController extends Controller
             'sourceStrangerSnap',
         ])->withCount(['visits', 'accessLogs'])->findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $visitor->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visitor outside your organization.',
+            ], 403);
+        }
+
         return response()->json(['data' => $visitor]);
     }
 
     /**
      * Full visitor biometric profile, visit log history, and linked camera access scans.
      */
-    public function history(int $id): JsonResponse
+    public function history(Request $request, int $id): JsonResponse
     {
         $visitor = Visitor::with([
             'sourceStrangerSnap',
             'visits' => fn ($q) => $q->with(['host', 'latestAccessLog.device'])->withCount('accessLogs')->orderByDesc('id'),
         ])->withCount(['visits', 'accessLogs'])->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visitor->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visitor history outside your organization.',
+            ], 403);
+        }
 
         $accessLogs = AccessLog::with(['device', 'visit'])
             ->where('visitor_id', $visitor->id)
@@ -177,6 +210,12 @@ class VisitorController extends Controller
     public function update(UpdateVisitorRequest $request, int $id): JsonResponse
     {
         $visitor = Visitor::findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visitor->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visitor outside your organization.',
+            ], 403);
+        }
 
         $validated = $request->validated();
 
@@ -213,6 +252,12 @@ class VisitorController extends Controller
     public function block(Request $request, int $id): JsonResponse
     {
         $visitor = Visitor::findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visitor->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visitor outside your organization.',
+            ], 403);
+        }
 
         $validated = $request->validate([
             'is_blocked' => 'required|boolean',
@@ -257,6 +302,36 @@ class VisitorController extends Controller
         ]);
     }
 
+    public function eraseBiometrics(
+        Request $request,
+        int $id,
+        DataErasureService $erasureService
+    ): JsonResponse {
+        $visitor = Visitor::findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visitor->organization_id, true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized to erase biometric data outside your organization.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:500',
+        ]);
+
+        $result = $erasureService->eraseVisitorBiometrics(
+            $visitor,
+            $validated['reason'] ?? null
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Visitor biometric data and PII erased successfully.',
+            'data' => $result,
+        ]);
+    }
+
     // =========================================================================
     // Visits Lifecycle
     // =========================================================================
@@ -270,6 +345,14 @@ class VisitorController extends Controller
             'personnel:id,customize_id,name,person_type,photo_path',
             'latestAccessLog.device',
         ]);
+
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId !== null) {
+            $query->whereHas('visitor', function ($vq) use ($tenantOrgId) {
+                $vq->where('organization_id', $tenantOrgId)
+                    ->orWhereNull('organization_id');
+            });
+        }
 
         if ($request->filled('status')) {
             $query->where('status', $request->query('status'));
@@ -400,15 +483,25 @@ class VisitorController extends Controller
             $dateKey = 'all:' . $today->toDateString();
         }
 
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        $orgScopeKey = $tenantOrgId !== null ? "org:{$tenantOrgId}" : 'org:all';
         $version = (int) Cache::get('visitor_stats:version', 1);
-        $cacheKey = "visitor_stats:{$dateKey}:v{$version}";
+        $cacheKey = "visitor_stats:{$orgScopeKey}:{$dateKey}:v{$version}";
 
-        return Cache::remember($cacheKey, 15, function () use ($startOfDay, $endOfDay) {
+        return Cache::remember($cacheKey, 15, function () use ($startOfDay, $endOfDay, $tenantOrgId) {
             $startStr = $startOfDay->format('Y-m-d H:i:s');
             $endStr = $endOfDay->format('Y-m-d H:i:s');
             $nowStr = Carbon::now()->format('Y-m-d H:i:s');
 
-            $row = Visit::query()->selectRaw("
+            $statsQuery = Visit::query();
+            if ($tenantOrgId !== null) {
+                $statsQuery->whereHas('visitor', function ($vq) use ($tenantOrgId) {
+                    $vq->where('organization_id', $tenantOrgId)
+                        ->orWhereNull('organization_id');
+                });
+            }
+
+            $row = $statsQuery->selectRaw("
                 COUNT(CASE WHEN status = 'expected' AND expected_arrival BETWEEN ? AND ? THEN 1 END) as expected_today,
                 COUNT(CASE WHEN status = 'checked_in' THEN 1 END) as checked_in,
                 COUNT(CASE WHEN status = 'checked_out' AND (check_out_time BETWEEN ? AND ? OR (check_out_time IS NULL AND updated_at BETWEEN ? AND ?)) THEN 1 END) as checked_out,
@@ -443,6 +536,12 @@ class VisitorController extends Controller
             return response()->json([
                 'message' => 'Visitor not found.',
             ], 404);
+        }
+
+        if (! $this->canAccessTenantOrg($request, $visitor->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visitor outside your organization.',
+            ], 403);
         }
 
         if ($visitor->is_blocked) {
@@ -513,6 +612,12 @@ class VisitorController extends Controller
     {
         $visit = Visit::with('visitor')->findOrFail($id);
 
+        if (! $this->canAccessTenantOrg($request, $visit->visitor?->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visit outside your organization.',
+            ], 403);
+        }
+
         $validated = $request->validated();
 
         try {
@@ -552,9 +657,15 @@ class VisitorController extends Controller
     /**
      * Retry a failed/pending camera sync task for a visit.
      */
-    public function retrySync(int $id): JsonResponse
+    public function retrySync(Request $request, int $id): JsonResponse
     {
         $visit = Visit::with(['visitor', 'personnel'])->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visit->visitor?->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visit outside your organization.',
+            ], 403);
+        }
 
         try {
             $updated = $this->visitorSyncService->retrySync($visit);
@@ -570,11 +681,17 @@ class VisitorController extends Controller
 
     public function checkOut(Request $request, int $id): JsonResponse
     {
-        $visit = Visit::find($id);
+        $visit = Visit::with('visitor')->find($id);
         if (!$visit) {
             return response()->json([
                 'message' => 'Visit not found.',
             ], 404);
+        }
+
+        if (! $this->canAccessTenantOrg($request, $visit->visitor?->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visit outside your organization.',
+            ], 403);
         }
 
         if (!in_array($visit->status, ['checked_in', 'overstayed'], true)) {
@@ -591,15 +708,28 @@ class VisitorController extends Controller
         ]);
     }
 
-    public function showVisit(int $id): JsonResponse
+    public function showVisit(Request $request, int $id): JsonResponse
     {
         $visit = Visit::with(['visitor', 'host', 'personnel:id,customize_id,name,person_type,photo_path'])->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visit->visitor?->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visit outside your organization.',
+            ], 403);
+        }
+
         return response()->json(['data' => $visit]);
     }
 
     public function cancel(CancelVisitRequest $request, int $id): JsonResponse
     {
-        $visit = Visit::findOrFail($id);
+        $visit = Visit::with('visitor')->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $visit->visitor?->organization_id, true)) {
+            return response()->json([
+                'message' => 'Unauthorized access to visit outside your organization.',
+            ], 403);
+        }
 
         $validated = $request->validated();
 
@@ -630,8 +760,17 @@ class VisitorController extends Controller
 
     public function overstayed(Request $request): JsonResponse
     {
-        $query = Visit::with(['visitor', 'host.department', 'personnel:id,customize_id,name,person_type,photo_path', 'latestAccessLog.device'])
-            ->where(function ($q) {
+        $query = Visit::with(['visitor', 'host.department', 'personnel:id,customize_id,name,person_type,photo_path', 'latestAccessLog.device']);
+
+        $tenantOrgId = $this->resolveTenantOrganizationId($request);
+        if ($tenantOrgId !== null) {
+            $query->whereHas('visitor', function ($vq) use ($tenantOrgId) {
+                $vq->where('organization_id', $tenantOrgId)
+                    ->orWhereNull('organization_id');
+            });
+        }
+
+        $query->where(function ($q) {
                 $q->where('status', 'overstayed')
                   ->orWhere(function ($sub) {
                       $sub->where('status', 'checked_in')

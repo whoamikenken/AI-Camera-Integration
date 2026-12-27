@@ -2,28 +2,9 @@ import { defineStore } from 'pinia';
 import apiClient from '../api/client.js';
 import notify from '../utils/notify.js';
 import echo from '../echo.js';
+import { sanitizeApiError } from '../utils/apiError.js';
 
-const DEFAULT_SAFE_ERROR = 'This section is temporarily unavailable. Please try again shortly.';
-const SENSITIVE_ERROR_PATTERN = /SQLSTATE|Undefined table|relation\s+"|Connection:\s*\w+|Host:\s*\S+|Port:\s*\d+|Database:\s*\S+|SQL:\s*(?:select|insert|update|delete|with)\b|PDOException|QueryException|Stack trace|#0\s+\//i;
-
-export function sanitizeApiError(err, fallback = DEFAULT_SAFE_ERROR) {
-    const status = err?.response?.status;
-    const rawMessage = err?.response?.data?.message;
-
-    if (typeof status === 'number' && status >= 500) {
-        return fallback;
-    }
-
-    if (typeof rawMessage !== 'string' || !rawMessage.trim()) {
-        return fallback;
-    }
-
-    if (SENSITIVE_ERROR_PATTERN.test(rawMessage)) {
-        return fallback;
-    }
-
-    return rawMessage.trim();
-}
+export { sanitizeApiError };
 
 export const usePayrollStore = defineStore('payroll', {
     state: () => ({
@@ -460,6 +441,70 @@ export const usePayrollStore = defineStore('payroll', {
             }
         },
 
+        async distributePayslips(id, payload = { channels: ['email'], password_protect: false }) {
+            this.saving = true;
+            try {
+                const res = await apiClient.post(`/payroll/runs/${id}/distribute-payslips`, payload);
+                notify.success('Payslip Distribution Queued', res.data?.message || 'Payslips have been queued for distribution.');
+                await this.fetchPayslips();
+                return res.data?.data;
+            } catch (err) {
+                notify.error('Distribution Failed', sanitizeApiError(err, 'Could not distribute payslips. Please try again shortly.'));
+                throw err;
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async exportBankDisbursement(id, runCode, bankFormat = 'generic', format = 'csv') {
+            try {
+                const res = await apiClient.get(`/payroll/runs/${id}/export/bank-disbursement`, {
+                    params: { bank_format: bankFormat, format },
+                    responseType: 'blob',
+                });
+                const mime = format === 'xlsx'
+                    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                    : 'text/csv;charset=utf-8;';
+                const blob = new Blob([res.data], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', `bank_disbursement_${bankFormat}_${runCode || id}.${format}`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                notify.toast(`Bank disbursement (${bankFormat.toUpperCase()}) exported as ${format.toUpperCase()}.`, 'success');
+            } catch (err) {
+                notify.error('Disbursement Export Failed', sanitizeApiError(err, 'Failed to export bank disbursement file. Please try again shortly.'));
+            }
+        },
+
+        async exportStatutoryRemittance({ year, month, agency = 'all', format = 'xlsx' }) {
+            try {
+                const res = await apiClient.get('/payroll/reports/statutory-remittance', {
+                    params: { year, month, agency, format },
+                    responseType: 'blob',
+                });
+                const mime = format === 'xlsx'
+                    ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                    : 'text/csv;charset=utf-8;';
+                const periodSlug = `${year}_${String(month).padStart(2, '0')}`;
+                const blob = new Blob([res.data], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', `statutory_remittance_${agency}_${periodSlug}.${format}`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                notify.toast(`Statutory remittance (${agency.toUpperCase()}) exported as ${format.toUpperCase()}.`, 'success');
+            } catch (err) {
+                notify.error('Remittance Export Failed', sanitizeApiError(err, 'Failed to export statutory remittance schedule. Please try again shortly.'));
+            }
+        },
+
         // Compensation & Pay Components
         async fetchCompensationProfiles(params = {}) {
             this.loadingCompensation = true;
@@ -705,6 +750,20 @@ export const usePayrollStore = defineStore('payroll', {
                 return res.data?.data;
             } catch (err) {
                 notify.error('Rejection Failed', sanitizeApiError(err, 'Could not reject overtime request. Please try again shortly.'));
+                throw err;
+            }
+        },
+
+        async cancelOvertimeRequest(id, reason = '') {
+            try {
+                const res = await apiClient.post(`/overtime-requests/${id}/cancel`, {
+                    cancellation_reason: reason,
+                });
+                notify.toast('Overtime request cancelled.', 'info');
+                await this.fetchOvertimeRequests();
+                return res.data?.data;
+            } catch (err) {
+                notify.error('Cancellation Failed', sanitizeApiError(err, 'Could not cancel overtime request. Please try again shortly.'));
                 throw err;
             }
         },

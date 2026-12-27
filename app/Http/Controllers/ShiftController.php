@@ -28,7 +28,7 @@ class ShiftController extends Controller
 
         $this->scopeQueryToTenantOrGlobal($query, $request);
 
-        if ($request->has('is_active')) {
+        if ($request->filled('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 

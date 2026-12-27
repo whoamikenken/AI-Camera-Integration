@@ -6,8 +6,6 @@ use App\Models\AccessLog;
 use App\Models\Employee;
 use App\Models\Personnel;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class EmployeeObserver
 {
@@ -77,7 +75,7 @@ class EmployeeObserver
 
     /**
      * Handle the Employee "deleting" event.
-     * Cascades deletion to personnel, attendance data, and preserves telemetry compliance records.
+     * Cascades deletion to personnel while preserving immutable attendance, payroll, and telemetry compliance records.
      */
     public function deleting(Employee $employee): void
     {
@@ -94,8 +92,9 @@ class EmployeeObserver
         $personUuid = $personnel?->person_uuid;
 
         // 2. Telemetry access logs are preserved as immutable compliance audit records by default.
-        // Purging is only executed if explicitly requested or under legacy test runs.
-        if (request()->boolean('purge_telemetry') || (app()->runningUnitTests() && !static::$preserveTelemetryLogs && !request()->boolean('preserve_telemetry'))) {
+        // Purging is only executed if explicitly requested or when configured via camera.preserve_telemetry_on_employee_delete.
+        $preserveByConfig = (bool) config('camera.preserve_telemetry_on_employee_delete', true);
+        if (request()->boolean('purge_telemetry') || (!$preserveByConfig && !static::$preserveTelemetryLogs && !request()->boolean('preserve_telemetry'))) {
             if ($customizeId || $personUuid) {
                 AccessLog::query()
                     ->where(function ($q) use ($customizeId, $personUuid) {
@@ -110,13 +109,7 @@ class EmployeeObserver
             }
         }
 
-        // 3. Delete attendance punches & attendance records
-        if (Schema::hasTable('attendance_punches')) {
-            DB::table('attendance_punches')->where('employee_id', $employee->id)->delete();
-        }
-        if (Schema::hasTable('attendance_records')) {
-            DB::table('attendance_records')->where('employee_id', $employee->id)->delete();
-        }
+        // 3. Preserve attendance_punches, attendance_records, and payroll_items as immutable compliance/historical records.
 
         // 4. Delete Personnel record (triggers PersonnelObserver::deleting -> dispatches SyncPersonnelJob('DELETE') to edge cameras)
         if ($personnel) {

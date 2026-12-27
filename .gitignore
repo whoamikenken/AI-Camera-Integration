@@ -25,4 +25,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+.env.playwright.dev
 .env.playwright.prod
+playwright-report/
+test-results/
+tests/e2e/.auth/

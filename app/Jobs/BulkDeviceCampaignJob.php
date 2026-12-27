@@ -43,7 +43,7 @@ class BulkDeviceCampaignJob implements ShouldQueue
             return;
         }
 
-        $isUnitTest = app()->runningUnitTests();
+        $dispatchDelayUs = (int) config('camera.bulk_dispatch_delay_us', 50000);
 
         foreach ($deviceIds as $deviceId) {
             try {
@@ -80,8 +80,8 @@ class BulkDeviceCampaignJob implements ShouldQueue
                 }
 
                 // Rate limiting between device dispatches to prevent broker congestion
-                if (!$isUnitTest) {
-                    usleep(50000); // 50ms pause
+                if ($dispatchDelayUs > 0) {
+                    usleep($dispatchDelayUs);
                 }
             } catch (\Throwable $e) {
                 Log::error("BulkDeviceCampaignJob error on device #{$deviceId}: " . $e->getMessage());

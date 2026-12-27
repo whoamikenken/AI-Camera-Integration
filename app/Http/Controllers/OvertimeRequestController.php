@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreOvertimeRequest;
+use App\Http\Responses\ApiResponse;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Models\OvertimeRequest;
@@ -11,6 +13,7 @@ use App\Traits\ResolvesTenantOrganization;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class OvertimeRequestController extends Controller
 {
@@ -25,6 +28,7 @@ class OvertimeRequestController extends Controller
             'employee.department:id,name',
             'shift:id,name,code',
             'approver:id,name',
+            'canceller:id,name',
         ]);
 
         $this->scopeRelationToTenant($query, $request);
@@ -58,37 +62,31 @@ class OvertimeRequestController extends Controller
 
         $perPage = (int) $request->query('per_page', 15);
 
-        return response()->json($query->orderByDesc('work_date')->orderByDesc('id')->paginate($perPage));
+        return ApiResponse::success($query->orderByDesc('work_date')->orderByDesc('id')->paginate($perPage));
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreOvertimeRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'employee_id' => ['nullable', 'integer', 'exists:employees,id'],
-            'work_date' => ['required', 'date'],
-            'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
-            'requested_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
-            'reason' => ['required', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         $user = $request->user();
         $canManageAll = $user && ($user->hasRole(['super-admin', 'admin', 'hr-manager']) || $user->hasPermission('attendance.manage'));
         $targetEmpId = $validated['employee_id'] ?? $user?->employee?->id;
 
         if (! $targetEmpId) {
-            return response()->json(['message' => 'Employee ID is required.'], 422);
+            return ApiResponse::error('Employee ID is required.', 422);
         }
 
         if (! $canManageAll && $user) {
             $userEmp = $user->employee;
             if (! $userEmp || (int) $targetEmpId !== (int) $userEmp->id) {
-                return response()->json(['message' => 'You cannot submit overtime requests for other employees.'], 403);
+                return ApiResponse::error('You cannot submit overtime requests for other employees.', 403);
             }
             $employee = $userEmp;
         } else {
             $employee = Employee::findOrFail((int) $targetEmpId);
             if (! $this->canAccessTenantOrg($request, $employee->organization_id)) {
-                return response()->json(['message' => 'Unauthorized access to employee outside your organization.'], 403);
+                return ApiResponse::error('Unauthorized access to employee outside your organization.', 403);
             }
         }
 
@@ -113,31 +111,20 @@ class OvertimeRequestController extends Controller
             ['overtime_request_id' => $ot->id, 'employee_id' => $employee->id]
         );
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Overtime request submitted successfully.',
-            'data' => $ot->load(['employee', 'shift']),
-        ], 201);
+        return ApiResponse::created($ot->load(['employee', 'shift']), 'Overtime request submitted successfully.');
     }
 
     public function approve(Request $request, int $id): JsonResponse
     {
         $ot = OvertimeRequest::with('employee')->findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $ot->employee?->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to overtime request outside your organization.'], 403);
-        }
-
-        if ($ot->employee && $ot->employee->user_id && (int) $ot->employee->user_id === (int) $request->user()?->id) {
-            return response()->json([
-                'message' => 'Self-approval of overtime requests is forbidden.',
-            ], 403);
+        $auth = Gate::forUser($request->user())->inspect('approve', $ot);
+        if ($auth->denied()) {
+            return ApiResponse::error($auth->message() ?: 'Unauthorized.', 403);
         }
 
         if ($ot->status !== 'pending') {
-            return response()->json([
-                'message' => "Cannot approve overtime request with status '{$ot->status}'.",
-            ], 422);
+            return ApiResponse::error("Cannot approve overtime request with status '{$ot->status}'.", 422);
         }
 
         $workDateStr = $ot->work_date instanceof Carbon ? $ot->work_date->toDateString() : Carbon::parse($ot->work_date)->toDateString();
@@ -164,31 +151,20 @@ class OvertimeRequestController extends Controller
             $this->attendanceService->recalculateDailyAttendance($ot->employee, $workDateStr);
         }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Overtime request approved.',
-            'data' => $ot->fresh(['employee', 'shift', 'approver']),
-        ]);
+        return ApiResponse::success($ot->fresh(['employee', 'shift', 'approver']), 'Overtime request approved.');
     }
 
     public function reject(Request $request, int $id): JsonResponse
     {
         $ot = OvertimeRequest::with('employee')->findOrFail($id);
 
-        if (! $this->canAccessTenantOrg($request, $ot->employee?->organization_id)) {
-            return response()->json(['message' => 'Unauthorized access to overtime request outside your organization.'], 403);
-        }
-
-        if ($ot->employee && $ot->employee->user_id && (int) $ot->employee->user_id === (int) $request->user()?->id) {
-            return response()->json([
-                'message' => 'Self-rejection of overtime requests is forbidden.',
-            ], 403);
+        $auth = Gate::forUser($request->user())->inspect('reject', $ot);
+        if ($auth->denied()) {
+            return ApiResponse::error($auth->message() ?: 'Unauthorized.', 403);
         }
 
         if ($ot->status !== 'pending') {
-            return response()->json([
-                'message' => "Cannot reject overtime request with status '{$ot->status}'.",
-            ], 422);
+            return ApiResponse::error("Cannot reject overtime request with status '{$ot->status}'.", 422);
         }
 
         $rawReason = $request->input('rejection_reason') ?? $request->input('remarks') ?? $request->input('reason');
@@ -200,10 +176,61 @@ class OvertimeRequestController extends Controller
             'approved_by' => $request->user()?->id,
         ]);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Overtime request rejected.',
-            'data' => $ot->fresh(['employee', 'shift']),
+        return ApiResponse::success($ot->fresh(['employee', 'shift']), 'Overtime request rejected.');
+    }
+
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        $ot = OvertimeRequest::with('employee')->findOrFail($id);
+
+        if (! $this->canAccessTenantOrg($request, $ot->employee?->organization_id)) {
+            return ApiResponse::error('Unauthorized access to overtime request outside your organization.', 403);
+        }
+
+        if (! in_array($ot->status, ['pending', 'approved'], true)) {
+            $auth = Gate::forUser($request->user())->inspect('cancel', $ot);
+            if ($auth->denied()) {
+                return ApiResponse::error($auth->message() ?: 'Unauthorized.', 403);
+            }
+
+            return ApiResponse::error("Cannot cancel overtime request with status '{$ot->status}'.", 422);
+        }
+
+        $auth = Gate::forUser($request->user())->inspect('cancel', $ot);
+        if ($auth->denied()) {
+            return ApiResponse::error($auth->message() ?: 'Unauthorized.', 403);
+        }
+
+        $user = $request->user();
+
+        $workDateStr = $ot->work_date instanceof Carbon
+            ? $ot->work_date->toDateString()
+            : Carbon::parse($ot->work_date)->toDateString();
+
+        if ($ot->employee) {
+            $this->attendanceService->assertDateNotLockedForEmployee($ot->employee, $workDateStr);
+        }
+
+        $validated = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        $rawReason = $validated['cancellation_reason'] ?? $validated['reason'] ?? null;
+        $reason = ! empty(trim((string) $rawReason)) ? trim((string) $rawReason) : 'Cancelled by user';
+        $wasApproved = $ot->status === 'approved';
+
+        $ot->update([
+            'status' => 'cancelled',
+            'cancellation_reason' => $reason,
+            'cancelled_by' => $user?->id,
+            'cancelled_at' => now(),
+        ]);
+
+        if ($wasApproved && $ot->employee && AttendanceRecord::where('employee_id', $ot->employee_id)->whereDate('date', $workDateStr)->exists()) {
+            $this->attendanceService->recalculateDailyAttendance($ot->employee, $workDateStr);
+        }
+
+        return ApiResponse::success($ot->fresh(['employee', 'shift', 'approver', 'canceller']), 'Overtime request cancelled.');
     }
 }

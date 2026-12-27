@@ -304,7 +304,7 @@
               </tr>
             </template>
             <tr v-else-if="alerts.length === 0">
-              <td colspan="7" class="py-8 text-center text-slate-400 dark:text-slate-400">No alerts found matching current filters.</td>
+              <td colspan="7" class="py-8 text-center text-slate-500 dark:text-slate-400">No alerts found matching current filters.</td>
             </tr>
             <tr 
               v-for="alert in alerts" 
@@ -429,7 +429,7 @@
           <!-- Side-by-Side Images -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="bg-slate-950 border border-slate-800/80 rounded-xl p-2 flex flex-col items-center justify-center min-h-[220px]">
-              <div class="text-[10px] font-bold text-slate-400 uppercase mb-1">Target Crop / Snapshot</div>
+              <div class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">Target Crop / Snapshot</div>
               <img 
                 v-if="selectedAlertModal.snap_pic_url" 
                 :src="selectedAlertModal.snap_pic_url" 
@@ -440,7 +440,7 @@
             </div>
 
             <div class="bg-slate-950 border border-slate-800/80 rounded-xl p-2 flex flex-col items-center justify-center min-h-[220px]">
-              <div class="text-[10px] font-bold text-slate-400 uppercase mb-1">Full Scene Snapshot</div>
+              <div class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">Full Scene Snapshot</div>
               <img 
                 v-if="selectedAlertModal.scene_pic_url" 
                 :src="selectedAlertModal.scene_pic_url" 

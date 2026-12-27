@@ -204,7 +204,7 @@
                             </td>
                             <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">
                                 <div>In: {{ formatTime(visit.check_in_time) }}</div>
-                                <div class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                                     Exp: {{ formatTime(visit.expires_at || visit.expected_departure) }}
                                 </div>
                             </td>

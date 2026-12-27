@@ -7,7 +7,7 @@
                     <span aria-hidden="true">🔔</span> Admin Alert Channels (Discord, Telegram &amp; Webhooks)
                 </h3>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Forward admin notifications—stranger alerts, camera offline/online events, visitor arrivals, and leave/regularization requests—directly to Discord, Telegram, Slack, Microsoft Teams, or a custom webhook.
+                    Forward admin notifications—stranger alerts, camera offline/online events, visitor arrivals, and leave/regularization requests—directly to Discord, Telegram, Slack, Microsoft Teams, or a signed custom webhook.
                 </p>
             </div>
             <button
@@ -49,7 +49,7 @@
                 <div class="text-2xl" aria-hidden="true">📡</div>
                 <div class="text-sm font-semibold text-slate-800 dark:text-slate-200">No external alert channels configured</div>
                 <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                    Connect a Discord Webhook or Telegram Bot so admins receive instant alerts for camera events, security warnings, and HR requests.
+                    Connect a Discord Webhook, Telegram Bot, or signed JSON Webhook so admins receive instant alerts for camera events, security warnings, and HR requests.
                 </p>
                 <button
                     type="button"
@@ -80,6 +80,26 @@
                             >
                                 Min: {{ ch.min_level }}
                             </span>
+                            <span
+                                v-if="ch.has_signing_secret"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
+                                title="Outbound requests are signed with HMAC-SHA256 (X-CameraHub-Signature-256)"
+                            >
+                                <ShieldCheck class="w-3 h-3 shrink-0" aria-hidden="true" /> HMAC Signed
+                            </span>
+                            <span
+                                v-if="ch.circuit_breaker_tripped"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30"
+                                title="Channel was automatically paused after 10 consecutive delivery failures. Re-enable to reset."
+                            >
+                                <AlertTriangle class="w-3 h-3 shrink-0" aria-hidden="true" /> Auto-paused ({{ ch.consecutive_failures }} failures)
+                            </span>
+                            <span
+                                v-else-if="ch.consecutive_failures > 0"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
+                            >
+                                {{ ch.consecutive_failures }}/10 failures
+                            </span>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -103,7 +123,7 @@
                             >
                                 {{ ch.last_status === 'sent' ? '✓ Last Sent' : '✕ Last Failed' }}
                             </span>
-                            <span class="text-slate-400 dark:text-slate-500">{{ formatTimestamp(ch.last_sent_at) }}</span>
+                            <span class="text-slate-500 dark:text-slate-400">{{ formatTimestamp(ch.last_sent_at) }}</span>
                             <span v-if="ch.last_error" class="text-rose-600 dark:text-rose-400 truncate max-w-md" :title="ch.last_error">
                                 {{ ch.last_error }}
                             </span>
@@ -127,6 +147,25 @@
                             />
                         </button>
 
+                        <button
+                            type="button"
+                            :aria-label="`View delivery history for ${ch.name}`"
+                            @click="openDeliveryDrawer(ch)"
+                            class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer transition-colors inline-flex items-center gap-1"
+                        >
+                            <History class="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Deliveries
+                        </button>
+                        <button
+                            v-if="ch.driver !== 'telegram'"
+                            type="button"
+                            :aria-label="`Rotate signing secret for ${ch.name}`"
+                            @click="rotateSecret(ch)"
+                            :disabled="rotatingId === ch.id"
+                            class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+                        >
+                            <KeyRound class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            {{ rotatingId === ch.id ? 'Rotating...' : 'Rotate Secret' }}
+                        </button>
                         <button
                             type="button"
                             :aria-label="`Send test alert to ${ch.name}`"
@@ -180,121 +219,127 @@
                         type="button"
                         @click="closeModal"
                         aria-label="Close modal"
-                        class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
+                        class="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
                     >
-                        ✕
+                        <X class="w-4 h-4" aria-hidden="true" />
                     </button>
                 </div>
 
                 <form @submit.prevent="saveChannel" class="space-y-5">
                     <div class="space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label for="channel_name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Channel Name</label>
-                            <input
-                                id="channel_name"
-                                v-model="form.name"
-                                type="text"
-                                placeholder="e.g., Admin Discord Alerts"
-                                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            />
-                        </div>
-                        <div>
-                            <label for="channel_driver" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Platform</label>
-                            <select
-                                id="channel_driver"
-                                v-model="form.driver"
-                                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium cursor-pointer"
-                            >
-                                <option value="discord">Discord (Webhook)</option>
-                                <option value="telegram">Telegram (Bot API)</option>
-                                <option value="slack">Slack (Incoming Webhook)</option>
-                                <option value="teams">Microsoft Teams (Webhook)</option>
-                                <option value="webhook">Generic JSON Webhook</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Telegram Fields -->
-                    <template v-if="form.driver === 'telegram'">
-                        <div>
-                            <label for="tg_bot_token" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                Telegram Bot Token
-                                <span v-if="editingChannel" class="font-normal text-slate-400 dark:text-slate-500">(leave blank to keep existing)</span>
-                            </label>
-                            <input
-                                id="tg_bot_token"
-                                v-model="form.config.bot_token"
-                                type="password"
-                                placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
-                                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                            />
-                        </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label for="tg_chat_id" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Chat / Group / Channel ID</label>
+                                <label for="channel_name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Channel Name</label>
                                 <input
-                                    id="tg_chat_id"
-                                    v-model="form.config.chat_id"
+                                    id="channel_name"
+                                    v-model="form.name"
                                     type="text"
-                                    placeholder="-1001234567890"
-                                    class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                    placeholder="e.g., Admin Discord Alerts"
+                                    class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 />
                             </div>
                             <div>
-                                <label for="tg_thread_id" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Topic / Thread ID (Optional)</label>
+                                <label for="channel_driver" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Platform</label>
+                                <select
+                                    id="channel_driver"
+                                    v-model="form.driver"
+                                    class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium cursor-pointer"
+                                >
+                                    <option value="discord">Discord (Webhook)</option>
+                                    <option value="telegram">Telegram (Bot API)</option>
+                                    <option value="slack">Slack (Incoming Webhook)</option>
+                                    <option value="teams">Microsoft Teams (Webhook)</option>
+                                    <option value="webhook">Generic JSON Webhook</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Telegram Fields -->
+                        <template v-if="form.driver === 'telegram'">
+                            <div>
+                                <label for="tg_bot_token" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                    Telegram Bot Token
+                                    <span v-if="editingChannel" class="font-normal text-slate-500 dark:text-slate-400">(leave blank to keep existing)</span>
+                                </label>
                                 <input
-                                    id="tg_thread_id"
-                                    v-model="form.config.thread_id"
-                                    type="text"
-                                    placeholder="e.g., 42"
+                                    id="tg_bot_token"
+                                    v-model="form.config.bot_token"
+                                    type="password"
+                                    placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
                                     class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                                 />
                             </div>
-                        </div>
-                    </template>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="tg_chat_id" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Chat / Group / Channel ID</label>
+                                    <input
+                                        id="tg_chat_id"
+                                        v-model="form.config.chat_id"
+                                        type="text"
+                                        placeholder="-1001234567890"
+                                        class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label for="tg_thread_id" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Topic / Thread ID (Optional)</label>
+                                    <input
+                                        id="tg_thread_id"
+                                        v-model="form.config.thread_id"
+                                        type="text"
+                                        placeholder="e.g., 42"
+                                        class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                    />
+                                </div>
+                            </div>
+                        </template>
 
-                    <!-- Discord / Slack / Teams / Webhook Fields -->
-                    <template v-else>
+                        <!-- Discord / Slack / Teams / Webhook Fields -->
+                        <template v-else>
+                            <div>
+                                <label for="webhook_url" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                    {{ driverMeta(form.driver).label }} Webhook URL
+                                    <span v-if="editingChannel" class="font-normal text-slate-500 dark:text-slate-400">(leave blank to keep existing)</span>
+                                </label>
+                                <input
+                                    id="webhook_url"
+                                    v-model="form.config.webhook_url"
+                                    type="url"
+                                    :placeholder="form.driver === 'discord' ? 'https://discord.com/api/webhooks/...' : 'https://...'"
+                                    class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                />
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                                    Must be a public HTTP(S) endpoint. Private, loopback, and metadata IPs are blocked.
+                                </p>
+                            </div>
+                            <div v-if="form.driver === 'discord'">
+                                <label for="discord_username" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Bot Display Name (Optional)</label>
+                                <input
+                                    id="discord_username"
+                                    v-model="form.config.username"
+                                    type="text"
+                                    placeholder="AI Camera Hub Alerts"
+                                    class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                />
+                            </div>
+                            <div v-if="form.driver === 'webhook' && !editingChannel" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+                                A unique HMAC-SHA256 signing secret will be generated automatically so your receiver can verify <code class="font-mono text-indigo-700 dark:text-indigo-300">X-CameraHub-Signature-256</code>.
+                            </div>
+                        </template>
+
+                        <!-- Severity & Categories -->
                         <div>
-                            <label for="webhook_url" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                {{ driverMeta(form.driver).label }} Webhook URL
-                                <span v-if="editingChannel" class="font-normal text-slate-400 dark:text-slate-500">(leave blank to keep existing)</span>
-                            </label>
-                            <input
-                                id="webhook_url"
-                                v-model="form.config.webhook_url"
-                                type="url"
-                                :placeholder="form.driver === 'discord' ? 'https://discord.com/api/webhooks/...' : 'https://...'"
-                                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                            />
+                            <label for="min_level" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Minimum Severity Level</label>
+                            <select
+                                id="min_level"
+                                v-model="form.min_level"
+                                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium cursor-pointer"
+                            >
+                                <option value="info">Info &amp; Above (All Alerts)</option>
+                                <option value="warning">Warning &amp; Above</option>
+                                <option value="error">Error &amp; Critical Only</option>
+                                <option value="critical">Critical Only</option>
+                            </select>
                         </div>
-                        <div v-if="form.driver === 'discord'">
-                            <label for="discord_username" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Bot Display Name (Optional)</label>
-                            <input
-                                id="discord_username"
-                                v-model="form.config.username"
-                                type="text"
-                                placeholder="AI Camera Hub Alerts"
-                                class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                            />
-                        </div>
-                    </template>
-
-                    <!-- Severity & Categories -->
-                    <div>
-                        <label for="min_level" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Minimum Severity Level</label>
-                        <select
-                            id="min_level"
-                            v-model="form.min_level"
-                            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-medium cursor-pointer"
-                        >
-                            <option value="info">Info &amp; Above (All Alerts)</option>
-                            <option value="warning">Warning &amp; Above</option>
-                            <option value="error">Error &amp; Critical Only</option>
-                            <option value="critical">Critical Only</option>
-                        </select>
-                    </div>
 
                         <fieldset class="border-0 p-0 m-0">
                             <legend class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Notification Categories</legend>
@@ -343,12 +388,220 @@
                 </form>
             </div>
         </div>
+
+        <!-- One-Time Signing Secret Modal -->
+        <div
+            v-if="revealedSecret.open"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="secret-modal-title"
+            tabindex="-1"
+            @click.self="closeSecretModal"
+            @keydown.escape="closeSecretModal"
+        >
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                    <h3 id="secret-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                        <KeyRound class="w-4 h-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        Webhook Signing Secret
+                    </h3>
+                    <button
+                        type="button"
+                        @click="closeSecretModal"
+                        aria-label="Close secret modal"
+                        class="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
+                    >
+                        <X class="w-4 h-4" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <p class="text-xs text-slate-600 dark:text-slate-300">
+                    Copy this signing secret for <strong class="text-slate-900 dark:text-slate-100">{{ revealedSecret.channelName }}</strong> now. For security, it will not be shown again.
+                </p>
+
+                <div class="flex items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <code class="flex-1 text-xs font-mono text-slate-900 dark:text-slate-100 break-all select-all">{{ revealedSecret.secret }}</code>
+                    <button
+                        type="button"
+                        @click="copySecret"
+                        class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer transition-colors inline-flex items-center gap-1 shrink-0"
+                    >
+                        <Check v-if="secretCopied" class="w-3.5 h-3.5" aria-hidden="true" />
+                        <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
+                        {{ secretCopied ? 'Copied' : 'Copy' }}
+                    </button>
+                </div>
+
+                <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200">
+                    Verify incoming webhooks by computing <code class="font-mono">HMAC-SHA256(raw_body, secret)</code> and comparing against the <code class="font-mono">X-CameraHub-Signature-256</code> header (<code class="font-mono">sha256=&lt;hex&gt;</code>).
+                </div>
+
+                <div class="flex justify-end pt-2">
+                    <button
+                        type="button"
+                        @click="closeSecretModal"
+                        class="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                        I have saved this secret
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delivery History Slide-Over Drawer -->
+        <div
+            v-if="drawerOpen"
+            class="fixed inset-0 z-50 flex justify-end bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delivery-drawer-title"
+            tabindex="-1"
+            @click.self="closeDeliveryDrawer"
+            @keydown.escape="closeDeliveryDrawer"
+        >
+            <div class="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col shadow-2xl">
+                <!-- Drawer Header -->
+                <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 id="delivery-drawer-title" class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                            Delivery History — {{ drawerChannel?.name }}
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Recent outbound webhook delivery attempts, HTTP statuses, latency, and one-click replay.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            @click="loadDeliveries(drawerChannel.id)"
+                            :disabled="deliveriesLoading"
+                            aria-label="Refresh deliveries"
+                            class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+                        >
+                            <RefreshCw class="w-3.5 h-3.5" :class="deliveriesLoading ? 'animate-spin motion-reduce:animate-none' : ''" aria-hidden="true" />
+                            Refresh
+                        </button>
+                        <button
+                            type="button"
+                            @click="closeDeliveryDrawer"
+                            aria-label="Close delivery drawer"
+                            class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 rounded-lg cursor-pointer"
+                        >
+                            <X class="w-4 h-4" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Circuit Breaker Warning Banner -->
+                <div
+                    v-if="drawerChannel?.circuit_breaker_tripped"
+                    class="mx-5 mt-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2"
+                >
+                    <AlertTriangle class="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                        Circuit breaker auto-paused this channel after {{ drawerChannel.consecutive_failures }} consecutive failures. Re-enable the channel toggle after fixing the destination endpoint.
+                    </span>
+                </div>
+
+                <!-- Drawer Body -->
+                <div class="flex-1 overflow-y-auto p-5 space-y-3 scrollbar-thin">
+                    <div v-if="deliveriesLoading" class="space-y-3" aria-busy="true">
+                        <span class="sr-only" role="status" aria-live="polite">Loading delivery history...</span>
+                        <div
+                            v-for="i in 4"
+                            :key="`skel-del-${i}`"
+                            aria-hidden="true"
+                            class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 animate-pulse motion-reduce:animate-none space-y-2"
+                        >
+                            <div class="h-4 w-1/3 rounded bg-slate-200 dark:bg-slate-700"></div>
+                            <div class="h-3 w-2/3 rounded bg-slate-200 dark:bg-slate-700"></div>
+                        </div>
+                    </div>
+
+                    <div v-else-if="deliveries.length === 0" class="py-12 text-center space-y-2">
+                        <History class="w-8 h-8 mx-auto text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                        <div class="text-sm font-semibold text-slate-800 dark:text-slate-200">No deliveries recorded yet</div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            Send a test alert or wait for an event to be dispatched to this channel.
+                        </p>
+                    </div>
+
+                    <div
+                        v-else
+                        v-for="del in deliveries"
+                        :key="del.id"
+                        class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 space-y-2.5"
+                    >
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border"
+                                    :class="del.status === 'sent'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'"
+                                >
+                                    {{ del.status === 'sent' ? 'Sent' : 'Failed' }}
+                                    <template v-if="del.status_code"> · HTTP {{ del.status_code }}</template>
+                                </span>
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase bg-slate-200/70 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                                    {{ del.event_category }}
+                                </span>
+                                <span class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                                    {{ del.duration_ms }}ms
+                                </span>
+                            </div>
+
+                            <button
+                                type="button"
+                                @click="replayDelivery(del)"
+                                :disabled="replayingId === del.id"
+                                :aria-label="`Replay delivery ${del.id}`"
+                                class="px-2.5 py-1 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+                            >
+                                <RotateCcw class="w-3 h-3 shrink-0" :class="replayingId === del.id ? 'animate-spin motion-reduce:animate-none' : ''" aria-hidden="true" />
+                                {{ replayingId === del.id ? 'Replaying...' : 'Replay' }}
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span class="font-mono truncate max-w-sm" :title="del.idempotency_key">
+                                ID: {{ del.idempotency_key }}
+                            </span>
+                            <span>{{ formatTimestamp(del.created_at) }}</span>
+                        </div>
+
+                        <div v-if="del.response_excerpt" class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300 break-words">
+                            {{ del.response_excerpt }}
+                        </div>
+
+                        <details class="text-[11px]">
+                            <summary class="cursor-pointer font-semibold text-indigo-600 dark:text-indigo-400 select-none">
+                                Inspect Payload
+                            </summary>
+                            <pre class="mt-2 p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-mono text-slate-700 dark:text-slate-300 overflow-x-auto max-h-48">{{ JSON.stringify(del.payload, null, 2) }}</pre>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
-import { Plus } from 'lucide-vue-next';
+import {
+    Plus,
+    History,
+    KeyRound,
+    RefreshCw,
+    RotateCcw,
+    Copy,
+    Check,
+    X,
+    AlertTriangle,
+    ShieldCheck,
+} from 'lucide-vue-next';
 import apiClient from '../../api/client';
 import notify from '../../utils/notify';
 import AdminBotsManager from './AdminBotsManager.vue';
@@ -357,8 +610,22 @@ const channels = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const testingId = ref(null);
+const rotatingId = ref(null);
 const modalOpen = ref(false);
 const editingChannel = ref(null);
+
+const drawerOpen = ref(false);
+const drawerChannel = ref(null);
+const deliveries = ref([]);
+const deliveriesLoading = ref(false);
+const replayingId = ref(null);
+
+const revealedSecret = reactive({
+    open: false,
+    channelName: '',
+    secret: '',
+});
+const secretCopied = ref(false);
 
 const categoryOptions = [
     { value: 'all', label: 'All Notifications' },
@@ -421,6 +688,7 @@ const levelBadgeClass = (level) => {
 };
 
 const formatTimestamp = (iso) => {
+    if (!iso) return '—';
     try {
         return new Date(iso).toLocaleString();
     } catch {
@@ -433,6 +701,12 @@ const loadChannels = async () => {
     try {
         const res = await apiClient.get('/notification-channels');
         channels.value = res.data?.data || [];
+        if (drawerChannel.value) {
+            const updated = channels.value.find((c) => c.id === drawerChannel.value.id);
+            if (updated) {
+                drawerChannel.value = updated;
+            }
+        }
     } catch (err) {
         notify.error('Load Error', err.response?.data?.message || 'Failed to load alert channels.');
     } finally {
@@ -477,6 +751,31 @@ const closeModal = () => {
     editingChannel.value = null;
 };
 
+const showOneTimeSecret = (channelName, secret) => {
+    revealedSecret.channelName = channelName;
+    revealedSecret.secret = secret;
+    secretCopied.value = false;
+    revealedSecret.open = true;
+};
+
+const closeSecretModal = () => {
+    revealedSecret.open = false;
+    revealedSecret.secret = '';
+    revealedSecret.channelName = '';
+};
+
+const copySecret = async () => {
+    try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+            await navigator.clipboard.writeText(revealedSecret.secret);
+            secretCopied.value = true;
+            notify.toast('Signing secret copied to clipboard.', 'success');
+        }
+    } catch {
+        notify.error('Copy Failed', 'Could not copy automatically. Please select and copy the secret manually.');
+    }
+};
+
 const onCategoryToggle = (val) => {
     if (val === 'all' && form.categories.includes('all')) {
         form.categories = ['all'];
@@ -500,15 +799,22 @@ const saveChannel = async () => {
             config: { ...form.config },
         };
 
+        let createdSecret = null;
+        const channelName = form.name;
+
         if (editingChannel.value) {
             await apiClient.put(`/notification-channels/${editingChannel.value.id}`, payload);
             notify.toast('Alert channel updated.', 'success');
         } else {
-            await apiClient.post('/notification-channels', payload);
+            const res = await apiClient.post('/notification-channels', payload);
+            createdSecret = res.data?.signing_secret || null;
             notify.toast('Alert channel added.', 'success');
         }
         closeModal();
         await loadChannels();
+        if (createdSecret) {
+            showOneTimeSecret(channelName, createdSecret);
+        }
     } catch (err) {
         notify.error('Validation Error', err.response?.data?.message || 'Failed to save alert channel.');
     } finally {
@@ -518,8 +824,13 @@ const saveChannel = async () => {
 
 const toggleActive = async (ch) => {
     try {
-        await apiClient.put(`/notification-channels/${ch.id}`, { is_active: !ch.is_active });
-        ch.is_active = !ch.is_active;
+        const res = await apiClient.put(`/notification-channels/${ch.id}`, { is_active: !ch.is_active });
+        const updated = res.data?.data;
+        if (updated) {
+            Object.assign(ch, updated);
+        } else {
+            ch.is_active = !ch.is_active;
+        }
         notify.toast(`${ch.name} ${ch.is_active ? 'enabled' : 'paused'}.`, 'success');
     } catch (err) {
         notify.error('Update Failed', err.response?.data?.message || 'Could not update channel status.');
@@ -537,6 +848,74 @@ const sendTest = async (ch) => {
         await loadChannels();
     } finally {
         testingId.value = null;
+    }
+};
+
+const rotateSecret = async (ch) => {
+    const confirmed = await notify.confirm(
+        'Rotate Signing Secret?',
+        `Generate a new HMAC-SHA256 signing secret for "${ch.name}"? Existing webhook receivers must be updated with the new secret.`,
+        'Rotate Secret',
+        'Cancel',
+        'warning'
+    );
+    if (!confirmed) return;
+
+    rotatingId.value = ch.id;
+    try {
+        const res = await apiClient.post(`/notification-channels/${ch.id}/rotate-secret`);
+        const newSecret = res.data?.signing_secret;
+        await loadChannels();
+        if (newSecret) {
+            showOneTimeSecret(ch.name, newSecret);
+        }
+        notify.toast('Signing secret rotated.', 'success');
+    } catch (err) {
+        notify.error('Rotation Failed', err.response?.data?.message || 'Could not rotate signing secret.');
+    } finally {
+        rotatingId.value = null;
+    }
+};
+
+const openDeliveryDrawer = async (ch) => {
+    drawerChannel.value = ch;
+    drawerOpen.value = true;
+    await loadDeliveries(ch.id);
+};
+
+const closeDeliveryDrawer = () => {
+    drawerOpen.value = false;
+    drawerChannel.value = null;
+    deliveries.value = [];
+};
+
+const loadDeliveries = async (channelId) => {
+    deliveriesLoading.value = true;
+    try {
+        const res = await apiClient.get(`/notification-channels/${channelId}/deliveries`);
+        deliveries.value = res.data?.data || [];
+        if (res.data?.channel) {
+            drawerChannel.value = res.data.channel;
+        }
+    } catch (err) {
+        notify.error('Load Error', err.response?.data?.message || 'Failed to load delivery history.');
+    } finally {
+        deliveriesLoading.value = false;
+    }
+};
+
+const replayDelivery = async (delivery) => {
+    if (!drawerChannel.value) return;
+    replayingId.value = delivery.id;
+    try {
+        await apiClient.post(`/notification-channels/${drawerChannel.value.id}/deliveries/${delivery.id}/replay`);
+        notify.toast('Webhook delivery replayed successfully.', 'success');
+        await Promise.all([loadDeliveries(drawerChannel.value.id), loadChannels()]);
+    } catch (err) {
+        notify.error('Replay Failed', err.response?.data?.message || 'Webhook replay failed.');
+        await Promise.all([loadDeliveries(drawerChannel.value.id), loadChannels()]);
+    } finally {
+        replayingId.value = null;
     }
 };
 

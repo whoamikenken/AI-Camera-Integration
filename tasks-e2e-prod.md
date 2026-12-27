@@ -25,24 +25,24 @@ This backlog builds directly on the shared Playwright foundation authored in **`
 
 | ID | Phase | Priority | Task Summary | Target Files | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **E2E-PROD-01** | Phase 1 | P0 | Production Playwright config, `.env.playwright.prod.example`, `.gitignore`, and npm scripts | `playwright.prod.config.mjs`, `.env.playwright.prod.example`, `package.json`, `.gitignore` | 🔲 To Do |
-| **E2E-PROD-02** | Phase 1 | P0 | Dedicated Prod QA account provisioning, secret handling, trace redaction & `auth.prod.setup.mjs` | `tests/e2e/setup/auth.prod.setup.mjs`, `tests/e2e/fixtures/auth.fixture.mjs`, `.env.playwright.prod.example` | 🔲 To Do |
-| **E2E-PROD-03** | Phase 1 | P0 | 3-Layer Production Safety Firewall (`prod-safety.fixture.mjs`) & hardware-probe blocker | `tests/e2e/fixtures/prod-safety.fixture.mjs`, `tests/e2e/fixtures/env.mjs` | 🔲 To Do |
-| **E2E-PROD-04** | Phase 2 | P0 | Production smoke suite: TLS/HSTS, CSP headers, Vite manifest, API latency & passive Reverb | `tests/e2e/prod/prod-smoke.prod.spec.mjs` | 🔲 To Do |
-| **E2E-PROD-05** | Phase 2 | P1 | Execute & validate all 6 shared read-only specs against `https://camera-dev.8gategames.com/` | `tests/e2e/shared/*.spec.mjs`, `playwright.prod.config.mjs` | 🔲 To Do |
-| **E2E-PROD-06** | Phase 3 | P1 | Opt-in non-camera Canary CRUD suite (`Holiday`, `2099-12-31`) with orphan sweep & `finally` hard-delete | `tests/e2e/prod/prod-canary.prod.spec.mjs` | 🔲 To Do |
-| **E2E-PROD-07** | Phase 3 | P0 | Negative safety-guard self-test proving blocked writes, hardware GETs & `*.philyra.cloud` calls abort | `tests/e2e/prod/prod-smoke.prod.spec.mjs`, `tests/e2e/fixtures/prod-safety.fixture.mjs` | 🔲 To Do |
-| **E2E-PROD-08** | Phase 4 | P1 | Production GitHub Actions CI job (scheduled + `workflow_dispatch` w/ `run_canary`), reports & runbook | `.github/workflows/e2e.yml` | 🔲 To Do |
+| **E2E-PROD-01** | Phase 1 | P0 | Production Playwright config, `.env.playwright.prod.example`, `.gitignore`, and npm scripts | `playwright.prod.config.mjs`, `.env.playwright.prod.example`, `package.json`, `.gitignore` | ✅ Completed |
+| **E2E-PROD-02** | Phase 1 | P0 | Dedicated Prod QA account provisioning, secret handling, trace redaction & `auth.prod.setup.mjs` | `tests/e2e/setup/auth.prod.setup.mjs`, `tests/e2e/fixtures/auth.fixture.mjs`, `.env.playwright.prod.example` | ✅ Completed |
+| **E2E-PROD-03** | Phase 1 | P0 | 3-Layer Production Safety Firewall (`prod-safety.fixture.mjs`) & hardware-probe blocker | `tests/e2e/fixtures/prod-safety.fixture.mjs`, `tests/e2e/fixtures/env.mjs` | ✅ Completed |
+| **E2E-PROD-04** | Phase 2 | P0 | Production smoke suite: TLS/HSTS, CSP headers, Vite manifest, API latency & passive Reverb | `tests/e2e/prod/prod-smoke.prod.spec.mjs` | ✅ Completed |
+| **E2E-PROD-05** | Phase 2 | P1 | Execute & validate all 6 shared read-only specs against `https://camera-dev.8gategames.com/` | `tests/e2e/shared/*.spec.mjs`, `playwright.prod.config.mjs` | ✅ Completed |
+| **E2E-PROD-06** | Phase 3 | P1 | Opt-in non-camera Canary CRUD suite (`Holiday`, `2099-12-31`) with orphan sweep & `finally` hard-delete | `tests/e2e/prod/prod-canary.prod.spec.mjs` | ✅ Completed |
+| **E2E-PROD-07** | Phase 3 | P0 | Negative safety-guard self-test proving blocked writes, hardware GETs & `*.philyra.cloud` calls abort | `tests/e2e/prod/prod-smoke.prod.spec.mjs`, `tests/e2e/fixtures/prod-safety.fixture.mjs` | ✅ Completed |
+| **E2E-PROD-08** | Phase 4 | P1 | Production GitHub Actions CI job (scheduled + `workflow_dispatch` w/ `run_canary`), reports & runbook | `.github/workflows/e2e.yml` | ✅ Completed |
 
 ### Checklist View
-- [ ] **E2E-PROD-01 (P0):** Production Playwright Config, Env Template, `.gitignore` & NPM Scripts
-- [ ] **E2E-PROD-02 (P0):** Dedicated Prod QA Account Provisioning, Secret Redaction & Single-Login `storageState`
-- [ ] **E2E-PROD-03 (P0):** 3-Layer Production Safety Firewall & Hardware-Probing Endpoint Blocker
-- [ ] **E2E-PROD-04 (P0):** Production Smoke Suite (TLS, `SecurityHeaders`/CSP, Vite Manifest, Latency, Passive Reverb)
-- [ ] **E2E-PROD-05 (P1):** Shared Read-Only Suite Validation Across All Permitted Tabs, Theme/FOUC, A11y & Signed Media
-- [ ] **E2E-PROD-06 (P1):** Opt-In Non-Camera Canary CRUD Suite (`Holiday` Entity — Hard-Delete Verified)
-- [ ] **E2E-PROD-07 (P0):** Negative Safety-Guard Self-Test (Verify Network Firewall & Fixture Guard Abort Violations)
-- [ ] **E2E-PROD-08 (P1):** Production CI Job (`.github/workflows/e2e.yml`), Redacted Artifact Reporting & Runbook Verification
+- [x] **E2E-PROD-01 (P0):** Production Playwright Config, Env Template, `.gitignore` & NPM Scripts
+- [x] **E2E-PROD-02 (P0):** Dedicated Prod QA Account Provisioning, Secret Redaction & Single-Login `storageState`
+- [x] **E2E-PROD-03 (P0):** 3-Layer Production Safety Firewall & Hardware-Probing Endpoint Blocker
+- [x] **E2E-PROD-04 (P0):** Production Smoke Suite (TLS, `SecurityHeaders`/CSP, Vite Manifest, Latency, Passive Reverb)
+- [x] **E2E-PROD-05 (P1):** Shared Read-Only Suite Validation Across All Permitted Tabs, Theme/FOUC, A11y & Signed Media
+- [x] **E2E-PROD-06 (P1):** Opt-In Non-Camera Canary CRUD Suite (`Holiday` Entity — Hard-Delete Verified)
+- [x] **E2E-PROD-07 (P0):** Negative Safety-Guard Self-Test (Verify Network Firewall & Fixture Guard Abort Violations)
+- [x] **E2E-PROD-08 (P1):** Production CI Job (`.github/workflows/e2e.yml`), Redacted Artifact Reporting & Runbook Verification
 
 ---
 

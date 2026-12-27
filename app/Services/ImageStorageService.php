@@ -350,4 +350,111 @@ class ImageStorageService
 
         return null;
     }
+
+    /**
+     * Normalize a stored media path or internal URL into a safe relative storage path.
+     */
+    public function normalizeRelativePath(?string $pathOrUrl): ?string
+    {
+        if (empty($pathOrUrl)) {
+            return null;
+        }
+
+        $trimmed = trim($pathOrUrl);
+        if (str_starts_with($trimmed, 'data:') || str_starts_with($trimmed, 'blob:') || str_contains($trimmed, '..')) {
+            return null;
+        }
+
+        if (filter_var($trimmed, FILTER_VALIDATE_URL)
+            && ! str_contains($trimmed, '/api/media/')
+            && ! str_contains($trimmed, '/storage/')) {
+            return null;
+        }
+
+        $cleanPath = $trimmed;
+        if (str_contains($cleanPath, '/api/media/')) {
+            $cleanPath = preg_replace('#^.*?/api/media/#', '', $cleanPath);
+        } elseif (str_contains($cleanPath, '/storage/')) {
+            $cleanPath = preg_replace('#^.*?/storage/#', '', $cleanPath);
+        }
+
+        $cleanPath = ltrim(explode('?', (string) $cleanPath)[0], '/');
+        if ($cleanPath === '' || str_contains($cleanPath, '..')) {
+            return null;
+        }
+
+        $allowedPrefixes = [
+            'personnel/',
+            'snaps/',
+            'scenes/',
+            'strangers/',
+            'stranger_snaps/',
+            'stranger_scenes/',
+            'verification_snaps/',
+            'verification_scenes/',
+            'visitors/',
+            'alerts/',
+        ];
+
+        foreach ($allowedPrefixes as $prefix) {
+            if (str_starts_with($cleanPath, $prefix)) {
+                return $cleanPath;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Delete a stored biometric/snapshot media file from configured and fallback disks.
+     */
+    public function deleteStoredMedia(?string $pathOrUrl): bool
+    {
+        $cleanPath = $this->normalizeRelativePath($pathOrUrl);
+        if ($cleanPath === null) {
+            return false;
+        }
+
+        $deleted = false;
+        $disks = array_unique([$this->getDisk(), 'public', 'biometrics', 'local']);
+
+        foreach ($disks as $disk) {
+            try {
+                if (Storage::disk($disk)->exists($cleanPath)) {
+                    if (Storage::disk($disk)->delete($cleanPath)) {
+                        $deleted = true;
+                    }
+                }
+            } catch (\Throwable) {
+                // Ignore inaccessible/unconfigured disks
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Batch-delete a collection of stored media paths/URLs.
+     *
+     * @param  iterable<int|string, string|null>  $pathsOrUrls
+     */
+    public function deleteStoredMediaBatch(iterable $pathsOrUrls): int
+    {
+        $uniquePaths = [];
+        foreach ($pathsOrUrls as $pathOrUrl) {
+            $normalized = $this->normalizeRelativePath($pathOrUrl);
+            if ($normalized !== null) {
+                $uniquePaths[$normalized] = true;
+            }
+        }
+
+        $deletedCount = 0;
+        foreach (array_keys($uniquePaths) as $path) {
+            if ($this->deleteStoredMedia($path)) {
+                $deletedCount++;
+            }
+        }
+
+        return $deletedCount;
+    }
 }

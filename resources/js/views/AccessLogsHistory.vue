@@ -53,42 +53,141 @@
       />
     </div>
 
+    <!-- Bulk Selection Bar -->
+    <div
+      v-if="selectedIds.length > 0"
+      role="region"
+      aria-label="Bulk selection actions"
+      class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 rounded-xl text-xs"
+    >
+      <div class="font-semibold text-indigo-900 dark:text-indigo-200">
+        {{ selectedIds.length }} {{ selectedIds.length === 1 ? 'log' : 'logs' }} selected
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          @click="exportSelectedCsv"
+          class="px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shadow-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+        >
+          <Download class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Export Selected CSV</span>
+        </button>
+        <button
+          type="button"
+          @click="clearSelection"
+          class="px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold rounded-lg cursor-pointer transition-colors"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+
     <!-- Table -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto max-h-[65vh]">
         <table class="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-          <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
+          <thead class="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800/95 backdrop-blur-xs text-slate-600 dark:text-slate-300 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
             <tr>
+              <th scope="col" class="py-3 px-3 w-10">
+                <input
+                  type="checkbox"
+                  :checked="allVisibleSelected"
+                  :indeterminate.prop="someVisibleSelected"
+                  @change="toggleSelectAll"
+                  aria-label="Select all visible access logs"
+                  class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:bg-slate-800 focus:ring-indigo-500 cursor-pointer"
+                />
+              </th>
               <th scope="col" class="py-3 px-4">Face</th>
-              <th scope="col" class="py-3 px-4">Timestamp</th>
-              <th scope="col" class="py-3 px-4">Camera</th>
-              <th scope="col" class="py-3 px-4">Person Details</th>
-              <th scope="col" class="py-3 px-4">Match %</th>
-              <th scope="col" class="py-3 px-4">Status</th>
+              <th scope="col" class="py-3 px-4" :aria-sort="getAriaSort('captured_at')">
+                <button
+                  type="button"
+                  @click="toggleSort('captured_at')"
+                  class="inline-flex items-center gap-1 uppercase font-semibold hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  <span>Timestamp</span>
+                  <component :is="getSortIcon('captured_at')" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </th>
+              <th scope="col" class="py-3 px-4" :aria-sort="getAriaSort('device')">
+                <button
+                  type="button"
+                  @click="toggleSort('device')"
+                  class="inline-flex items-center gap-1 uppercase font-semibold hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  <span>Camera</span>
+                  <component :is="getSortIcon('device')" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </th>
+              <th scope="col" class="py-3 px-4" :aria-sort="getAriaSort('person_name')">
+                <button
+                  type="button"
+                  @click="toggleSort('person_name')"
+                  class="inline-flex items-center gap-1 uppercase font-semibold hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  <span>Person Details</span>
+                  <component :is="getSortIcon('person_name')" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </th>
+              <th scope="col" class="py-3 px-4" :aria-sort="getAriaSort('similarity')">
+                <button
+                  type="button"
+                  @click="toggleSort('similarity')"
+                  class="inline-flex items-center gap-1 uppercase font-semibold hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  <span>Match %</span>
+                  <component :is="getSortIcon('similarity')" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </th>
+              <th scope="col" class="py-3 px-4" :aria-sort="getAriaSort('verify_status')">
+                <button
+                  type="button"
+                  @click="toggleSort('verify_status')"
+                  class="inline-flex items-center gap-1 uppercase font-semibold hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  <span>Status</span>
+                  <component :is="getSortIcon('verify_status')" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </th>
               <th scope="col" class="py-3 px-4 text-right">Scene</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <tr v-if="loading" v-for="i in 6" :key="'skel-row-' + i" class="animate-pulse motion-reduce:animate-none">
-              <td class="py-3 px-4"><div class="w-10 h-10 bg-slate-200 dark:bg-slate-700 rounded-lg"></div></td>
-              <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28"></div></td>
-              <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24"></div></td>
-              <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32 mb-1"></div><div class="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16"></div></td>
-              <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-10"></div></td>
-              <td class="py-3 px-4"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded-full w-20"></div></td>
-              <td class="py-3 px-4 text-right"><div class="h-4 bg-slate-200 dark:bg-slate-700 rounded w-12 ml-auto"></div></td>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800 stagger-list">
+            <SkeletonLoader v-if="loading" variant="table" :rows="6" :columns="8" />
+            <tr v-else-if="sortedLogs.length === 0">
+              <td colspan="8" class="p-0">
+                <EmptyState
+                  :icon="ClipboardList"
+                  title="No access logs found"
+                  description="No verification events match your current search or filter settings."
+                  :action-label="hasActiveFilters ? 'Reset Filters' : 'Refresh Logs'"
+                  @action="hasActiveFilters ? resetFilters() : fetchLogs(1)"
+                />
+              </td>
             </tr>
-            <tr v-else-if="logs.length === 0">
-              <td colspan="7" class="py-12 text-center text-slate-500 dark:text-slate-400">No access logs matching filter criteria.</td>
-            </tr>
-            <tr v-for="log in logs" :key="log.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
+            <tr
+              v-else
+              v-for="log in sortedLogs"
+              :key="log.id"
+              class="hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors"
+              :class="selectedIds.includes(log.id) ? 'bg-indigo-50/40 dark:bg-indigo-500/10' : ''"
+            >
+              <td class="py-3 px-3">
+                <input
+                  type="checkbox"
+                  :checked="selectedIds.includes(log.id)"
+                  @change="toggleRowSelection(log.id)"
+                  :aria-label="'Select access log for ' + (log.person_name || 'Unregistered')"
+                  class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-indigo-600 dark:bg-slate-800 focus:ring-indigo-500 cursor-pointer"
+                />
+              </td>
               <td class="py-3 px-4">
                 <div role="button" tabindex="0" :aria-label="'Inspect face snapshot for ' + (log.person_name || 'Unregistered')" class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 cursor-pointer" @click="openImage(log.snap_pic_url, log.scene_pic_url, log.person_name)" @keydown.enter="openImage(log.snap_pic_url, log.scene_pic_url, log.person_name)">
                   <img v-if="log.snap_pic_url" :src="formatMediaUrl(log.snap_pic_url)" :alt="`Face snapshot of ${log.person_name || 'Unregistered person'}`" class="w-full h-full object-cover" />
-                  <span v-else class="w-full h-full flex items-center justify-center text-[10px] text-slate-400 dark:text-slate-500">No Pic</span>
+                  <span v-else class="w-full h-full flex items-center justify-center text-[10px] text-slate-500 dark:text-slate-400">No Pic</span>
                 </div>
               </td>
-              <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300 font-medium">{{ formatDateTime(log.captured_at) }}</td>
+              <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300 font-medium whitespace-nowrap">{{ formatDateTime(log.captured_at) }}</td>
               <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300 font-medium">{{ log.device?.name || log.device_id }}</td>
               <td class="py-3 px-4">
                 <div class="font-bold text-slate-900 dark:text-slate-100">{{ log.person_name || 'Unregistered' }}</div>
@@ -98,7 +197,7 @@
                 <span v-if="log.similarity" :class="log.similarity >= 80 ? 'text-emerald-700 dark:text-emerald-400 font-bold' : 'text-amber-700 dark:text-amber-400 font-bold'">
                   {{ log.similarity }}%
                 </span>
-                <span v-else class="text-slate-400 dark:text-slate-500">--</span>
+                <span v-else class="text-slate-500 dark:text-slate-400">--</span>
               </td>
               <td class="py-3 px-4">
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider" :class="getStatusBadgeClass(log.verify_status)">
@@ -106,33 +205,55 @@
                 </span>
               </td>
               <td class="py-3 px-4 text-right">
-                <button v-if="log.scene_pic_url" @click="openImage(log.snap_pic_url, log.scene_pic_url, log.person_name)" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-semibold cursor-pointer">
+                <button v-if="log.scene_pic_url" type="button" @click="openImage(log.snap_pic_url, log.scene_pic_url, log.person_name)" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-semibold cursor-pointer">
                   Inspect
                 </button>
-                <span v-else class="text-slate-400 dark:text-slate-500 text-xs">None</span>
+                <span v-else class="text-slate-500 dark:text-slate-400 text-xs">None</span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- Pagination -->
-      <div v-if="pagination.total > pagination.per_page" class="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-        <div>Showing {{ pagination.from }} to {{ pagination.to }} of {{ pagination.total }} entries</div>
-        <div class="flex items-center gap-1">
-          <button @click="changePage(pagination.current_page - 1)" :disabled="pagination.current_page === 1" class="px-3 py-1 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed">Prev</button>
-          <span class="px-2 font-mono text-slate-700 dark:text-slate-200 font-medium">{{ pagination.current_page }} / {{ pagination.last_page }}</span>
-          <button @click="changePage(pagination.current_page + 1)" :disabled="pagination.current_page === pagination.last_page" class="px-3 py-1 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed">Next</button>
+      <!-- Pagination & Visual Progress Bar -->
+      <div v-if="pagination.total > 0" class="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            Showing <span class="font-semibold text-slate-800 dark:text-slate-200">{{ pagination.from }}</span> to
+            <span class="font-semibold text-slate-800 dark:text-slate-200">{{ pagination.to }}</span> of
+            <span class="font-semibold text-slate-800 dark:text-slate-200">{{ pagination.total }}</span> entries
+            <span class="ml-1.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">({{ paginationProgressPercent }}%)</span>
+          </div>
+          <div v-if="pagination.total > pagination.per_page" class="flex items-center gap-1">
+            <button type="button" @click="changePage(pagination.current_page - 1)" :disabled="pagination.current_page === 1" class="px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed">Prev</button>
+            <span class="px-2 font-mono text-slate-700 dark:text-slate-200 font-medium">{{ pagination.current_page }} / {{ pagination.last_page }}</span>
+            <button type="button" @click="changePage(pagination.current_page + 1)" :disabled="pagination.current_page === pagination.last_page" class="px-3 py-1.5 min-h-[44px] sm:min-h-0 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-medium shadow-xs cursor-pointer disabled:cursor-not-allowed">Next</button>
+          </div>
+        </div>
+        <div
+          class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"
+          role="progressbar"
+          :aria-valuenow="paginationProgressPercent"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-label="Pagination progress"
+        >
+          <div
+            class="h-full bg-indigo-600 dark:bg-indigo-500 rounded-full transition-all duration-300"
+            :style="{ width: `${paginationProgressPercent}%` }"
+          ></div>
         </div>
       </div>
     </div>
 
     <!-- Modal -->
-    <div v-if="modal.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm" @click.self="modal.show = false" @keydown.escape="modal.show = false">
-      <div role="dialog" aria-modal="true" aria-labelledby="access-log-modal-title" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl">
+    <div v-if="modal.show" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-sm" @click.self="modal.show = false" @keydown.escape="modal.show = false">
+      <div role="dialog" aria-modal="true" aria-labelledby="access-log-modal-title" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
         <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <h3 id="access-log-modal-title" class="text-base font-bold text-slate-900 dark:text-slate-100">{{ modal.title }} - Snapshot Inspection</h3>
-          <button @click="modal.show = false" aria-label="Close dialog" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg font-bold cursor-pointer">&times;</button>
+          <button type="button" @click="modal.show = false" aria-label="Close dialog" class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer">
+            <X class="w-4 h-4" aria-hidden="true" />
+          </button>
         </div>
         <div class="grid grid-cols-1 gap-4">
           <div v-if="modal.snapUrl">
@@ -157,17 +278,22 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
-import { Download, RefreshCw } from 'lucide-vue-next';
+import { ref, computed, onMounted } from 'vue';
+import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardList, Download, RefreshCw, X } from 'lucide-vue-next';
 import { useCameraStore } from '../stores/cameraStore';
 import { formatDateTime } from '../utils/date';
 import formatMediaUrl from '../utils/media';
 import HistoricalBackfillModal from '../components/HistoricalBackfillModal.vue';
+import SkeletonLoader from '../components/common/SkeletonLoader.vue';
+import EmptyState from '../components/common/EmptyState.vue';
 import apiClient from '../api/client';
 import { usePaginatedResource } from '../composables/usePaginatedResource';
 
 const store = useCameraStore();
 const showBackfillModal = ref(false);
+const selectedIds = ref([]);
+const sortKey = ref('captured_at');
+const sortDir = ref('desc');
 
 const filters = ref({
   search: '',
@@ -203,8 +329,133 @@ const {
 
 function fetchLogs(page = 1) {
   const targetPage = typeof page === 'number' && !Number.isNaN(page) ? page : 1;
+  selectedIds.value = [];
   fetchLogsPage(targetPage);
 }
+
+const hasActiveFilters = computed(() => {
+  return Boolean(
+    String(filters.value.search || '').trim() ||
+    filters.value.status !== '' ||
+    filters.value.deviceId !== '' ||
+    filters.value.minSimilarity !== ''
+  );
+});
+
+function resetFilters() {
+  filters.value = { search: '', status: '', deviceId: '', minSimilarity: '' };
+  fetchLogs(1);
+}
+
+function toggleSort(key) {
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortKey.value = key;
+    sortDir.value = key === 'captured_at' || key === 'similarity' ? 'desc' : 'asc';
+  }
+}
+
+function getSortIcon(key) {
+  if (sortKey.value !== key) return ArrowUpDown;
+  return sortDir.value === 'asc' ? ArrowUp : ArrowDown;
+}
+
+function getAriaSort(key) {
+  if (sortKey.value !== key) return 'none';
+  return sortDir.value === 'asc' ? 'ascending' : 'descending';
+}
+
+const sortedLogs = computed(() => {
+  const list = [...(logs.value || [])];
+  const dir = sortDir.value === 'asc' ? 1 : -1;
+  return list.sort((a, b) => {
+    let valA;
+    let valB;
+    switch (sortKey.value) {
+      case 'device':
+        valA = String(a.device?.name || a.device_id || '').toLowerCase();
+        valB = String(b.device?.name || b.device_id || '').toLowerCase();
+        return valA.localeCompare(valB) * dir;
+      case 'person_name':
+        valA = String(a.person_name || 'Unregistered').toLowerCase();
+        valB = String(b.person_name || 'Unregistered').toLowerCase();
+        return valA.localeCompare(valB) * dir;
+      case 'similarity':
+        valA = Number(a.similarity ?? -1);
+        valB = Number(b.similarity ?? -1);
+        return (valA - valB) * dir;
+      case 'verify_status':
+        valA = Number(a.verify_status ?? 0);
+        valB = Number(b.verify_status ?? 0);
+        return (valA - valB) * dir;
+      default:
+        valA = new Date(a.captured_at || 0).getTime();
+        valB = new Date(b.captured_at || 0).getTime();
+        return (valA - valB) * dir;
+    }
+  });
+});
+
+const allVisibleSelected = computed(() => {
+  return sortedLogs.value.length > 0 && sortedLogs.value.every((l) => selectedIds.value.includes(l.id));
+});
+
+const someVisibleSelected = computed(() => {
+  return selectedIds.value.length > 0 && !allVisibleSelected.value;
+});
+
+function toggleSelectAll(event) {
+  if (event.target.checked) {
+    selectedIds.value = sortedLogs.value.map((l) => l.id);
+  } else {
+    selectedIds.value = [];
+  }
+}
+
+function toggleRowSelection(id) {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter((item) => item !== id);
+  } else {
+    selectedIds.value = [...selectedIds.value, id];
+  }
+}
+
+function clearSelection() {
+  selectedIds.value = [];
+}
+
+function exportSelectedCsv() {
+  const chosen = sortedLogs.value.filter((l) => selectedIds.value.includes(l.id));
+  if (chosen.length === 0) return;
+  const headers = ['ID', 'Timestamp', 'Camera', 'Person Name', 'Custom ID', 'Match %', 'Status'];
+  const rows = chosen.map((l) => [
+    l.id,
+    formatDateTime(l.captured_at),
+    l.device?.name || l.device_id || '',
+    l.person_name || 'Unregistered',
+    l.customize_id || '',
+    l.similarity ?? '',
+    getStatusText(l.verify_status),
+  ]);
+  const csv = [headers, ...rows]
+    .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `access-logs-selected-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const paginationProgressPercent = computed(() => {
+  const total = Number(pagination.value.total || 0);
+  const to = Number(pagination.value.to || 0);
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((to / total) * 100));
+});
 
 const modal = ref({ show: false, snapUrl: '', sceneUrl: '', title: '' });
 

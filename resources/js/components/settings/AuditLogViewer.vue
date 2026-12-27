@@ -108,7 +108,7 @@
               <td class="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">{{ formatTimestamp(log.created_at) }}</td>
               <td class="py-3 px-4">
                 <div class="font-bold text-slate-900 dark:text-slate-100">{{ log.user?.name || log.user_name || 'System / Auto' }}</div>
-                <div class="text-[10px] text-slate-400 dark:text-slate-500 font-mono">{{ log.user?.email || '' }}</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{{ log.user?.email || '' }}</div>
               </td>
               <td class="py-3 px-4">
                 <span
@@ -120,7 +120,7 @@
               </td>
               <td class="py-3 px-4">
                 <div class="font-medium text-slate-800 dark:text-slate-200">{{ cleanEntityName(log.auditable_type) }}</div>
-                <div class="text-[10px] font-mono text-slate-400 dark:text-slate-500">ID: #{{ log.auditable_id || 'N/A' }}</div>
+                <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400">ID: #{{ log.auditable_id || 'N/A' }}</div>
               </td>
               <td class="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">{{ log.ip_address || '127.0.0.1' }}</td>
               <td class="py-3 px-4 text-right">
@@ -193,19 +193,19 @@
           <!-- Metadata -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700">
             <div>
-              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">Action</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold">Action</div>
               <div class="font-bold text-slate-800 dark:text-slate-200 capitalize">{{ selectedLog.action }}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">Entity</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold">Entity</div>
               <div class="font-bold text-slate-800 dark:text-slate-200">{{ cleanEntityName(selectedLog.auditable_type) }} #{{ selectedLog.auditable_id }}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">IP Address</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold">IP Address</div>
               <div class="font-mono text-slate-800 dark:text-slate-200">{{ selectedLog.ip_address }}</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-bold">User Agent</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold">User Agent</div>
               <div class="truncate text-slate-600 dark:text-slate-300" :title="selectedLog.user_agent">{{ selectedLog.user_agent || '--' }}</div>
             </div>
           </div>
