@@ -276,6 +276,30 @@ This optimization roadmap documents all audit findings, UX friction points, acce
 - [x] **CHN-01 (CLS, Forms & a11y):** Replace plain-text `"Loading notification channels..."` (`lines 24-26`) with skeleton cards, add contextual `aria-label`s to `Test`/`Edit`/`Delete` buttons (`lines 108-129`), wrap Add/Edit Channel modal inputs in `<form @submit.prevent="saveChannel">` with `tabindex="-1"`, and wrap Notification Categories in `<fieldset>`/`<legend>` (`lines 141-314`) in `resources/js/components/settings/NotificationChannelsManager.vue`.
 - [x] **BOT-01 (a11y & Responsive):** Add contextual `aria-label`s to `Test DM` / `Edit Filters` / `Revoke` buttons (`lines 578-602`), change platform radio group (`line 650`) to `grid-cols-1 sm:grid-cols-3` with arrow-key support, and wrap Edit Subscriber Filters modal (`lines 829-852`) in `<form @submit.prevent>` with `<fieldset>`/`<legend>` in `resources/js/components/settings/AdminBotsManager.vue`.
 
+### 48. Stranger Snapshot Table & Enrollment Accessibility (`StrangerSnapsMonitor.vue`)
+- [ ] **STR-07 (a11y & Semantics):** Add `scope="col"` to all 5 `<th>` table header cells (`lines 287-291`) and remove the non-semantic clickable `<tr @click="openImageModal(...)">` (`line 305`) in favor of keyboard-accessible row action buttons (preserving the existing thumbnail `<button>` and adding an explicit "Inspect" trigger) in `resources/js/views/StrangerSnapsMonitor.vue`.
+- [ ] **STR-08 (a11y & Forms):** Add an explicit `<label for="enroll-face-photo">` (or `aria-label="Upload replacement face photo"`) to the unlabeled `<input type="file" accept="image/*">` (`line 519`) inside the Enroll Stranger modal, and add explicit `width`/`height` + `loading="lazy"`/`decoding="async"` to snapshot thumbnails (`lines 139, 187, 313`) in `resources/js/views/StrangerSnapsMonitor.vue`.
+
+### 49. Organization & Department Form Accessibility (`DepartmentManager.vue`)
+- [ ] **ORG-05 (a11y & Forms):** Associate all 4 Organization Profile `<label>` elements with their `<input>`/`<textarea>`/`<select>` controls via `for`/`id` (`lines 273-292`) and wrap them in a semantic `<form @submit.prevent="saveOrganization">` with `aria-required="true"` in `resources/js/components/settings/DepartmentManager.vue`.
+- [ ] **ORG-06 (a11y & Interaction):** Bind the remaining unlabeled modal inputs (`deptForm.head_id` `line 360`, `desigForm.level` `line 383`, `desigForm.description` `line 393`) via explicit `for`/`id`, wrap all 4 modals (`showOrgModal`, `showDeptModal`, `showDesigModal`, `showLocModal`) in `<form @submit.prevent>`, add `@click.self` backdrop dismissal + header close buttons, and add `:disabled="savingDesig"` + loading state to the Designation save button (`line 398`) in `resources/js/components/settings/DepartmentManager.vue`.
+
+### 50. Leave Queue Skeletons, Contrast & Responsive Modals (`LeaveApprovalQueue.vue`, `LeaveHub.vue`)
+- [ ] **LVE-09 (CLS, Contrast & Zero-State):** Replace the single-cell plain-text loader (`line 42`) with 5 animated 7-column skeleton rows (`motion-reduce:animate-none`), add a structured empty-state card with a quick-action "Apply Leave" CTA (`line 45`), and upgrade low-contrast `text-slate-400` metadata/status text (`lines 50, 96, 99`) to `text-slate-600 dark:text-slate-400` for WCAG 2.1 AA 4.5:1 contrast in `resources/js/components/leave/LeaveApprovalQueue.vue`.
+- [ ] **LVE-10 (Responsive & Forms):** Refactor rigid `grid-cols-2` form rows (`lines 301, 365, 376`) to `grid-cols-1 sm:grid-cols-2` and add `aria-required="true"` to required inputs (`alloc-type`, `alloc-year`, `alloc-days`, `lt-name`, `lt-code`) in `resources/js/components/leave/LeaveHub.vue`.
+
+### 51. Attendance, Shift & Bulk Campaign Dialogs (`EmployeeAttendanceCalendar.vue`, `ManualAttendanceEntry.vue`, `ShiftManager.vue`, `BulkCampaignProgressModal.vue`)
+- [ ] **ATT-04 (Responsive & Layout):** Change the rigid 4-column summary stat grid (`line 63`) to `grid-cols-2 sm:grid-cols-4` and wrap the 7-column calendar grid (`line 87`) in an `overflow-x-auto` container with `min-w-[540px]` so day cells and timestamps remain readable on `<640px` mobile viewports in `resources/js/components/attendance/EmployeeAttendanceCalendar.vue`.
+- [ ] **ATT-05 (Responsive & a11y):** Refactor rigid `grid-cols-2` rows (`lines 42, 67`) to `grid-cols-1 sm:grid-cols-2` and add `tabindex="-1"` with programmatic focus-on-open/focus-restore to the dialog root (`line 2`) so Escape dismissal works immediately in `resources/js/components/attendance/ManualAttendanceEntry.vue`.
+- [ ] **SCH-07 (Responsive & a11y):** Refactor rigid `grid-cols-2` (`lines 135, 160`) and `grid-cols-3` (`line 185`) modal input rows to `grid-cols-1 sm:grid-cols-2` and `grid-cols-1 sm:grid-cols-3`, and add `tabindex="-1"`, `@click.self="showModal = false"`, and focus management to the Shift modal (`line 125`) in `resources/js/components/schedules/ShiftManager.vue`.
+- [ ] **CMP-01 (a11y & Responsive):** Add `type="button"` to the close (`line 22`) and dismiss (`line 95`) buttons, add `@click.self="handleClose"` and programmatic focus on open (`line 2`) so Escape works reliably, and make the 3-column counter grid (`line 75`) responsive (`grid-cols-1 sm:grid-cols-3`) in `resources/js/components/BulkCampaignProgressModal.vue`.
+
+### 52. Split Payroll Tabs, Password Reset, Audit Modals & Media CLS (`PayrollPayslipsTab.vue`, `PayrollRunsTab.vue`, `LoginPage.vue`, `DeviceAuditModal.vue`, `AccessLogsHistory.vue`, `DeviceAlertsCenter.vue`, `VisitorCheckInWizard.vue`)
+- [ ] **PAY-06 (a11y & Interaction):** Add contextual `aria-label`s incorporating `ps.payslip_number` to `Preview` and `PDF` buttons (`lines 83-84`) and disable Refresh buttons (`:disabled="payrollStore.loadingPayslips"` / `:disabled="payrollStore.loadingRuns"`) during active requests in `resources/js/components/payroll/PayrollPayslipsTab.vue` and `resources/js/components/payroll/PayrollRunsTab.vue`.
+- [ ] **AUTH-06 (a11y & Forms):** Add explicit `for="swal-reset-..."` attributes to all 4 `<label>` elements (`lines 370-377`) in the SweetAlert2 password reset dialog and refactor the Quick Fill Roles `grid-cols-2` (`line 154`) to `grid-cols-1 sm:grid-cols-2` in `resources/js/views/LoginPage.vue`.
+- [ ] **AUD-10 (a11y & Focus):** Add `tabindex="-1"` and programmatic focus-on-open/focus-restore to the modal dialogs in `resources/js/components/DeviceAuditModal.vue:4`, `resources/js/views/AccessLogsHistory.vue:132`, and `resources/js/views/DeviceAlertsCenter.vue:407`, and add WAI-ARIA `ArrowLeft`/`ArrowRight` roving tabindex support to the audit sub-tabs (`DeviceAuditModal.vue:34-45`).
+- [ ] **CLS-01 (Performance & Visual Polish):** Add explicit HTML `width`, `height`, `loading="lazy"`, and `decoding="async"` attributes to biometric/avatar `<img>` elements across `App.vue:33`, `LoginPage.vue:12`, `DailyAttendanceRoster.vue:112`, `EmployeeDirectory.vue:333,480`, `PersonnelManager.vue:196`, `VisitorDashboard.vue:183`, and `AccessLogsHistory.vue:87`, and replace the plain-text `"Loading recent stranger snapshots..."` state (`VisitorCheckInWizard.vue:378`) with a 4-card animated skeleton grid (`motion-reduce:animate-none`).
+
 
 ---
 
@@ -283,12 +307,13 @@ This optimization roadmap documents all audit findings, UX friction points, acce
 
 | Phase | Focus Area | Deliverables | Target Timeline |
 | :--- | :--- | :--- | :--- |
-| **Phase 1** | **WCAG 2.1 AA Compliance & Non-Semantic Elements** | Fix non-semantic clickable `<div>` tags, missing `aria-label`s on icon-only buttons, modal focus traps, and Escape key dismissal across all views (Live Telemetry, Strangers, Alerts, Schedules). | Sprint 1 (Completed & Ongoing) |
-| **Phase 2** | **Form Labeling & Validation Recovery** | Associate all `<label>` tags with input `id`s, add `aria-required`, inline validation states, custom toggle `role="switch"`, and wizard step constraints. | Sprint 1 |
-| **Phase 3** | **Interactive States, Skeletons & CLS Prevention** | Replace plain text/single-spinner loaders with structured skeleton loaders across tables, grids, and live streams to eliminate Cumulative Layout Shift (CLS). | Sprint 2 |
-| **Phase 4** | **Responsive Layouts & Touch Target Polishing** | Refactor dense button grids, mobile navigation overlays, and video preview controls to satisfy WCAG 2.5.5 / 2.5.8 touch target standards (>=44x44px). | Sprint 2 |
-| **Phase 5** | **Native Dialogs & Confirmation Replacements** | Replace native `window.confirm()` calls with accessible custom confirmation dialogs for destructive or critical actions (Visitor Checkout, Attendance Finalization, Watchlist removal). | Sprint 2 |
-| **Phase 6** | **New Modules Audit Remediation (Sections 43–47)** | Remediate accessibility, CLS, form semantics, and responsive grid defects across PayrollHub, UserManagement, RBAC Roles, NotificationChannels/AdminBots, UserProfileModal, SelfServicePortal extensions, and Visitor Biometrics/History. | Sprint 3 (Pending) |
+| **Phase 1** | **WCAG 2.1 AA Compliance & Non-Semantic Elements** | Fix non-semantic clickable `<div>` tags, missing `aria-label`s on icon-only buttons, modal focus traps, and Escape key dismissal across all views (Live Telemetry, Strangers, Alerts, Schedules). | Sprint 1 (Completed) |
+| **Phase 2** | **Form Labeling & Validation Recovery** | Associate all `<label>` tags with input `id`s, add `aria-required`, inline validation states, custom toggle `role="switch"`, and wizard step constraints. | Sprint 1 (Completed) |
+| **Phase 3** | **Interactive States, Skeletons & CLS Prevention** | Replace plain text/single-spinner loaders with structured skeleton loaders across tables, grids, and live streams to eliminate Cumulative Layout Shift (CLS). | Sprint 2 (Completed) |
+| **Phase 4** | **Responsive Layouts & Touch Target Polishing** | Refactor dense button grids, mobile navigation overlays, and video preview controls to satisfy WCAG 2.5.5 / 2.5.8 touch target standards (>=44x44px). | Sprint 2 (Completed) |
+| **Phase 5** | **Native Dialogs & Confirmation Replacements** | Replace native `window.confirm()` calls with accessible custom confirmation dialogs for destructive or critical actions (Visitor Checkout, Attendance Finalization, Watchlist removal). | Sprint 2 (Completed) |
+| **Phase 6** | **New Modules Audit Remediation (Sections 43–47)** | Remediate accessibility, CLS, form semantics, and responsive grid defects across PayrollHub, UserManagement, RBAC Roles, NotificationChannels/AdminBots, UserProfileModal, SelfServicePortal extensions, and Visitor Biometrics/History. | Sprint 3 (Completed) |
+| **Phase 7** | **Residual a11y, Responsive Grids & Media CLS Remediation (Sections 48–52)** | Resolve remaining table semantics, unlabeled organization/enrollment/reset inputs, LeaveApprovalQueue skeleton & contrast gaps, mobile grid overflow in Attendance/Shift/Leave/Campaign modals, split Payroll tab ARIA labels, modal focus management, and image CLS across all views. | Sprint 4 (Pending) |
 
 ---
 
@@ -1068,4 +1093,203 @@ This optimization roadmap documents all audit findings, UX friction points, acce
         <p class="text-[11px] text-slate-400 mt-1 max-w-xs">Edge cameras stream clock-in telemetry instantly via MQTT and WebSockets when staff authenticate.</p>
     </div>
     ```
+
+---
+
+### Phase 7 Audit Findings (Sections 48–52)
+
+- **Component / File:** `resources/js/views/StrangerSnapsMonitor.vue:287-305, 519`
+  - **Category:** `Accessibility (a11y)`
+  - **Problem Statement:** In Table Mode, all five `<th>` elements (`lines 287-291`) omit `scope="col"`, and line 305 binds `@click="openImageModal(...)"` directly to a non-semantic `<tr>` without keyboard focus or keydown activation (duplicating the nested thumbnail `<button>`). Additionally, line 519 renders an `<input type="file" accept="image/*">` inside the Enroll Stranger modal without an associated `<label>` or `aria-label`.
+  - **User Impact:** Screen reader users cannot reliably navigate column headers, keyboard-only users cannot activate the row click handler, and assistive technology announces the file input generically without describing its purpose.
+  - **Refactored Implementation:**
+    ```vue
+    <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase text-[11px] font-semibold border-b border-slate-200 dark:border-slate-800">
+      <tr>
+        <th scope="col" class="py-3 px-4">Face Crop</th>
+        <th scope="col" class="py-3 px-4">Timestamp</th>
+        <th scope="col" class="py-3 px-4">Camera</th>
+        <th scope="col" class="py-3 px-4">Alarm / Flags</th>
+        <th scope="col" class="py-3 px-4 text-right">Actions</th>
+      </tr>
+    </thead>
+    <!-- Remove @click from <tr>; keep explicit <button> triggers inside cells -->
+    <label for="enroll-face-photo" class="sr-only">Upload replacement biometric face photo</label>
+    <input
+      id="enroll-face-photo"
+      type="file"
+      accept="image/*"
+      @change="onEnrollFileSelected"
+      class="text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
+    />
+    ```
+
+- **Component / File:** `resources/js/components/settings/DepartmentManager.vue:273-298, 359-399`
+  - **Category:** `Accessibility (a11y)`
+  - **Problem Statement:** The Organization Profile form (`lines 273-292`) has four `<label>` tags missing `for` attributes and inputs missing `id` attributes, and is not wrapped in a `<form @submit.prevent>`. Inside the Department and Designation modals (`lines 359-360, 382-394`), `Head of Department`, `Hierarchy Level`, and `Description` lack `for`/`id` associations, the modals lack `<form @submit.prevent>`, `@click.self` backdrop dismissal, and close buttons, and the Designation save button (`line 398`) has no `:disabled` or loading state during submission.
+  - **User Impact:** Screen readers cannot announce field labels on focus, keyboard users cannot submit forms with Enter, and repeated clicks on "Save Title" during slow network requests can trigger duplicate API mutations.
+  - **Refactored Implementation:**
+    ```vue
+    <form @submit.prevent="saveOrganization" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-xs max-w-3xl space-y-6">
+      <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-3">Organization Identity &amp; Information</h4>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="org-profile-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Company / Organization Name *</label>
+          <input id="org-profile-name" v-model="orgForm.name" type="text" required aria-required="true" class="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+        </div>
+        <div>
+          <label for="org-profile-code" class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Organization Code *</label>
+          <input id="org-profile-code" v-model="orgForm.code" type="text" required aria-required="true" class="w-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+        </div>
+      </div>
+      <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+        <button type="submit" :disabled="savingOrg" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-50">
+          {{ savingOrg ? 'Saving...' : 'Save Organization Profile' }}
+        </button>
+      </div>
+    </form>
+    ```
+
+- **Component / File:** `resources/js/components/leave/LeaveApprovalQueue.vue:41-50, 96-99`
+  - **Category:** `Interaction Design`
+  - **Problem Statement:** Async loading (`line 42`) renders a single plain-text row (`Loading leave requests...`) instead of 7-column skeleton rows, causing vertical layout shift when data arrives. The empty state (`line 45`) provides no visual guidance or quick-action CTA. Secondary employee metadata (`line 50`) and resolved/cancelled text (`lines 96, 99`) use `text-slate-400` on white surfaces (~2.54:1 contrast, failing WCAG 2.1 AA 4.5:1).
+  - **User Impact:** Low-vision users struggle to read employee codes and statuses in Light mode, while all users experience table jumping during loading and lack a clear next action when the queue is empty.
+  - **Refactored Implementation:**
+    ```vue
+    <tr v-if="leaveStore.loading" v-for="i in 5" :key="`leave-skel-${i}`" class="animate-pulse motion-reduce:animate-none" aria-hidden="true">
+      <td class="px-4 py-3"><div class="h-4 w-32 bg-slate-200 dark:bg-slate-700 rounded"></div><div class="h-3 w-24 mt-1 bg-slate-100 dark:bg-slate-800 rounded"></div></td>
+      <td class="px-4 py-3"><div class="h-5 w-20 bg-slate-200 dark:bg-slate-700 rounded-full"></div></td>
+      <td class="px-4 py-3"><div class="h-4 w-36 bg-slate-200 dark:bg-slate-700 rounded"></div></td>
+      <td class="px-4 py-3"><div class="h-4 w-12 bg-slate-200 dark:bg-slate-700 rounded"></div></td>
+      <td class="px-4 py-3"><div class="h-4 w-40 bg-slate-200 dark:bg-slate-700 rounded"></div></td>
+      <td class="px-4 py-3"><div class="h-5 w-16 bg-slate-200 dark:bg-slate-700 rounded-full"></div></td>
+      <td class="px-4 py-3 text-right"><div class="h-6 w-28 ml-auto bg-slate-200 dark:bg-slate-700 rounded-lg"></div></td>
+    </tr>
+    <tr v-else-if="leaveStore.leaveRequests.length === 0">
+      <td colspan="7" class="py-12 px-4 text-center">
+        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">No leave requests match the current filters.</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Adjust your status or leave type filters, or submit a new request.</p>
+        <button type="button" @click="showRequestModal = true" class="mt-3 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer">
+          Apply Leave
+        </button>
+      </td>
+    </tr>
+    ```
+
+- **Component / File:** `resources/js/components/attendance/EmployeeAttendanceCalendar.vue:63, 87-130`
+  - **Category:** `Responsive / Layout`
+  - **Problem Statement:** The monthly KPI strip (`line 63`) uses a rigid `grid-cols-4` without a mobile breakpoint, and the 7-column `role="grid"` calendar (`line 87`) lacks a horizontal scroll wrapper (`overflow-x-auto`), causing severe text wrapping and badge clipping on viewports `<640px`.
+  - **User Impact:** Mobile HR administrators cannot read attendance KPIs or daily punch badges without content colliding or overflowing the modal container.
+  - **Refactored Implementation:**
+    ```vue
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+      <!-- Present, Absent, Late, Leave cards -->
+    </div>
+    <div class="overflow-x-auto -mx-2 px-2">
+      <div
+        role="grid"
+        :aria-label="`Attendance calendar for ${currentMonthName} ${currentYear}`"
+        :aria-busy="loading"
+        class="space-y-1 min-w-[540px]"
+      >
+        <!-- 7-column calendar rows -->
+      </div>
+    </div>
+    ```
+
+- **Component / File:** `resources/js/components/schedules/ShiftManager.vue:125, 135, 160, 185` (and `ManualAttendanceEntry.vue:2, 42, 67`, `LeaveHub.vue:301, 365, 376`, `BulkCampaignProgressModal.vue:2, 75`)
+  - **Category:** `Responsive / Layout`
+  - **Problem Statement:** Multiple modal forms use fixed multi-column grids (`grid-cols-2` / `grid-cols-3`) without `grid-cols-1 sm:...` fallbacks, squeezing time/date/number inputs on narrow screens. Several modal backdrops (`ShiftManager.vue:125`, `ManualAttendanceEntry.vue:2`, `BulkCampaignProgressModal.vue:2`, `DeviceAuditModal.vue:4`, `AccessLogsHistory.vue:132`, `DeviceAlertsCenter.vue:407`) omit `tabindex="-1"`, `@click.self`, or programmatic focus-on-open, so `@keydown.escape` does not fire until the user manually focuses an element inside the dialog.
+  - **User Impact:** Mobile users encounter clipped native date/time pickers, and keyboard users pressing Escape immediately after opening a modal cannot dismiss it.
+  - **Refactored Implementation:**
+    ```vue
+    <div
+      v-if="showModal"
+      ref="modalRef"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="shift-modal-title"
+      tabindex="-1"
+      @click.self="closeModal"
+      @keydown.escape="closeModal"
+      class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+    >
+      <!-- ... -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <!-- Grace Period, Early Out, Break Time -->
+      </div>
+    </div>
+    ```
+
+- **Component / File:** `resources/js/components/payroll/PayrollPayslipsTab.vue:15, 83-84` (and `PayrollRunsTab.vue:16-22`)
+  - **Category:** `Accessibility (a11y)`
+  - **Problem Statement:** Row action buttons (`Preview` and `PDF`, `lines 83-84`) lack contextual `aria-label` attributes referencing `ps.payslip_number` or employee name, and the top-right `Refresh` buttons (`PayrollPayslipsTab.vue:15`, `PayrollRunsTab.vue:16`) do not bind `:disabled` to their loading flags.
+  - **User Impact:** Screen reader users tabbing through the payslips table hear repeated ambiguous "Preview" and "PDF" buttons without row context, and users can double-trigger concurrent refresh requests.
+  - **Refactored Implementation:**
+    ```vue
+    <button
+      type="button"
+      :disabled="payrollStore.loadingPayslips"
+      @click="payrollStore.fetchPayslips()"
+      class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer"
+    >
+      {{ payrollStore.loadingPayslips ? 'Refreshing...' : '↻ Refresh' }}
+    </button>
+    <!-- Row actions -->
+    <button
+      type="button"
+      @click="openPreviewModal(ps)"
+      :aria-label="`Preview payslip ${ps.payslip_number}`"
+      class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+    >
+      Preview
+    </button>
+    <button
+      type="button"
+      @click="payrollStore.downloadPayslip(ps)"
+      :aria-label="`Download PDF for payslip ${ps.payslip_number}`"
+      class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+    >
+      PDF
+    </button>
+    ```
+
+- **Component / File:** `resources/js/views/LoginPage.vue:154, 370-377`
+  - **Category:** `Accessibility (a11y)`
+  - **Problem Statement:** In `openResetTokenFlow()`, all four `<label>` elements (`lines 370-377`) omit `for="swal-reset-..."` attributes linking them to `#swal-reset-email`, `#swal-reset-token`, `#swal-reset-password`, and `#swal-reset-password-confirm`. Additionally, the Quick Fill Roles container (`line 154`) uses a rigid `grid-cols-2` without a mobile fallback.
+  - **User Impact:** Assistive technology users resetting their password hear unlabeled input fields, and narrow mobile viewports squeeze the quick-fill role buttons.
+  - **Refactored Implementation:**
+    ```html
+    <label for="swal-reset-email" style="font-size:11px;font-weight:600;">Email Address</label>
+    <input id="swal-reset-email" type="email" required ... />
+    <label for="swal-reset-token" style="font-size:11px;font-weight:600;">Reset Token</label>
+    <input id="swal-reset-token" type="text" required ... />
+    <label for="swal-reset-password" style="font-size:11px;font-weight:600;">New Password</label>
+    <input id="swal-reset-password" type="password" required ... />
+    <label for="swal-reset-password-confirm" style="font-size:11px;font-weight:600;">Confirm New Password</label>
+    <input id="swal-reset-password-confirm" type="password" required ... />
+    ```
+
+- **Component / File:** `resources/js/components/visitors/VisitorCheckInWizard.vue:378` (and `App.vue:33`, `EmployeeDirectory.vue:333`, `PersonnelManager.vue:196`, `AccessLogsHistory.vue:87`, `DailyAttendanceRoster.vue:112`)
+  - **Category:** `Visual Polish`
+  - **Problem Statement:** `VisitorCheckInWizard.vue:378` renders a plain-text loading message (`Loading recent stranger snapshots...`) instead of skeleton cards matching the thumbnail picker grid. Across core views, avatar and biometric `<img>` elements omit explicit `width`, `height`, `loading="lazy"`, and `decoding="async"` attributes, contributing to Cumulative Layout Shift (CLS) as media decodes.
+  - **User Impact:** Users see jarring layout reflows while avatars and snapshots load over WAN connections, and kiosk operators experience visual flicker when switching to the stranger snapshot picker.
+  - **Refactored Implementation:**
+    ```vue
+    <!-- Skeleton grid in VisitorCheckInWizard.vue -->
+    <div v-if="loadingSnaps" class="grid grid-cols-2 sm:grid-cols-4 gap-2 py-2" aria-hidden="true">
+      <div v-for="i in 4" :key="`snap-skel-${i}`" class="aspect-square rounded-lg bg-slate-200 dark:bg-slate-700 animate-pulse motion-reduce:animate-none"></div>
+    </div>
+    <!-- CLS-safe avatar/snapshot image pattern -->
+    <img
+      :src="formatMediaUrl(person.photo_path)"
+      :alt="`${person.name} profile photo`"
+      width="40"
+      height="40"
+      loading="lazy"
+      decoding="async"
+      class="w-10 h-10 rounded-full object-cover"
+    />
+    ```
+
 
