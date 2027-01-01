@@ -14,6 +14,13 @@ export const PROD_CANARY_AUTH_STORAGE_PATH = path.resolve(
     'tests/e2e/.auth/prod-canary-user.json'
 );
 
+export const DEV_AUTH_STORAGE_PATHS = {
+    admin: path.resolve(process.cwd(), 'tests/e2e/.auth/dev-admin.json'),
+    hr: path.resolve(process.cwd(), 'tests/e2e/.auth/dev-hr.json'),
+    security: path.resolve(process.cwd(), 'tests/e2e/.auth/dev-security.json'),
+    employee: path.resolve(process.cwd(), 'tests/e2e/.auth/dev-employee.json'),
+};
+
 const SENSITIVE_ENV_KEYS = [
     'E2E_PROD_PASSWORD',
     'E2E_PROD_CANARY_PASSWORD',
@@ -131,6 +138,71 @@ export const test = prodSafetyTest.extend({
                 }));
             },
         });
+    },
+
+    apiRequestAs: async ({ playwright, baseURL }, use) => {
+        const contexts = [];
+        await use(async (role = 'admin') => {
+            const storagePath = DEV_AUTH_STORAGE_PATHS[role] || PROD_AUTH_STORAGE_PATH;
+            const headers = buildAuthHeaders(storagePath);
+            const ctx = await playwright.request.newContext({
+                baseURL,
+                extraHTTPHeaders: headers,
+            });
+            contexts.push(ctx);
+            return ctx;
+        });
+        for (const ctx of contexts) {
+            await ctx.dispose();
+        }
+    },
+
+    adminPage: async ({ browser }, use) => {
+        const context = await browser.newContext({
+            storageState: DEV_AUTH_STORAGE_PATHS.admin,
+            viewport: { width: 1440, height: 900 },
+            reducedMotion: 'reduce',
+        });
+        await context.route(/philyra\.cloud/i, (route) => route.abort('blockedbyclient'));
+        const page = await context.newPage();
+        await use(page);
+        await context.close();
+    },
+
+    hrPage: async ({ browser }, use) => {
+        const context = await browser.newContext({
+            storageState: DEV_AUTH_STORAGE_PATHS.hr,
+            viewport: { width: 1440, height: 900 },
+            reducedMotion: 'reduce',
+        });
+        await context.route(/philyra\.cloud/i, (route) => route.abort('blockedbyclient'));
+        const page = await context.newPage();
+        await use(page);
+        await context.close();
+    },
+
+    securityPage: async ({ browser }, use) => {
+        const context = await browser.newContext({
+            storageState: DEV_AUTH_STORAGE_PATHS.security,
+            viewport: { width: 1440, height: 900 },
+            reducedMotion: 'reduce',
+        });
+        await context.route(/philyra\.cloud/i, (route) => route.abort('blockedbyclient'));
+        const page = await context.newPage();
+        await use(page);
+        await context.close();
+    },
+
+    employeePage: async ({ browser }, use) => {
+        const context = await browser.newContext({
+            storageState: DEV_AUTH_STORAGE_PATHS.employee,
+            viewport: { width: 1440, height: 900 },
+            reducedMotion: 'reduce',
+        });
+        await context.route(/philyra\.cloud/i, (route) => route.abort('blockedbyclient'));
+        const page = await context.newPage();
+        await use(page);
+        await context.close();
     },
 });
 

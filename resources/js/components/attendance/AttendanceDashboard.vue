@@ -18,7 +18,7 @@
                 <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                     <div class="text-[11px] text-emerald-700 dark:text-emerald-400 uppercase font-bold tracking-wider">Present Today</div>
                     <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">{{ attendanceStore.stats.present }}</div>
-                    <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">{{ attendanceStore.stats.attendance_rate }}% Rate</div>
+                    <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium mt-1">{{ attendanceStore.stats.attendance_rate }}% Rate</div>
                 </div>
                 <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 rounded-2xl shadow-xs">
                     <div class="text-[11px] text-rose-700 dark:text-rose-400 uppercase font-bold tracking-wider">Absent</div>

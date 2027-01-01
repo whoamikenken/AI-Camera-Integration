@@ -24,6 +24,7 @@
         <!-- Error Banner -->
         <div
           v-if="authStore.loginError"
+          data-testid="login-error"
           role="alert"
           aria-live="assertive"
           class="mb-5 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 px-4 py-3 rounded-xl text-xs flex items-center justify-between shadow-xs"
@@ -48,6 +49,7 @@
             <div class="mt-1 relative">
               <input
                 id="email"
+                data-testid="login-email"
                 ref="emailInput"
                 v-model="form.email"
                 type="email"
@@ -68,6 +70,7 @@
             <div class="mt-1 relative">
               <input
                 id="password"
+                data-testid="login-password"
                 v-model="form.password"
                 :type="showPassword ? 'text' : 'password'"
                 autocomplete="current-password"
@@ -108,6 +111,7 @@
               <button
                 type="button"
                 @click="forgotPasswordAlert"
+                data-testid="forgot-password-trigger"
                 class="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 cursor-pointer focus:outline-none focus:underline"
               >
                 Forgot password?
@@ -119,6 +123,7 @@
           <div>
             <button
               type="submit"
+              data-testid="login-submit"
               :disabled="authStore.loading"
               class="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-slate-900 focus:ring-indigo-500 disabled:opacity-50 transition-all cursor-pointer"
             >

@@ -27,7 +27,7 @@ test.describe('Shared Read-Only: Theme System, Pre-Paint FOUC & SweetAlert2', ()
                 if (delayAssets) {
                     await new Promise((resolve) => setTimeout(resolve, 350));
                 }
-                await route.continue();
+                await route.continue().catch(() => {});
             };
             await page.route('**/build/assets/*.js', assetDelayHandler);
 
@@ -93,7 +93,7 @@ test.describe('Shared Read-Only: Theme System, Pre-Paint FOUC & SweetAlert2', ()
             });
             expect(relativeLuminanceFromCssColor(swalDark.bg)).toBeLessThan(0.15);
             expect(relativeLuminanceFromCssColor(swalDark.titleColor)).toBeGreaterThan(0.6);
-            await page.locator('.swal2-cancel').click();
+            await page.locator('.swal2-cancel').click({ force: true });
             await expect(page.locator('.swal2-popup')).toHaveCount(0);
 
             // 4. Switch to Light mode via ThemeSwitcher and verify persistence + logo swap + contrast
@@ -139,7 +139,7 @@ test.describe('Shared Read-Only: Theme System, Pre-Paint FOUC & SweetAlert2', ()
             });
             expect(relativeLuminanceFromCssColor(swalLight.bg)).toBeGreaterThan(0.8);
             expect(relativeLuminanceFromCssColor(swalLight.titleColor)).toBeLessThan(0.25);
-            await page.locator('.swal2-cancel').click();
+            await page.locator('.swal2-cancel').click({ force: true });
             await expect(page.locator('.swal2-popup')).toHaveCount(0);
 
             // 6. Keyboard ArrowRight navigation on ThemeSwitcher: Light -> Dark -> System

@@ -66,7 +66,7 @@
           Verification Feed ({{ totalLogs }})
         </h3>
         <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <span v-if="currentPage === 1" class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+          <span v-if="currentPage === 1" class="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
             <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping motion-reduce:animate-none"></span>
             Live Auto-Updating
           </span>

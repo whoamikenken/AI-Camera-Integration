@@ -11,6 +11,7 @@ import {
     buildAuthHeaders,
     PROD_AUTH_STORAGE_PATH,
     PROD_CANARY_AUTH_STORAGE_PATH,
+    DEV_AUTH_STORAGE_PATHS,
 } from './auth.fixture.mjs';
 
 const DEFAULT_WCAG_TAGS = ['wcag2a', 'wcag2aa'];
@@ -160,6 +161,68 @@ export async function setThemeMode(page, mode) {
     await option.click();
 }
 
+/**
+ * Wait for a SweetAlert2 modal, trigger confirm/cancel/dismiss, and wait for full detachment.
+ */
+export async function waitForSwal(page, { action = 'confirm', timeout = 10_000 } = {}) {
+    const popup = page.locator('.swal2-popup').first();
+    await popup.waitFor({ state: 'visible', timeout });
+
+    if (action === 'confirm') {
+        await page.locator('.swal2-confirm').first().click();
+    } else if (action === 'cancel') {
+        await page.locator('.swal2-cancel').first().click();
+    } else {
+        await page.keyboard.press('Escape');
+    }
+
+    await page.locator('.swal2-container').waitFor({ state: 'detached', timeout }).catch(() => {});
+    await page
+        .waitForFunction(() => !document.body.classList.contains('swal2-shown'), null, { timeout })
+        .catch(() => {});
+}
+
+/**
+ * Wait for busy markers and skeleton loaders to settle without using forbidden `networkidle`.
+ */
+export async function waitForSkeletonsHidden(page, timeout = 15_000) {
+    await page
+        .waitForFunction(
+            () => {
+                const busy = document.querySelectorAll('[aria-busy="true"]').length;
+                const skeletons = document.querySelectorAll('.animate-pulse').length;
+                return busy === 0 && skeletons === 0;
+            },
+            null,
+            { timeout }
+        )
+        .catch(() => {});
+}
+
+/**
+ * Fill a debounced search input and wait for the matching GET response.
+ */
+export async function fillAndWaitForSearch(page, locator, term, apiPathRegex, timeout = 12_000) {
+    const responsePromise = page.waitForResponse(
+        (res) => res.request().method() === 'GET' && apiPathRegex.test(res.url()),
+        { timeout }
+    );
+    await locator.fill(term);
+    return responsePromise;
+}
+
+/**
+ * Stub window.print so headless Chromium print triggers never block execution.
+ */
+export async function stubWindowPrint(page) {
+    await page.addInitScript(() => {
+        window.__printCalls = 0;
+        window.print = () => {
+            window.__printCalls += 1;
+        };
+    });
+}
+
 export const test = authTest.extend({
     a11y: async ({ page }, use) => {
         await use({
@@ -188,4 +251,5 @@ export {
     buildAuthHeaders,
     PROD_AUTH_STORAGE_PATH,
     PROD_CANARY_AUTH_STORAGE_PATH,
+    DEV_AUTH_STORAGE_PATHS,
 };

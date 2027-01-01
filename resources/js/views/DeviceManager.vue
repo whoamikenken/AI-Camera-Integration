@@ -9,6 +9,7 @@
 
       <div class="flex items-center gap-3">
         <button 
+          data-testid="btn-add-device"
           @click="openCreateModal()"
           class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
         >

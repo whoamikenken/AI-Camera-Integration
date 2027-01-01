@@ -64,6 +64,7 @@
         <!-- Enroll New Employee -->
         <button
           type="button"
+          data-testid="btn-add-employee"
           @click="openCreateModal"
           class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 dark:hover:bg-indigo-500 rounded-xl shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >

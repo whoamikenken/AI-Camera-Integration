@@ -142,7 +142,7 @@ export function getE2eEnv(options = {}) {
 
     const allowedProdHosts = getAllowedProdHosts();
     const rawBaseUrl =
-        process.env.E2E_BASE_URL || (target === 'prod' ? DEFAULT_PROD_BASE_URL : 'http://127.0.0.1:8000');
+        process.env.E2E_BASE_URL || (target === 'prod' ? DEFAULT_PROD_BASE_URL : 'http://127.0.0.1:8100');
 
     const baseUrl =
         target === 'prod' ? validateProdBaseUrl(rawBaseUrl, allowedProdHosts) : rawBaseUrl.replace(/\/+$/, '');
@@ -151,7 +151,11 @@ export function getE2eEnv(options = {}) {
 
     return {
         target,
+        isDev: target === 'dev',
+        isProd: target === 'prod',
         baseUrl,
+        baseURL: baseUrl,
+        e2ePrefix: 'E2E-',
         allowedProdHosts,
         prodEmail: (process.env.E2E_PROD_EMAIL || '').trim(),
         prodPassword: process.env.E2E_PROD_PASSWORD || '',
@@ -159,5 +163,23 @@ export function getE2eEnv(options = {}) {
         canaryEmail: (process.env.E2E_PROD_CANARY_EMAIL || '').trim(),
         canaryPassword: process.env.E2E_PROD_CANARY_PASSWORD || '',
         apiLatencyBudgetMs: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : DEFAULT_API_LATENCY_BUDGET_MS,
+        devCredentials: {
+            admin: {
+                email: (process.env.E2E_DEV_ADMIN_EMAIL || 'admin@camera.hub').trim(),
+                password: process.env.E2E_DEV_ADMIN_PASSWORD || 'password',
+            },
+            hr: {
+                email: (process.env.E2E_DEV_HR_EMAIL || 'hr@camera.hub').trim(),
+                password: process.env.E2E_DEV_HR_PASSWORD || 'password',
+            },
+            security: {
+                email: (process.env.E2E_DEV_SECURITY_EMAIL || 'security@camera.hub').trim(),
+                password: process.env.E2E_DEV_SECURITY_PASSWORD || 'password',
+            },
+            employee: {
+                email: (process.env.E2E_DEV_EMPLOYEE_EMAIL || 'employee@camera.hub').trim(),
+                password: process.env.E2E_DEV_EMPLOYEE_PASSWORD || 'password',
+            },
+        },
     };
 }
